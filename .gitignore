@@ -1,0 +1,33 @@
+# Build directories
+build/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# Qt Creator & IDE files
+.qtcreator/
+*.user
+*.user.*
+*.autosave
+
+# Flatpak build outputs
+flatpak/build-dir/
+flatpak/repo/
+flatpak/.flatpak-builder/
+flatpak/*.flatpak
+
+# Local scratch / notes
+new_plan.txt
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# OS / temporary files
+.DS_Store
+*~
+*.swp

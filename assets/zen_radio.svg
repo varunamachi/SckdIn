@@ -1,0 +1,6 @@
+<svg xmlns="http://w3.org" viewBox="0 0 200 200" width="200" height="200">
+  <rect width="200" height="200" rx="28" fill="#1A2332"/>
+  <path d="M 65 42 C 25 65, 25 135, 65 158 C 38 132, 38 68, 65 42 Z" fill="#22A89C"/>
+  <path d="M 75 56 C 48 76, 48 124, 75 144 C 58 122, 58 78, 75 56 Z" fill="#22A89C" opacity="0.7"/>
+  <text x="115" y="120" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="64" font-weight="bold" fill="#22A89C" text-anchor="middle" letter-spacing="-2">ZR</text>
+</svg>

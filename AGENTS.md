@@ -1,0 +1,1 @@
+- Update ARCHITECTURE.md if there is an update at architecture level

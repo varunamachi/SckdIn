@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=SckdIn
+GenericName=YouTube Cast Receiver & Player
+Comment=Local YouTube DIAL cast receiver and followed channels player
+Exec=SckdIn
+Icon=in.amachi.SckdIn
+Terminal=false
+Categories=AudioVideo;Video;Player;Qt;
+StartupWMClass=SckdIn

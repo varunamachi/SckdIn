@@ -1,0 +1,1325 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtWebEngine
+
+RowLayout {
+    id: root
+    spacing: 12
+
+    property var webProfile: null
+    property string activeSection: "general" // "general" | "services" | "youtube"
+    property string statusText: ""
+    property bool statusIsError: false
+
+    function setFeedback(msg) {
+        statusText = msg;
+        statusIsError = msg.indexOf("Failed") === 0 || msg.indexOf("Could not") === 0 || msg.indexOf("Invalid") === 0 || msg.indexOf("Please") === 0;
+    }
+
+    FileDialog {
+        id: loadDbDialog
+        title: "Load Existing SQLite Database"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["SQLite databases (*.db *.sqlite *.sqlite3)", "All files (*)"]
+        onAccepted: root.setFeedback(playerController.changeDatabasePath(selectedFile.toString(), false))
+    }
+
+    FileDialog {
+        id: saveDbDialog
+        title: "Move / Save Current Database As"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "db"
+        nameFilters: ["SQLite databases (*.db *.sqlite *.sqlite3)", "All files (*)"]
+        onAccepted: root.setFeedback(playerController.changeDatabasePath(selectedFile.toString(), true))
+    }
+
+    FileDialog {
+        id: exportJsonDialog
+        title: "Export Configuration to JSON"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["JSON files (*.json)", "All files (*)"]
+        onAccepted: root.setFeedback(playerController.exportConfigJson(selectedFile.toString()))
+    }
+
+    FileDialog {
+        id: importJsonDialog
+        title: "Import Configuration from JSON"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON files (*.json)", "All files (*)"]
+        onAccepted: root.setFeedback(playerController.importConfigJson(selectedFile.toString()))
+    }
+
+    // Embedded YouTube Sign-In Window sharing the app's persistent WebEngineProfile
+    Window {
+        id: signInWindow
+        width: 520
+        height: 700
+        title: "Sign in to YouTube - " + playerController.deviceName
+        color: "#0f172a"
+        visible: false
+
+        onVisibleChanged: {
+            if (visible) {
+                // Force fresh Google sign-in page instead of redirecting to cached YouTube history
+                signInWebView.url = "https://accounts.google.com/ServiceLogin?service=youtube&passive=false&uilel=3&hl=en&continue="
+                                    + encodeURIComponent("https://www.youtube.com/");
+            }
+        }
+
+        Connections {
+            target: playerController
+            function onIsSignedInChanged(signedIn) {
+                if (signedIn && signInWindow.visible) {
+                    signInWindow.close();
+                }
+            }
+        }
+
+        WebEngineView {
+            id: signInWebView
+            anchors.fill: parent
+            url: "about:blank"
+            Binding on profile {
+                value: root.webProfile
+                when: root.webProfile !== null
+            }
+            onUrlChanged: function(url) {
+                var s = url.toString();
+                if (s.indexOf("https://www.youtube.com") === 0 && playerController.isSignedIn) {
+                    signInWindow.close();
+                }
+            }
+        }
+    }
+
+    // Left Sub-Navigation Panel inside Settings
+    Rectangle {
+        Layout.preferredWidth: 210
+        Layout.fillHeight: true
+        radius: 12
+        color: "#0f172a"
+        border.color: "#1e293b"
+        border.width: 1
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 6
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Layout.bottomMargin: 6
+                Text { text: "⚙"; color: "#cbd5e1"; font.pixelSize: 16 }
+                Text {
+                    text: "Settings"
+                    color: "#f8fafc"
+                    font.pixelSize: 16
+                    font.bold: true
+                }
+            }
+
+            Repeater {
+                model: {
+                    var items = [
+                        { id: "general", label: "General", icon: "🗄" },
+                        { id: "services", label: "Services", icon: "🧩" },
+                        { id: "youtube", label: "YouTube", icon: "▶" }
+                    ];
+                    if (playerController.difmEnabled) {
+                        items.push({ id: "difm", label: "AudioAddict", icon: "♪" });
+                    }
+                    return items;
+                }
+
+                delegate: Rectangle {
+                    Layout.fillWidth: true
+                    height: 38
+                    radius: 8
+                    property bool isActive: root.activeSection === modelData.id
+                    color: isActive ? "#1e3a8a" : (navMouse.containsMouse ? "#1e293b" : "transparent")
+                    border.color: isActive ? "#3b82f6" : "transparent"
+                    border.width: isActive ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+                        Text {
+                            text: modelData.icon
+                            color: modelData.id === "youtube" ? "#f87171" : (modelData.id === "difm" ? "#38bdf8" : (parent.parent.isActive ? "#ffffff" : "#cbd5e1"))
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            text: modelData.label
+                            color: parent.parent.isActive ? "#ffffff" : "#cbd5e1"
+                            font.pixelSize: 13
+                            font.bold: parent.parent.isActive
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    MouseArea {
+                        id: navMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.activeSection = modelData.id
+                    }
+                }
+            }
+
+            Item { Layout.fillHeight: true }
+        }
+    }
+
+    // Right Content Panel for Selected Settings Subsection
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        radius: 12
+        color: "#0f172a"
+        border.color: "#1e293b"
+        border.width: 1
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: Math.min(parent.width - 48, 760)
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 18
+
+                Item { height: 12 }
+
+                // ============ GENERAL SETTINGS PAGE ============
+                ColumnLayout {
+                    visible: root.activeSection === "general"
+                    Layout.fillWidth: true
+                    spacing: 18
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "General Settings"
+                            color: "#f8fafc"
+                            font.pixelSize: 20
+                            font.bold: true
+                        }
+                        Text {
+                            text: "SQLite database path, Test Mode, and JSON backup/restore"
+                            color: "#94a3b8"
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    // Database Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: dbCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: playerController.isTestMode ? "#ca8a04" : "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: dbCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "SQLite Database"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                }
+                                Rectangle {
+                                    visible: playerController.isTestMode
+                                    height: 22
+                                    radius: 11
+                                    color: "#422006"
+                                    border.color: "#eab308"
+                                    border.width: 1
+                                    implicitWidth: tmBadge.implicitWidth + 16
+                                    Text {
+                                        id: tmBadge
+                                        anchors.centerIn: parent
+                                        text: "TEST MODE"
+                                        color: "#facc15"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Active Path:"
+                                color: "#94a3b8"
+                                font.pixelSize: 11
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 36
+                                radius: 6
+                                color: "#020617"
+                                border.color: "#334155"
+                                border.width: 1
+                                Text {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    text: playerController.databasePath
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 12
+                                    font.family: "Monospace"
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideMiddle
+                                }
+                            }
+
+                            RowLayout {
+                                spacing: 10
+                                Button {
+                                    text: "Load DB..."
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
+                                        border.color: "#3b82f6"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#ffffff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: loadDbDialog.open()
+                                }
+                                Button {
+                                    text: "Move / Save DB As..."
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: saveDbDialog.open()
+                                }
+                            }
+
+                            Text {
+                                text: "Loading a database saves its path to ~/.config/SckdIn/device.json so it opens automatically next launch. Local playback progress is retained for the last 1000 videos."
+                                color: "#64748b"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // Test Mode Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: tmCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: tmCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "Test Mode"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+                            Text {
+                                text: "Use a temporary empty database for testing without affecting your real database or saved config path. You can also launch with --test-mode."
+                                color: "#94a3b8"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                            Button {
+                                text: playerController.isTestMode ? "Exit Test Mode (Restore Saved DB)" : "Enter Test Mode (Temporary Empty DB)"
+                                implicitHeight: 34
+                                leftPadding: 14
+                                rightPadding: 14
+                                background: Rectangle {
+                                    color: playerController.isTestMode
+                                           ? (parent.hovered ? "#854d0e" : "#422006")
+                                           : (parent.hovered ? "#334155" : "#1e293b")
+                                    border.color: playerController.isTestMode ? "#eab308" : "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: playerController.isTestMode ? "#fde047" : "#e2e8f0"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: root.setFeedback(playerController.setTestMode(!playerController.isTestMode))
+                            }
+                        }
+                    }
+
+                    // JSON Backup Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: jsonCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: jsonCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "Backup & Restore (JSON)"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+                            Text {
+                                text: "Export or import followed channels, sort order, tags, exclude flags, and favourite videos."
+                                color: "#94a3b8"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                spacing: 10
+                                Button {
+                                    text: "Export JSON..."
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: exportJsonDialog.open()
+                                }
+                                Button {
+                                    text: "Import JSON..."
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: importJsonDialog.open()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ============ SUPPORTED SERVICES PAGE ============
+                ColumnLayout {
+                    visible: root.activeSection === "services"
+                    Layout.fillWidth: true
+                    spacing: 16
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "Services"
+                            color: "#f8fafc"
+                            font.pixelSize: 20
+                            font.bold: true
+                        }
+                        Text {
+                            text: "Enable, disable, and configure services in SckdIn"
+                            color: "#94a3b8"
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 82
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 14
+
+                            Rectangle {
+                                width: 42
+                                height: 42
+                                radius: 10
+                                color: "#450a0a"
+                                border.color: "#dc2626"
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "▶"
+                                    color: "#f87171"
+                                    font.pixelSize: 18
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "YouTube"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "DIAL cast receiver, local followed channels, favourites, and optional account sync"
+                                    color: "#94a3b8"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Rectangle {
+                                height: 24
+                                radius: 12
+                                color: playerController.youtubeEnabled ? "#064e3b" : "#1e293b"
+                                border.color: playerController.youtubeEnabled ? "#10b981" : "#475569"
+                                border.width: 1
+                                implicitWidth: supTxt.implicitWidth + 16
+                                Text {
+                                    id: supTxt
+                                    anchors.centerIn: parent
+                                    text: playerController.youtubeEnabled ? "Enabled" : "Disabled"
+                                    color: playerController.youtubeEnabled ? "#6ee7b7" : "#94a3b8"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+                            }
+
+                            Button {
+                                text: playerController.youtubeEnabled ? "Disable" : "Enable"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: playerController.youtubeEnabled
+                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
+                                           : (parent.hovered ? "#047857" : "#065f46")
+                                    border.color: playerController.youtubeEnabled ? "#7f1d1d" : "#10b981"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: playerController.youtubeEnabled ? "#fca5a5" : "#ecfdf5"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: playerController.setServiceEnabled("youtube", !playerController.youtubeEnabled)
+                            }
+
+                            Button {
+                                text: "Configure →"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: parent.hovered ? "#334155" : "#1e293b"
+                                    border.color: "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: root.activeSection = "youtube"
+                            }
+                        }
+                    }
+
+                    // AudioAddict service card (disabled by default)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 82
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 14
+
+                            Image {
+                                width: 42
+                                height: 42
+                                source: audioAddictService.iconUrl
+                                fillMode: Image.PreserveAspectFit
+                                visible: source.toString().length > 0
+                            }
+                            Rectangle {
+                                width: 42
+                                height: 42
+                                radius: 10
+                                color: "#0b3a66"
+                                visible: audioAddictService.iconUrl.length === 0
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "AA"
+                                    color: "#ffffff"
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "AudioAddict (AA)"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "DI.fm, RadioTunes, JazzRadio, ROCKRADIO.COM, Classical Radio & Zen Radio"
+                                    color: "#94a3b8"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Rectangle {
+                                height: 24
+                                radius: 12
+                                color: playerController.difmEnabled ? "#064e3b" : "#1e293b"
+                                border.color: playerController.difmEnabled ? "#10b981" : "#475569"
+                                border.width: 1
+                                implicitWidth: difmStTxt.implicitWidth + 16
+                                Text {
+                                    id: difmStTxt
+                                    anchors.centerIn: parent
+                                    text: playerController.difmEnabled ? "Enabled" : "Disabled"
+                                    color: playerController.difmEnabled ? "#6ee7b7" : "#94a3b8"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+                            }
+
+                            Button {
+                                text: playerController.difmEnabled ? "Disable" : "Enable"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: playerController.difmEnabled
+                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
+                                           : (parent.hovered ? "#047857" : "#065f46")
+                                    border.color: playerController.difmEnabled ? "#7f1d1d" : "#10b981"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: playerController.difmEnabled ? "#fca5a5" : "#ecfdf5"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: playerController.setServiceEnabled("difm", !playerController.difmEnabled)
+                            }
+
+                            Button {
+                                visible: playerController.difmEnabled
+                                text: "Configure →"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: parent.hovered ? "#334155" : "#1e293b"
+                                    border.color: "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: root.activeSection = "difm"
+                            }
+                        }
+                    }
+                }
+
+                // ============ YOUTUBE SETTINGS PAGE ============
+                ColumnLayout {
+                    visible: root.activeSection === "youtube"
+                    Layout.fillWidth: true
+                    spacing: 18
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "YouTube Settings"
+                            color: "#f8fafc"
+                            font.pixelSize: 20
+                            font.bold: true
+                        }
+                        Text {
+                            text: "Account session for progress sync and browser history FC discovery"
+                            color: "#94a3b8"
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    // YouTube Account Login Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: ytAccCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: ytAccCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "YouTube Account"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: playerController.isSignedIn
+                                      ? "Signed in. Video progress is synced with your YouTube account and also stored locally (last 1000 videos). New account subscriptions are added to your local Followed Channels list."
+                                      : "Signed out. Local video progress is still saved for the last 1000 videos. Sign in to also sync progress with your YouTube account (saved sessions sign in automatically on startup)."
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            RowLayout {
+                                spacing: 10
+                                Button {
+                                    visible: !playerController.isSignedIn
+                                    text: "Sign in to YouTube"
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
+                                        border.color: "#3b82f6"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#ffffff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        signInWindow.show();
+                                        signInWindow.raise();
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: playerController.isSignedIn
+                                    height: 30
+                                    radius: 15
+                                    color: "#064e3b"
+                                    border.color: "#10b981"
+                                    border.width: 1
+                                    implicitWidth: siRow.implicitWidth + 20
+                                    RowLayout {
+                                        id: siRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text { text: "✓"; color: "#6ee7b7"; font.bold: true }
+                                        Text { text: "Signed In"; color: "#6ee7b7"; font.pixelSize: 12; font.bold: true }
+                                    }
+                                }
+
+                                Button {
+                                    visible: playerController.isSignedIn
+                                    enabled: !playerController.subscriptionsLoading
+                                    text: playerController.subscriptionsLoading ? "Syncing..." : "Sync Subscriptions to FC"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "One-way import: adds new YouTube subscriptions to local Followed Channels without removing existing ones"
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
+                                        border.color: parent.enabled ? "#3b82f6" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#ffffff" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        playerController.syncAccountSubscriptions();
+                                        root.setFeedback("Syncing new subscriptions from your YouTube account...");
+                                    }
+                                }
+
+                                Button {
+                                    visible: playerController.isSignedIn
+                                    text: "Sync Progress (2-Way)"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "2-way sync between local DB and YouTube account: whichever progress is further along takes precedence"
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        playerController.syncProgressTwoWay();
+                                        root.setFeedback("2-way video progress sync complete (further progress wins).");
+                                    }
+                                }
+
+                                Button {
+                                    visible: playerController.isSignedIn
+                                    text: "Sign Out"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                        border.color: "#7f1d1d"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#fca5a5"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: playerController.signOut()
+                                }
+                            }
+                        }
+                    }
+
+                    // Browser History FC Discovery Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: histCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: histCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            Text {
+                                text: "Add Followed Channels from Browser History (Last 30 Days)"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: "Scans a temporary read-only copy of your Firefox and/or Chrome/Chromium history from the last 30 days to discover YouTube channels you watched."
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Button {
+                                    text: playerController.browserHistoryLoading ? "Scanning..." : "Scan Firefox & Chrome"
+                                    enabled: !playerController.browserHistoryLoading
+                                    implicitHeight: 34
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
+                                        border.color: parent.enabled ? "#3b82f6" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#ffffff" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: playerController.scanBrowserHistory("all")
+                                }
+
+                                Button {
+                                    text: "Firefox Only"
+                                    enabled: !playerController.browserHistoryLoading
+                                    implicitHeight: 34
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: playerController.scanBrowserHistory("firefox")
+                                }
+
+                                Button {
+                                    text: "Chrome Only"
+                                    enabled: !playerController.browserHistoryLoading
+                                    implicitHeight: 34
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: playerController.scanBrowserHistory("chrome")
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Button {
+                                    visible: playerController.browserHistoryResults.length > 0
+                                    text: "Follow All New"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#047857" : "#065f46"
+                                        border.color: "#10b981"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#ecfdf5"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        var list = playerController.browserHistoryResults;
+                                        for (var i = 0; i < list.length; i++) {
+                                            if (list[i].isFollowed !== true) {
+                                                playerController.followChannel(list[i]);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: playerController.browserHistoryStatus.length > 0
+                                text: playerController.browserHistoryStatus
+                                color: playerController.browserHistoryLoading ? "#38bdf8" : "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                visible: playerController.browserHistoryResults.length > 0
+
+                                Repeater {
+                                    model: playerController.browserHistoryResults
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true
+                                        height: 46
+                                        radius: 8
+                                        color: "#0f172a"
+                                        border.color: "#1e293b"
+                                        border.width: 1
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            spacing: 10
+
+                                            Rectangle {
+                                                width: 30
+                                                height: 30
+                                                radius: 15
+                                                color: "#334155"
+                                                clip: true
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData.title ? modelData.title.charAt(0).toUpperCase() : "?"
+                                                    color: "#f8fafc"
+                                                    font.bold: true
+                                                    font.pixelSize: 12
+                                                    visible: hAvatar.status !== Image.Ready
+                                                }
+                                                Image {
+                                                    id: hAvatar
+                                                    anchors.fill: parent
+                                                    source: modelData.avatar || ""
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    asynchronous: true
+                                                }
+                                            }
+
+                                            Text {
+                                                text: modelData.title || modelData.id
+                                                color: "#f8fafc"
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Button {
+                                                property bool followed: modelData.isFollowed === true
+                                                text: followed ? "Followed ✓" : "+ Follow"
+                                                enabled: !followed
+                                                implicitHeight: 26
+                                                leftPadding: 10
+                                                rightPadding: 10
+                                                background: Rectangle {
+                                                    color: parent.followed ? "#065f46" : (parent.hovered ? "#2563eb" : "#1e3a8a")
+                                                    border.color: parent.followed ? "#10b981" : "#3b82f6"
+                                                    border.width: 1
+                                                    radius: 6
+                                                }
+                                                contentItem: Text {
+                                                    text: parent.text
+                                                    color: "#f8fafc"
+                                                    font.pixelSize: 11
+                                                    font.bold: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                                onClicked: playerController.followChannel(modelData)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ============ DI.FM SETTINGS PAGE (only shown when DI.FM is enabled) ============
+                ColumnLayout {
+                    visible: root.activeSection === "difm" && playerController.difmEnabled
+                    Layout.fillWidth: true
+                    spacing: 18
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "AudioAddict Settings"
+                            color: "#f8fafc"
+                            font.pixelSize: 20
+                            font.bold: true
+                        }
+                        Text {
+                            text: "Configure your AudioAddict Listen Key for DI.fm, RadioTunes, JazzRadio, ROCKRADIO.COM, Classical Radio, and Zen Radio"
+                            color: "#94a3b8"
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: difmCfgCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: difmCfgCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            Text {
+                                text: "Listen Key"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: "Find your personal 32-character Listen Key at https://www.di.fm/settings. Used to authenticate direct Icecast streams."
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                TextField {
+                                    id: settingsDifmKeyField
+                                    Layout.fillWidth: true
+                                    text: audioAddictService.listenKey
+                                    echoMode: settingsShowDifmKey.checked ? TextInput.Normal : TextInput.Password
+                                    placeholderText: "Paste your AudioAddict listen key"
+                                    color: "#f8fafc"
+                                    placeholderTextColor: "#64748b"
+                                    font.pixelSize: 12
+                                    font.family: "Monospace"
+                                    background: Rectangle {
+                                        color: "#1e293b"
+                                        border.color: settingsDifmKeyField.activeFocus ? "#38bdf8" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                }
+                                Button {
+                                    id: settingsShowDifmKey
+                                    checkable: true
+                                    text: checked ? "Hide" : "Show"
+                                    implicitHeight: 34
+                                    leftPadding: 10
+                                    rightPadding: 10
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#cbd5e1"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                                Button {
+                                    text: "Save Key"
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#0284c7" : "#0369a1"
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#ffffff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        audioAddictService.setListenKey(settingsDifmKeyField.text);
+                                        root.setFeedback("AudioAddict Listen Key saved.");
+                                    }
+                                }
+                                Button {
+                                    visible: audioAddictService.hasListenKey
+                                    text: "Remove Key"
+                                    implicitHeight: 34
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                        border.color: "#7f1d1d"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#fca5a5"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        audioAddictService.setListenKey("");
+                                        settingsDifmKeyField.text = "";
+                                        root.setFeedback("AudioAddict Listen Key removed.");
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: localStateCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: localStateCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 6
+
+                            Text {
+                                text: "Local Storage"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: "Followed channels and liked/disliked tracks are stored locally in the SQLite database (" + audioAddictService.favoritesCount + " followed in " + audioAddictService.activeNetworkName + " • " + audioAddictService.likedTracksCount + " liked total)."
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                }
+
+                // Global feedback message
+                Text {
+                    visible: root.statusText.length > 0
+                    text: root.statusText
+                    color: root.statusIsError ? "#f87171" : "#34d399"
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Item { height: 24 }
+            }
+        }
+    }
+}

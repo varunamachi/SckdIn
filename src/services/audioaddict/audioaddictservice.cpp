@@ -1,0 +1,974 @@
+#include "audioaddictservice.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QRegularExpression>
+#include <QUrl>
+
+namespace {
+constexpr const char *kAllCategoryId = "__all__";
+constexpr const char *kFavoritesCategoryId = "__favorites__";
+constexpr const char *kLikedTracksCategoryId = "__liked_tracks__";
+} // namespace
+
+AudioAddictService::AudioAddictService(QObject *parent)
+    : ServiceInterface(parent)
+    , m_nam(new QNetworkAccessManager(this))
+    , m_player(new QMediaPlayer(this))
+    , m_audioOutput(new QAudioOutput(this))
+    , m_trackPollTimer(new QTimer(this))
+{
+    m_networks = {
+        {"classicalradio", "Classical Radio", "http://listen.classicalradio.com", "classicalradio", "assets/classical_radio.svg"},
+        {"di", "DI.fm", "http://listen.di.fm", "di", "assets/difm-logo.svg"},
+        {"radiotunes", "RadioTunes", "http://listen.radiotunes.com", "radiotunes", "assets/radio_tuner.svg"},
+        {"rockradio", "ROCKRADIO.COM", "http://listen.rockradio.com", "rockradio", "assets/rock_radio.svg"},
+        {"jazzradio", "JazzRadio", "http://listen.jazzradio.com", "jazzradio", "assets/jazz_radio.svg"},
+        {"zenradio", "Zen Radio", "http://listen.zenradio.com", "zenradio", "assets/zen_radio.svg"},
+    };
+    rebuildNetworksList();
+
+    m_player->setAudioOutput(m_audioOutput);
+    m_audioOutput->setVolume(m_volume / 100.0f);
+
+    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState st) {
+        const bool playing = (st == QMediaPlayer::PlayingState);
+        if (m_isPlaying != playing) {
+            m_isPlaying = playing;
+            emit isPlayingChanged(playing);
+            emit diagnosticsChanged();
+        }
+        if (playing) {
+            setError({});
+            setStatus(QString("Playing %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
+            emit playbackStarted();
+            if (!m_trackPollTimer->isActive()) {
+                m_trackPollTimer->start();
+            }
+        } else if (st == QMediaPlayer::StoppedState) {
+            m_trackPollTimer->stop();
+        }
+    });
+
+    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &errStr) {
+        if (!errStr.isEmpty()) {
+            setError(QString("Stream error: %1").arg(errStr));
+        }
+    });
+
+    m_trackPollTimer->setInterval(20000);
+    connect(m_trackPollTimer, &QTimer::timeout, this, &AudioAddictService::fetchCurrentTrack);
+
+    rebuildCategories();
+}
+
+AudioAddictService::~AudioAddictService()
+{
+    m_trackPollTimer->stop();
+    m_player->stop();
+}
+
+void AudioAddictService::setAssetsBaseDir(const QString &assetsDir)
+{
+    m_assetsBaseDir = assetsDir;
+    rebuildNetworksList();
+    emit activeNetworkChanged(m_activeNetworkKey);
+}
+
+const AudioAddictNetwork *AudioAddictService::findNetwork(const QString &key) const
+{
+    for (const auto &n : m_networks) {
+        if (n.key.compare(key, Qt::CaseInsensitive) == 0) {
+            return &n;
+        }
+    }
+    return nullptr;
+}
+
+QString AudioAddictService::resolveLogoUrl(const QString &logoRelPath) const
+{
+    QStringList candidates;
+    if (!m_assetsBaseDir.isEmpty()) {
+        candidates.append(QDir(m_assetsBaseDir).filePath(QFileInfo(logoRelPath).fileName()));
+        candidates.append(QDir(m_assetsBaseDir).filePath("../" + logoRelPath));
+    }
+    candidates.append(QDir::current().filePath(logoRelPath));
+#ifdef SCKDIN_SOURCE_DIR
+    candidates.append(QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath(logoRelPath));
+#endif
+    for (const QString &p : candidates) {
+        QFileInfo fi(p);
+        if (fi.exists() && fi.size() > 0) {
+            return QUrl::fromLocalFile(fi.absoluteFilePath()).toString();
+        }
+    }
+    return {};
+}
+
+void AudioAddictService::rebuildNetworksList()
+{
+    QVariantList out;
+    for (const auto &n : m_networks) {
+        out.append(QVariantMap{
+            {"key", n.key},
+            {"name", n.name},
+            {"listenUrl", n.listenUrl},
+            {"shortName", n.shortName},
+            {"logoUrl", resolveLogoUrl(n.logoRelPath)},
+        });
+    }
+    m_networksList = out;
+}
+
+QString AudioAddictService::activeNetworkName() const
+{
+    const auto *n = findNetwork(m_activeNetworkKey);
+    return n ? n->name : QStringLiteral("DI.fm");
+}
+
+QString AudioAddictService::activeNetworkLogoUrl() const
+{
+    const auto *n = findNetwork(m_activeNetworkKey);
+    return n ? resolveLogoUrl(n->logoRelPath) : QString();
+}
+
+QString AudioAddictService::currentChannelNetworkName() const
+{
+    const auto *n = findNetwork(m_currentChannelNetworkKey);
+    return n ? n->name : activeNetworkName();
+}
+
+QString AudioAddictService::scopedChannelKey(const QString &networkKey, int channelId) const
+{
+    return QString("%1:%2").arg(networkKey).arg(channelId);
+}
+
+int AudioAddictService::favoritesCount() const
+{
+    const QString prefix = m_activeNetworkKey + ":";
+    int count = 0;
+    for (const QString &k : m_followedScopedKeys) {
+        if (k.startsWith(prefix)) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+void AudioAddictService::setConfigStore(ConfigGetter getter, ConfigSetter setter)
+{
+    m_getConfig = std::move(getter);
+    m_setConfig = std::move(setter);
+    loadSettings();
+    loadLocalState();
+    rebuildCategories();
+    emit listenKeyChanged(m_listenKey);
+    emit qualityChanged(m_quality);
+    emit activeNetworkChanged(m_activeNetworkKey);
+    emit favoritesChanged();
+    emit likedTracksChanged();
+    emit diagnosticsChanged();
+}
+
+QString AudioAddictService::iconUrl() const
+{
+    if (!m_iconPath.isEmpty() && QFile::exists(m_iconPath)) {
+        return QUrl::fromLocalFile(m_iconPath).toString();
+    }
+    return resolveLogoUrl(QStringLiteral("assets/difm-logo.svg"));
+}
+
+QVariantMap AudioAddictService::diagnostics() const
+{
+    return QVariantMap{
+        {"enabled", isEnabled()},
+        {"listenKeyConfigured", !m_listenKey.isEmpty()},
+        {"listenKeyLength", m_listenKey.size()},
+        {"quality", m_quality},
+        {"activeNetwork", activeNetworkName()},
+        {"channelsLoaded", m_channelsByNetwork.value(m_activeNetworkKey).size()},
+        {"categoriesCount", m_categoriesByNetwork.value(m_activeNetworkKey).size()},
+        {"favoritesCount", favoritesCount()},
+        {"likedTracksCount", m_likedTracks.size()},
+        {"isPlaying", m_isPlaying},
+        {"currentChannel", m_currentChannelName},
+        {"currentNetwork", currentChannelNetworkName()},
+        {"currentTrack", m_currentTrackTitle.isEmpty() ? QString() : (m_currentTrackArtist.isEmpty() ? m_currentTrackTitle : m_currentTrackArtist + " - " + m_currentTrackTitle)},
+        {"status", m_statusMessage},
+        {"lastError", m_errorMessage},
+    };
+}
+
+void AudioAddictService::loadSettings()
+{
+    if (!m_getConfig) {
+        return;
+    }
+    // Support legacy difm_* config keys seamlessly
+    m_listenKey = m_getConfig(QStringLiteral("aa_listen_key"),
+                              m_getConfig(QStringLiteral("difm_listen_key"), QString())).trimmed();
+    const QString q = m_getConfig(QStringLiteral("aa_quality"),
+                                  m_getConfig(QStringLiteral("difm_quality"), QStringLiteral("premium_high"))).trimmed();
+    if (q == "premium_high" || q == "premium" || q == "premium_medium") {
+        m_quality = q;
+    }
+    const QString net = m_getConfig(QStringLiteral("aa_active_network"), QStringLiteral("di")).trimmed();
+    if (findNetwork(net)) {
+        m_activeNetworkKey = net;
+    }
+}
+
+void AudioAddictService::saveSettings() const
+{
+    if (!m_setConfig) {
+        return;
+    }
+    m_setConfig(QStringLiteral("aa_listen_key"), m_listenKey);
+    m_setConfig(QStringLiteral("aa_quality"), m_quality);
+    m_setConfig(QStringLiteral("aa_active_network"), m_activeNetworkKey);
+}
+
+void AudioAddictService::loadLocalState()
+{
+    m_likedTracks.clear();
+    m_dislikedTrackKeys.clear();
+    m_followedScopedKeys.clear();
+    if (!m_getConfig) {
+        return;
+    }
+    QString raw = m_getConfig(QStringLiteral("aa_state_json"), QString());
+    if (raw.isEmpty()) {
+        raw = m_getConfig(QStringLiteral("difm_state_json"), QString());
+    }
+    if (raw.isEmpty()) {
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
+    if (!doc.isObject()) {
+        return;
+    }
+    const QJsonObject obj = doc.object();
+    for (const QJsonValue &v : obj.value("liked_tracks").toArray()) {
+        if (v.isObject()) {
+            m_likedTracks.append(v.toObject().toVariantMap());
+        }
+    }
+    for (const QJsonValue &v : obj.value("disliked_keys").toArray()) {
+        const QString k = v.toString().trimmed();
+        if (!k.isEmpty()) m_dislikedTrackKeys.insert(k);
+    }
+    // New scoped keys: "di:123"
+    for (const QJsonValue &v : obj.value("followed_scoped_keys").toArray()) {
+        const QString k = v.toString().trimmed();
+        if (!k.isEmpty()) m_followedScopedKeys.insert(k);
+    }
+    // Migrate legacy numeric DI.fm IDs
+    for (const QJsonValue &v : obj.value("followed_channel_ids").toArray()) {
+        const int cid = v.toInt();
+        if (cid > 0) m_followedScopedKeys.insert(scopedChannelKey(QStringLiteral("di"), cid));
+    }
+}
+
+void AudioAddictService::saveLocalState() const
+{
+    if (!m_setConfig) {
+        return;
+    }
+    QJsonArray likedArr;
+    for (const QVariant &v : m_likedTracks) {
+        likedArr.append(QJsonObject::fromVariantMap(v.toMap()));
+    }
+    QJsonArray dislikedArr;
+    for (const QString &k : m_dislikedTrackKeys) {
+        dislikedArr.append(k);
+    }
+    QJsonArray followedArr;
+    for (const QString &k : m_followedScopedKeys) {
+        followedArr.append(k);
+    }
+    QJsonObject obj{
+        {"liked_tracks", likedArr},
+        {"disliked_keys", dislikedArr},
+        {"followed_scoped_keys", followedArr},
+    };
+    m_setConfig(QStringLiteral("aa_state_json"),
+                QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+}
+
+QString AudioAddictService::currentTrackKey() const
+{
+    if (m_currentTrackId > 0) {
+        return QString("%1:id:%2").arg(m_currentChannelNetworkKey).arg(m_currentTrackId);
+    }
+    if (m_currentTrackTitle.isEmpty()) {
+        return {};
+    }
+    return QString("%1|%2").arg(m_currentTrackArtist.toLower(), m_currentTrackTitle.toLower());
+}
+
+bool AudioAddictService::currentTrackLiked() const
+{
+    const QString key = currentTrackKey();
+    if (key.isEmpty()) return false;
+    for (const QVariant &v : m_likedTracks) {
+        if (v.toMap().value("trackKey").toString() == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool AudioAddictService::currentTrackDisliked() const
+{
+    const QString key = currentTrackKey();
+    return !key.isEmpty() && m_dislikedTrackKeys.contains(key);
+}
+
+bool AudioAddictService::isChannelFollowed(int channelId) const
+{
+    return channelId > 0 && m_followedScopedKeys.contains(scopedChannelKey(m_activeNetworkKey, channelId));
+}
+
+void AudioAddictService::toggleFollowChannel(int channelId)
+{
+    if (channelId <= 0) return;
+    const QString sk = scopedChannelKey(m_activeNetworkKey, channelId);
+    if (m_followedScopedKeys.contains(sk)) {
+        unfollowChannel(channelId);
+        return;
+    }
+    m_followedScopedKeys.insert(sk);
+    saveLocalState();
+    emit favoritesChanged();
+    rebuildCategories();
+    if (m_selectedCategoryId == QLatin1String(kFavoritesCategoryId)) {
+        applyFilter();
+    }
+    emit logMessage(QString("Followed %1 channel locally (ID %2).").arg(activeNetworkName()).arg(channelId));
+}
+
+void AudioAddictService::unfollowChannel(int channelId)
+{
+    const QString sk = scopedChannelKey(m_activeNetworkKey, channelId);
+    if (m_followedScopedKeys.remove(sk)) {
+        saveLocalState();
+        emit favoritesChanged();
+        rebuildCategories();
+        if (m_selectedCategoryId == QLatin1String(kFavoritesCategoryId)) {
+            applyFilter();
+        }
+        emit logMessage(QString("Removed %1 channel from local Followed Channels (ID %2).").arg(activeNetworkName()).arg(channelId));
+    }
+}
+
+void AudioAddictService::selectNetwork(const QString &networkKey)
+{
+    const auto *n = findNetwork(networkKey);
+    if (!n) return;
+    if (m_activeNetworkKey == n->key) {
+        return;
+    }
+    m_activeNetworkKey = n->key;
+    m_selectedCategoryId = QString::fromLatin1(kAllCategoryId);
+    saveSettings();
+    emit activeNetworkChanged(m_activeNetworkKey);
+    emit selectedCategoryIdChanged(m_selectedCategoryId);
+    emit favoritesChanged();
+    rebuildCategories();
+    applyFilter();
+    emit diagnosticsChanged();
+
+    if (m_listenKey.isEmpty()) {
+        return;
+    }
+    if (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty()) {
+        refreshChannels();
+    }
+}
+
+void AudioAddictService::setListenKey(const QString &key)
+{
+    const QString cleaned = key.trimmed();
+    if (m_listenKey != cleaned) {
+        m_listenKey = cleaned;
+        saveSettings();
+        emit listenKeyChanged(m_listenKey);
+        emit diagnosticsChanged();
+        setError({});
+        if (m_listenKey.isEmpty()) {
+            stop();
+            m_channelsByNetwork.clear();
+            m_categoriesByNetwork.clear();
+            m_filteredChannels.clear();
+            emit channelsChanged();
+            rebuildCategories();
+            setStatus(QStringLiteral("Listen key removed."));
+        } else {
+            setStatus(QStringLiteral("Listen key saved."));
+            refreshChannels();
+        }
+    }
+}
+
+void AudioAddictService::setQuality(const QString &quality)
+{
+    const QString q = quality.trimmed();
+    if (q != "premium_high" && q != "premium" && q != "premium_medium") {
+        return;
+    }
+    if (m_quality != q) {
+        m_quality = q;
+        saveSettings();
+        emit qualityChanged(m_quality);
+        emit diagnosticsChanged();
+        if (m_isPlaying && !m_currentChannelKey.isEmpty() && !m_currentChannelNetworkKey.isEmpty()) {
+            resolveAndPlayStream(m_currentChannelNetworkKey, m_currentChannelKey);
+        }
+    }
+}
+
+void AudioAddictService::setSearchFilter(const QString &query)
+{
+    const QString cleaned = query.trimmed();
+    if (m_searchQuery != cleaned) {
+        m_searchQuery = cleaned;
+        applyFilter();
+    }
+}
+
+void AudioAddictService::selectCategory(const QString &categoryId)
+{
+    const QString cid = categoryId.trimmed().isEmpty() ? QString::fromLatin1(kAllCategoryId) : categoryId.trimmed();
+    if (m_selectedCategoryId != cid) {
+        m_selectedCategoryId = cid;
+        emit selectedCategoryIdChanged(cid);
+        applyFilter();
+    }
+}
+
+void AudioAddictService::rebuildCategories()
+{
+    const QVariantList allCh = m_channelsByNetwork.value(m_activeNetworkKey);
+    const QVariantList rawCats = m_categoriesByNetwork.value(m_activeNetworkKey);
+    QVariantList list;
+    list.append(QVariantMap{
+        {"id", QString::fromLatin1(kAllCategoryId)},
+        {"name", QStringLiteral("All Channels")},
+        {"count", allCh.size()},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", QString::fromLatin1(kFavoritesCategoryId)},
+        {"name", QStringLiteral("Followed Channels")},
+        {"count", favoritesCount()},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", QString::fromLatin1(kLikedTracksCategoryId)},
+        {"name", QStringLiteral("Liked Tracks")},
+        {"count", m_likedTracks.size()},
+        {"isPseudo", true},
+    });
+    for (const QVariant &v : rawCats) {
+        list.append(v);
+    }
+    m_categories = list;
+    emit categoriesChanged();
+    emit diagnosticsChanged();
+}
+
+void AudioAddictService::applyFilter()
+{
+    if (m_selectedCategoryId == QLatin1String(kLikedTracksCategoryId)) {
+        m_filteredChannels.clear();
+        emit channelsChanged();
+        return;
+    }
+
+    const QVariantList allCh = m_channelsByNetwork.value(m_activeNetworkKey);
+    const QVariantList rawCats = m_categoriesByNetwork.value(m_activeNetworkKey);
+
+    bool filterBySet = false;
+    QSet<int> allowedIds;
+    if (m_selectedCategoryId == QLatin1String(kFavoritesCategoryId)) {
+        filterBySet = true;
+        const QString prefix = m_activeNetworkKey + ":";
+        for (const QString &sk : m_followedScopedKeys) {
+            if (sk.startsWith(prefix)) {
+                bool ok = false;
+                const int cid = sk.mid(prefix.size()).toInt(&ok);
+                if (ok && cid > 0) allowedIds.insert(cid);
+            }
+        }
+    } else if (m_selectedCategoryId != QLatin1String(kAllCategoryId)) {
+        for (const QVariant &v : rawCats) {
+            const QVariantMap cm = v.toMap();
+            if (cm.value("id").toString() == m_selectedCategoryId) {
+                filterBySet = true;
+                for (const QVariant &idVar : cm.value("channelIds").toList()) {
+                    allowedIds.insert(idVar.toInt());
+                }
+                break;
+            }
+        }
+    }
+
+    QVariantList out;
+    for (const QVariant &v : allCh) {
+        const QVariantMap ch = v.toMap();
+        if (filterBySet && !allowedIds.contains(ch.value("id").toInt())) {
+            continue;
+        }
+        if (!m_searchQuery.isEmpty()) {
+            const QString name = ch.value("name").toString();
+            const QString desc = ch.value("description").toString();
+            if (!name.contains(m_searchQuery, Qt::CaseInsensitive)
+                && !desc.contains(m_searchQuery, Qt::CaseInsensitive)) {
+                continue;
+            }
+        }
+        out.append(ch);
+    }
+    m_filteredChannels = out;
+    emit channelsChanged();
+}
+
+void AudioAddictService::setError(const QString &msg)
+{
+    updateErrorMessage(msg);
+    if (!msg.isEmpty()) {
+        emit logMessage(msg);
+    }
+}
+
+void AudioAddictService::setStatus(const QString &msg)
+{
+    updateStatusMessage(msg);
+    if (!msg.isEmpty()) {
+        emit logMessage(msg);
+    }
+}
+
+QString AudioAddictService::normalizeAssetUrl(QString url)
+{
+    url = url.trimmed();
+    if (url.startsWith("//")) {
+        url.prepend("https:");
+    }
+    const int braceIdx = url.indexOf('{');
+    if (braceIdx != -1) {
+        url = url.left(braceIdx);
+    }
+    return url;
+}
+
+void AudioAddictService::refreshChannels()
+{
+    if (m_listenKey.isEmpty()) {
+        m_channelsByNetwork.clear();
+        m_categoriesByNetwork.clear();
+        m_filteredChannels.clear();
+        emit channelsChanged();
+        rebuildCategories();
+        return;
+    }
+    const auto *net = findNetwork(m_activeNetworkKey);
+    if (!net) return;
+
+    if (m_loading) {
+        return;
+    }
+    const QString netKey = net->key;
+    const QString shortName = net->shortName;
+    const QString netName = net->name;
+
+    m_loading = true;
+    emit loadingChanged(true);
+    setError({});
+    setStatus(QString("Loading %1 channels...").arg(netName));
+
+    QNetworkRequest req(QUrl(QString("https://api.audioaddict.com/v1/%1/channels").arg(shortName)));
+    req.setHeader(QNetworkRequest::UserAgentHeader, "SckdIn/1.0 (Qt6)");
+    req.setTransferTimeout(10000);
+
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, netKey, netName]() {
+        reply->deleteLater();
+        m_loading = false;
+        emit loadingChanged(false);
+
+        if (reply->error() != QNetworkReply::NoError) {
+            setError(QString("Failed to load %1 channels: %2").arg(netName, reply->errorString()));
+            updateStatusMessage({});
+            return;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isArray()) {
+            setError(QString("Unexpected API response from %1.").arg(netName));
+            return;
+        }
+
+        QVariantList list;
+        for (const QJsonValue &v : doc.array()) {
+            if (!v.isObject()) continue;
+            const QJsonObject o = v.toObject();
+            const int id = o.value("id").toInt();
+            const QString key = o.value("key").toString().trimmed();
+            const QString name = o.value("name").toString().trimmed();
+            if (key.isEmpty() || name.isEmpty()) continue;
+
+            QString art = normalizeAssetUrl(o.value("asset_url").toString());
+            if (art.isEmpty()) {
+                art = normalizeAssetUrl(o.value("images").toObject().value("default").toString());
+            }
+            list.append(QVariantMap{
+                {"id", id},
+                {"key", key},
+                {"name", name},
+                {"networkKey", netKey},
+                {"description", o.value("description_short").toString().trimmed().isEmpty()
+                                    ? o.value("description").toString().trimmed()
+                                    : o.value("description_short").toString().trimmed()},
+                {"art", art},
+            });
+        }
+
+        std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("name").toString().compare(b.toMap().value("name").toString(), Qt::CaseInsensitive) < 0;
+        });
+
+        m_channelsByNetwork.insert(netKey, list);
+        if (m_activeNetworkKey == netKey) {
+            rebuildCategories();
+            applyFilter();
+        }
+        setStatus(QString("Loaded %1 %2 channels.").arg(list.size()).arg(netName));
+    });
+
+    fetchCategories(netKey, shortName);
+}
+
+void AudioAddictService::fetchCategories(const QString &networkKey, const QString &shortName)
+{
+    QNetworkRequest req(QUrl(QString("https://api.audioaddict.com/v1/%1/channel_filters").arg(shortName)));
+    req.setHeader(QNetworkRequest::UserAgentHeader, "SckdIn/1.0 (Qt6)");
+    req.setTransferTimeout(10000);
+
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, networkKey]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError) {
+            emit logMessage(QString("Failed to load %1 categories: %2").arg(networkKey, reply->errorString()));
+            return;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isArray()) {
+            return;
+        }
+
+        QVariantList cats;
+        for (const QJsonValue &v : doc.array()) {
+            if (!v.isObject()) continue;
+            const QJsonObject o = v.toObject();
+            const QString id = o.value("id").toVariant().toString().trimmed();
+            const QString name = o.value("name").toString().trimmed();
+            if (id.isEmpty() || name.isEmpty()) continue;
+
+            QVariantList chIds;
+            for (const QJsonValue &cv : o.value("channels").toArray()) {
+                chIds.append(cv.isObject() ? cv.toObject().value("id").toInt() : cv.toInt());
+            }
+            if (chIds.isEmpty()) continue;
+
+            cats.append(QVariantMap{
+                {"id", id},
+                {"name", name},
+                {"count", chIds.size()},
+                {"channelIds", chIds},
+                {"isPseudo", false},
+            });
+        }
+
+        std::sort(cats.begin(), cats.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("name").toString().compare(b.toMap().value("name").toString(), Qt::CaseInsensitive) < 0;
+        });
+
+        m_categoriesByNetwork.insert(networkKey, cats);
+        if (m_activeNetworkKey == networkKey) {
+            rebuildCategories();
+        }
+        emit logMessage(QString("Loaded %1 categories for %2.").arg(cats.size()).arg(networkKey));
+    });
+}
+
+void AudioAddictService::playChannel(const QVariantMap &channel)
+{
+    if (m_listenKey.isEmpty()) {
+        setError(QStringLiteral("Please configure your AudioAddict Listen Key first."));
+        return;
+    }
+    const QString key = channel.value("key").toString().trimmed();
+    if (key.isEmpty()) {
+        return;
+    }
+    const QString netKey = channel.value("networkKey").toString().trimmed().isEmpty()
+                               ? m_activeNetworkKey
+                               : channel.value("networkKey").toString().trimmed();
+
+    m_currentChannelId = channel.value("id").toInt();
+    m_currentChannelKey = key;
+    m_currentChannelName = channel.value("name").toString().trimmed();
+    m_currentChannelNetworkKey = netKey;
+    m_currentChannelArt = channel.value("art").toString().trimmed();
+    m_currentTrackId = 0;
+    m_currentTrackTitle.clear();
+    m_currentTrackArtist.clear();
+    emit currentChannelChanged();
+    emit currentTrackChanged();
+    emit likedTracksChanged();
+    emit diagnosticsChanged();
+
+    setError({});
+    setStatus(QString("Connecting to %1 (%2)...").arg(m_currentChannelName, currentChannelNetworkName()));
+    emit playbackStarted();
+    resolveAndPlayStream(netKey, key);
+    fetchCurrentTrack();
+}
+
+void AudioAddictService::nextTrack()
+{
+    const QVariantList allCh = m_channelsByNetwork.value(m_activeNetworkKey);
+    const QVariantList &pool = m_filteredChannels.isEmpty() ? allCh : m_filteredChannels;
+    if (pool.isEmpty()) {
+        return;
+    }
+    int curIdx = -1;
+    for (int i = 0; i < pool.size(); ++i) {
+        if (pool[i].toMap().value("key").toString() == m_currentChannelKey) {
+            curIdx = i;
+            break;
+        }
+    }
+    const int nextIdx = (curIdx + 1) % pool.size();
+    playChannel(pool[nextIdx].toMap());
+}
+
+void AudioAddictService::likeCurrentTrack()
+{
+    const QString key = currentTrackKey();
+    if (key.isEmpty()) {
+        return;
+    }
+    m_dislikedTrackKeys.remove(key);
+
+    for (int i = 0; i < m_likedTracks.size(); ++i) {
+        if (m_likedTracks[i].toMap().value("trackKey").toString() == key) {
+            m_likedTracks.removeAt(i);
+            saveLocalState();
+            emit likedTracksChanged();
+            rebuildCategories();
+            emit logMessage(QString("Removed from Liked Tracks: %1").arg(m_currentTrackTitle));
+            return;
+        }
+    }
+
+    m_likedTracks.prepend(QVariantMap{
+        {"trackKey", key},
+        {"trackId", m_currentTrackId},
+        {"title", m_currentTrackTitle},
+        {"artist", m_currentTrackArtist},
+        {"networkKey", m_currentChannelNetworkKey},
+        {"networkName", currentChannelNetworkName()},
+        {"channelId", m_currentChannelId},
+        {"channelKey", m_currentChannelKey},
+        {"channelName", m_currentChannelName},
+        {"art", m_currentChannelArt},
+        {"likedAt", QDateTime::currentSecsSinceEpoch()},
+    });
+    saveLocalState();
+    emit likedTracksChanged();
+    rebuildCategories();
+    emit logMessage(QString("Liked track locally: %1 - %2").arg(m_currentTrackArtist, m_currentTrackTitle));
+}
+
+void AudioAddictService::dislikeCurrentTrack()
+{
+    const QString key = currentTrackKey();
+    if (key.isEmpty()) {
+        return;
+    }
+    for (int i = m_likedTracks.size() - 1; i >= 0; --i) {
+        if (m_likedTracks[i].toMap().value("trackKey").toString() == key) {
+            m_likedTracks.removeAt(i);
+        }
+    }
+    if (m_dislikedTrackKeys.contains(key)) {
+        m_dislikedTrackKeys.remove(key);
+    } else {
+        m_dislikedTrackKeys.insert(key);
+        emit logMessage(QString("Disliked track locally: %1 - %2").arg(m_currentTrackArtist, m_currentTrackTitle));
+    }
+    saveLocalState();
+    emit likedTracksChanged();
+    rebuildCategories();
+}
+
+void AudioAddictService::removeLikedTrack(const QString &trackKey)
+{
+    for (int i = m_likedTracks.size() - 1; i >= 0; --i) {
+        if (m_likedTracks[i].toMap().value("trackKey").toString() == trackKey) {
+            m_likedTracks.removeAt(i);
+            saveLocalState();
+            emit likedTracksChanged();
+            rebuildCategories();
+            return;
+        }
+    }
+}
+
+void AudioAddictService::resolveAndPlayStream(const QString &networkKey, const QString &channelKey)
+{
+    const auto *net = findNetwork(networkKey);
+    if (!net) return;
+
+    QString baseUrl = net->listenUrl;
+    if (baseUrl.startsWith("http://")) {
+        baseUrl.replace(0, 7, "https://");
+    }
+    const QString streamUrl = QString("%1/%2/%3?listen_key=%4")
+                                  .arg(baseUrl, m_quality, channelKey, QString::fromUtf8(QUrl::toPercentEncoding(m_listenKey)));
+
+    QNetworkRequest req((QUrl(streamUrl)));
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setHeader(QNetworkRequest::UserAgentHeader, "SckdIn/1.0 (Qt6)");
+    req.setTransferTimeout(8000);
+
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::metaDataChanged, this, [this, reply, networkKey, channelKey]() {
+        const QString ctype = reply->header(QNetworkRequest::ContentTypeHeader).toString().toLower();
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (networkKey != m_currentChannelNetworkKey || channelKey != m_currentChannelKey) {
+            reply->abort();
+            return;
+        }
+        if (statusCode >= 400) {
+            return;
+        }
+        if (ctype.startsWith("audio/") || ctype.contains("mpeg") || ctype.contains("aac") || ctype.contains("ogg")) {
+            const QUrl finalUrl = reply->url();
+            reply->abort();
+            m_player->setSource(finalUrl);
+            m_player->play();
+        }
+    });
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, networkKey, channelKey]() {
+        reply->deleteLater();
+        if (networkKey != m_currentChannelNetworkKey || channelKey != m_currentChannelKey || reply->error() == QNetworkReply::OperationCanceledError) {
+            return;
+        }
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (reply->error() != QNetworkReply::NoError || statusCode >= 400) {
+            if (statusCode == 401 || statusCode == 403) {
+                setError(QStringLiteral("Authentication failed (401/403). Please verify your AudioAddict Listen Key."));
+            } else {
+                setError(QString("Could not start stream: %1").arg(reply->errorString()));
+            }
+            return;
+        }
+
+        const QString body = QString::fromUtf8(reply->readAll());
+        QString resolvedUrl;
+        static const QRegularExpression plsRe("^File1\\s*=\\s*(https?://\\S+)", QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression httpRe("(https?://[^\\s\"'<>]+)", QRegularExpression::CaseInsensitiveOption);
+        if (const auto m = plsRe.match(body); m.hasMatch()) {
+            resolvedUrl = m.captured(1).trimmed();
+        } else if (const auto hm = httpRe.match(body); hm.hasMatch()) {
+            resolvedUrl = hm.captured(1).trimmed();
+        }
+
+        const QUrl finalPlayUrl = resolvedUrl.isEmpty() ? reply->url() : QUrl(resolvedUrl);
+        m_player->setSource(finalPlayUrl);
+        m_player->play();
+    });
+}
+
+void AudioAddictService::fetchCurrentTrack()
+{
+    if (m_currentChannelId <= 0 || m_currentChannelNetworkKey.isEmpty()) {
+        return;
+    }
+    const auto *net = findNetwork(m_currentChannelNetworkKey);
+    if (!net) return;
+
+    const int cid = m_currentChannelId;
+    const QString netKey = net->key;
+    QNetworkRequest req(QUrl(QString("https://api.audioaddict.com/v1/%1/track_history/channel/%2").arg(net->shortName).arg(cid)));
+    req.setHeader(QNetworkRequest::UserAgentHeader, "SckdIn/1.0 (Qt6)");
+    req.setTransferTimeout(6000);
+
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, netKey, cid]() {
+        reply->deleteLater();
+        if (netKey != m_currentChannelNetworkKey || cid != m_currentChannelId || reply->error() != QNetworkReply::NoError) {
+            return;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isArray() || doc.array().isEmpty()) {
+            return;
+        }
+        const QJsonObject first = doc.array().first().toObject();
+        const int trackId = first.value("track_id").toInt(first.value("id").toInt());
+        const QString title = first.value("title").toString().trimmed();
+        const QString artist = first.value("display_artist").toString().trimmed();
+        if (trackId != m_currentTrackId || title != m_currentTrackTitle || artist != m_currentTrackArtist) {
+            m_currentTrackId = trackId;
+            m_currentTrackTitle = title;
+            m_currentTrackArtist = artist;
+            emit currentTrackChanged();
+            emit likedTracksChanged();
+            emit diagnosticsChanged();
+        }
+    });
+}
+
+void AudioAddictService::togglePlayPause()
+{
+    if (m_isPlaying) {
+        m_player->pause();
+    } else if (!m_currentChannelKey.isEmpty()) {
+        emit playbackStarted();
+        m_player->play();
+    }
+}
+
+void AudioAddictService::pausePlayback()
+{
+    if (m_isPlaying) {
+        m_player->pause();
+    }
+}
+
+void AudioAddictService::stop()
+{
+    m_trackPollTimer->stop();
+    m_player->stop();
+    setStatus(QStringLiteral("Stopped."));
+}
+
+void AudioAddictService::setVolume(int vol)
+{
+    const int clamped = qBound(0, vol, 100);
+    if (m_volume != clamped) {
+        m_volume = clamped;
+        m_audioOutput->setVolume(m_volume / 100.0f);
+        emit volumeChanged(m_volume);
+    }
+}

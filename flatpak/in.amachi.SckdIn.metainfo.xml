@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>in.amachi.SckdIn</id>
+  <name>SckdIn</name>
+  <summary>Get sucked into content blackhole!</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      SckdIn is a Qt6/QML desktop YouTube player and DIAL cast receiver featuring a local
+      SQLite followed-channels database, channel tagging and reordering, aggregated latest
+      uploads, saved favourite videos, and YouTube account progress syncing.
+    </p>
+  </description>
+  <launchable type="desktop-id">in.amachi.SckdIn.desktop</launchable>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+    <category>Player</category>
+  </categories>
+</component>

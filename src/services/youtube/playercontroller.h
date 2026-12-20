@@ -1,0 +1,380 @@
+#pragma once
+
+#include "../../core/serviceinterface.h"
+
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QWebEngineUrlRequestInterceptor>
+
+class DialServer;
+class FollowedChannelsDb;
+class LoungeService;
+
+class PlayerController : public ServiceInterface
+{
+    Q_OBJECT
+    Q_PROPERTY(QString videoId READ videoId NOTIFY videoIdChanged)
+    Q_PROPERTY(QString videoTitle READ videoTitle NOTIFY videoTitleChanged)
+    Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
+    Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(int volume READ volume NOTIFY volumeChanged)
+    Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceNameChanged)
+    Q_PROPERTY(QString localIp READ localIp NOTIFY localIpChanged)
+    Q_PROPERTY(int dialPort READ dialPort NOTIFY dialPortChanged)
+    Q_PROPERTY(QString playerUrl READ playerUrl NOTIFY dialPortChanged)
+    Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY pairingCodeChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(bool isCasting READ isCasting NOTIFY isCastingChanged)
+    Q_PROPERTY(QString lastVideoId READ lastVideoId NOTIFY lastVideoIdChanged)
+    Q_PROPERTY(bool senderConnected READ senderConnected NOTIFY senderConnectedChanged)
+    Q_PROPERTY(QString senderName READ senderName NOTIFY senderNameChanged)
+    Q_PROPERTY(QVariantList chapters READ chapters NOTIFY chaptersChanged)
+    Q_PROPERTY(QString selectedQuality READ selectedQuality NOTIFY selectedQualityChanged)
+    Q_PROPERTY(QString currentQuality READ currentQuality NOTIFY currentQualityChanged)
+    Q_PROPERTY(QVariantList availableQualities READ availableQualities NOTIFY availableQualitiesChanged)
+    Q_PROPERTY(QString selectedCaption READ selectedCaption NOTIFY selectedCaptionChanged)
+    Q_PROPERTY(QVariantList availableCaptions READ availableCaptions NOTIFY availableCaptionsChanged)
+    Q_PROPERTY(bool isSignedIn READ isSignedIn NOTIFY isSignedInChanged)
+    Q_PROPERTY(bool tvCastMode READ tvCastMode NOTIFY tvCastModeChanged)
+    Q_PROPERTY(QString tvCastUrl READ tvCastUrl NOTIFY tvCastUrlChanged)
+    Q_PROPERTY(int currentVideoWatchedPercent READ currentVideoWatchedPercent NOTIFY currentVideoWatchedPercentChanged)
+    Q_PROPERTY(QVariantList subscribedChannels READ subscribedChannels NOTIFY subscribedChannelsChanged)
+    Q_PROPERTY(QVariantList followedChannels READ followedChannels NOTIFY followedChannelsChanged)
+    Q_PROPERTY(int followedChannelCount READ followedChannelCount NOTIFY followedChannelsChanged)
+    Q_PROPERTY(QStringList allTags READ allTags NOTIFY allTagsChanged)
+    Q_PROPERTY(QString selectedTag READ selectedTag NOTIFY selectedTagChanged)
+    Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
+    Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
+    Q_PROPERTY(int favoriteVideosCount READ favoriteVideosCount NOTIFY favoritesChanged)
+    Q_PROPERTY(bool currentVideoIsFavorite READ currentVideoIsFavorite NOTIFY favoritesChanged)
+    Q_PROPERTY(QVariantList channelSearchResults READ channelSearchResults NOTIFY channelSearchResultsChanged)
+    Q_PROPERTY(bool channelSearchLoading READ channelSearchLoading NOTIFY channelSearchLoadingChanged)
+    Q_PROPERTY(QString selectedChannelId READ selectedChannelId NOTIFY selectedChannelIdChanged)
+    Q_PROPERTY(QVariantList channelVideos READ channelVideos NOTIFY channelVideosChanged)
+    Q_PROPERTY(bool hasMoreVideos READ hasMoreVideos NOTIFY channelVideosChanged)
+    Q_PROPERTY(int remainingVideosCount READ remainingVideosCount NOTIFY channelVideosChanged)
+    Q_PROPERTY(bool canFetchMoreFromChannel READ canFetchMoreFromChannel NOTIFY channelVideosChanged)
+    Q_PROPERTY(QString databasePath READ databasePath NOTIFY databasePathChanged)
+    Q_PROPERTY(bool isTestMode READ isTestMode NOTIFY isTestModeChanged)
+    Q_PROPERTY(QString appIconUrl READ appIconUrl CONSTANT)
+    Q_PROPERTY(QString difmIconUrl READ difmIconUrl CONSTANT)
+    Q_PROPERTY(bool youtubeEnabled READ youtubeEnabled NOTIFY serviceSettingsChanged)
+    Q_PROPERTY(bool difmEnabled READ difmEnabled NOTIFY serviceSettingsChanged)
+    Q_PROPERTY(QVariantList browserHistoryResults READ browserHistoryResults NOTIFY browserHistoryResultsChanged)
+    Q_PROPERTY(bool browserHistoryLoading READ browserHistoryLoading NOTIFY browserHistoryLoadingChanged)
+    Q_PROPERTY(QString browserHistoryStatus READ browserHistoryStatus NOTIFY browserHistoryStatusChanged)
+    Q_PROPERTY(bool subscriptionsLoading READ subscriptionsLoading NOTIFY subscriptionsLoadingChanged)
+    Q_PROPERTY(bool channelVideosLoading READ channelVideosLoading NOTIFY channelVideosLoadingChanged)
+    Q_PROPERTY(QString webProfilePath READ webProfilePath CONSTANT)
+    Q_PROPERTY(QStringList activeLogs READ activeLogs NOTIFY logsChanged)
+    Q_PROPERTY(QString fullLogsText READ fullLogsText NOTIFY logsChanged)
+
+public:
+    explicit PlayerController(const QString &friendlyName = "SckdIn",
+                              const QString &localIp = "127.0.0.1",
+                              int port = 8080,
+                              const QString &dbPathOverride = QString(),
+                              bool testMode = false,
+                              QObject *parent = nullptr);
+
+    void setAppIconPath(const QString &path) { m_appIconPath = path; }
+    void setDifmIconPath(const QString &path) { m_difmIconPath = path; }
+    QString getConfigValue(const QString &key, const QString &defaultValue = QString()) const;
+    void setConfigValue(const QString &key, const QString &value);
+
+    // ServiceInterface overrides
+    QString serviceId() const override { return QStringLiteral("youtube"); }
+    QString displayName() const override { return QStringLiteral("YouTube"); }
+    QString description() const override { return QStringLiteral("DIAL cast receiver, local followed channels, favourites, and optional account sync"); }
+    QString iconUrl() const override { return appIconUrl(); }
+    QVariantMap diagnostics() const override;
+
+    void setDialServer(DialServer *dial) { m_dialServer = dial; }
+    void setLoungeService(LoungeService *lounge) { m_loungeService = lounge; }
+    void setHeaderInterceptor(QWebEngineUrlRequestInterceptor *interceptor) { m_headerInterceptor = interceptor; }
+
+    QString videoId() const { return m_videoId; }
+    QString videoTitle() const { return m_videoTitle; }
+    bool isPlaying() const { return m_isPlaying; }
+    double currentTime() const { return m_currentTime; }
+    double duration() const { return m_duration; }
+    int volume() const { return m_volume; }
+    QString deviceName() const { return m_deviceName; }
+    QString localIp() const { return m_localIp; }
+    int dialPort() const { return m_dialPort; }
+    QString playerUrl() const { return QString("http://127.0.0.1:%1/player.html").arg(m_dialPort); }
+    QString pairingCode() const { return m_pairingCode; }
+    QString statusMessage() const { return m_statusMessage; }
+    bool isCasting() const { return m_isCasting; }
+    QString lastVideoId() const { return m_lastVideoId; }
+    bool senderConnected() const { return m_senderConnected; }
+    QString senderName() const { return m_senderName; }
+    QVariantList chapters() const { return m_chapters; }
+    QString selectedQuality() const { return m_selectedQuality; }
+    QString currentQuality() const { return m_currentQuality; }
+    QVariantList availableQualities() const { return m_availableQualities; }
+    QString selectedCaption() const { return m_selectedCaption; }
+    QVariantList availableCaptions() const { return m_availableCaptions; }
+    bool isSignedIn() const { return m_isSignedIn; }
+    bool tvCastMode() const { return m_tvCastMode; }
+    QString tvCastUrl() const { return m_tvCastUrl; }
+    int currentVideoWatchedPercent() const { return m_currentVideoWatchedPercent; }
+    QVariantList subscribedChannels() const { return m_followedChannels; }
+    QVariantList followedChannels() const { return m_followedChannels; }
+    int followedChannelCount() const { return m_allFollowedChannels.size(); }
+    QStringList allTags() const { return m_allTags; }
+    QString selectedTag() const { return m_selectedTag; }
+    QString allLatestChannelId() const;
+    QString favoritesChannelId() const;
+    int favoriteVideosCount() const { return m_favoriteVideoIds.size(); }
+    bool currentVideoIsFavorite() const { return !m_videoId.isEmpty() && m_favoriteVideoIds.contains(m_videoId); }
+    QVariantList channelSearchResults() const { return m_channelSearchResults; }
+    bool channelSearchLoading() const { return m_channelSearchLoading; }
+    QString selectedChannelId() const { return m_selectedChannelId; }
+    QVariantList channelVideos() const { return m_channelVideos; }
+    bool hasMoreVideos() const { return (m_channelVideos.size() < m_allChannelVideos.size()) || !m_channelContinuationToken.isEmpty(); }
+    int remainingVideosCount() const { return qMax(0, m_allChannelVideos.size() - m_channelVideos.size()); }
+    bool canFetchMoreFromChannel() const { return !m_channelContinuationToken.isEmpty(); }
+    QString databasePath() const;
+    bool isTestMode() const { return m_isTestMode; }
+    QString appIconUrl() const;
+    QString difmIconUrl() const;
+    bool youtubeEnabled() const { return m_youtubeEnabled; }
+    bool difmEnabled() const { return m_difmEnabled; }
+    QVariantList browserHistoryResults() const { return m_browserHistoryResults; }
+    bool browserHistoryLoading() const { return m_browserHistoryLoading; }
+    QString browserHistoryStatus() const { return m_browserHistoryStatus; }
+    bool subscriptionsLoading() const { return m_subscriptionsLoading; }
+    bool channelVideosLoading() const { return m_channelVideosLoading; }
+    QString webProfilePath() const;
+    QStringList activeLogs() const;
+    QString fullLogsText() const { return m_logs.join('\n'); }
+
+    void setDialPort(int port);
+    void setSignedIn(bool signedIn);
+    QString extractVideoId(const QString &inputStr) const;
+
+public slots:
+    void onDialCastRequest(const QVariantMap &params);
+    void onLoungeVideo(const QString &videoId, double startTime, const QString &listId);
+    void onRemoteConnected(const QString &name, const QString &user);
+    void onRemoteDisconnected(const QString &name);
+    void onPairingCodeUpdated(const QString &code);
+    void addLog(const QString &text);
+    void setStatus(const QString &msg);
+
+    void copyLogsToClipboard();
+    void play();
+    void pause();
+    void pausePlayback() override;
+    void togglePlay();
+    void seek(double seconds);
+    void setVolume(int vol);
+    void setQuality(const QString &quality);
+    void updateQualityInfo(const QString &currentQ, const QStringList &availableList);
+    void setCaption(const QString &captionId);
+    void updateCaptionInfo(const QString &currentLang, const QVariantList &tracksList);
+    void refreshSubscriptions();
+    void syncAccountSubscriptions();
+    void syncProgressFromAccountToLocal();
+    void syncProgressFromLocalToAccount();
+    void syncProgressTwoWay();
+    void refreshCurrentChannelVideos();
+    void loadMoreVideos();
+    void selectChannel(const QString &channelId);
+    void parseSubscriptionsJson(const QString &jsonStr);
+    void parseChannelVideosJson(const QString &channelId, const QString &jsonStr);
+    void setSelectedTag(const QString &tag);
+    void moveFollowedChannel(const QString &channelId, int toRealIndex);
+    void moveFollowedChannelToFilteredIndex(const QString &channelId, int targetFilteredIndex);
+    void moveFollowedChannelByOffset(const QString &channelId, int delta);
+    void addChannelTag(const QString &channelId, const QString &tag);
+    void removeChannelTag(const QString &channelId, const QString &tag);
+    void setChannelTags(const QString &channelId, const QStringList &tags);
+    void setChannelExcludeFromLatest(const QString &channelId, bool excluded);
+    void searchChannels(const QString &query);
+    void clearChannelSearch();
+    void followChannel(const QVariantMap &channel);
+    void followChannelWithTags(const QVariantMap &channel, const QStringList &tags);
+    void unfollowChannel(const QString &channelId);
+    void openCurrentVideoInBrowser();
+    void toggleFavoriteVideo(const QVariantMap &video);
+    void toggleCurrentVideoFavorite();
+    void removeFavoriteVideo(const QString &videoId);
+    Q_INVOKABLE QString changeDatabasePath(const QString &newPathOrUrl, bool moveExisting);
+    Q_INVOKABLE QString setTestMode(bool enabled);
+    Q_INVOKABLE void setServiceEnabled(const QString &serviceId, bool enabled);
+    Q_INVOKABLE void scanBrowserHistory(const QString &browser = QStringLiteral("all"));
+    Q_INVOKABLE void clearBrowserHistoryResults();
+    Q_INVOKABLE QString exportConfigJson(const QString &filePathOrUrl);
+    Q_INVOKABLE QString importConfigJson(const QString &filePathOrUrl);
+    Q_INVOKABLE bool isFavoriteVideo(const QString &videoId) const;
+    Q_INVOKABLE bool isChannelFollowed(const QString &channelId) const;
+    Q_INVOKABLE QStringList tagsForChannel(const QString &channelId) const;
+    void stopCast();
+    void manualCast(const QString &inputStr);
+    void refreshPairingCode();
+    void updatePlaybackState(bool isPlaying, double curTime, double dur);
+    void logFromQml(const QString &msg);
+    void signOut();
+    void attachWebProfile(QObject *profile);
+
+signals:
+    void videoIdChanged(const QString &videoId);
+    void videoTitleChanged(const QString &videoTitle);
+    void isPlayingChanged(bool isPlaying);
+    void currentTimeChanged(double currentTime);
+    void durationChanged(double duration);
+    void volumeChanged(int volume);
+    void deviceNameChanged(const QString &deviceName);
+    void localIpChanged(const QString &localIp);
+    void dialPortChanged(int dialPort);
+    void pairingCodeChanged(const QString &pairingCode);
+    void statusMessageChanged(const QString &statusMessage);
+    void isCastingChanged(bool isCasting);
+    void logsChanged();
+    void lastVideoIdChanged(const QString &lastVideoId);
+    void senderConnectedChanged(bool senderConnected);
+    void senderNameChanged(const QString &senderName);
+    void chaptersChanged();
+    void selectedQualityChanged(const QString &selectedQuality);
+    void currentQualityChanged(const QString &currentQuality);
+    void availableQualitiesChanged();
+    void selectedCaptionChanged(const QString &selectedCaption);
+    void availableCaptionsChanged();
+    void isSignedInChanged(bool isSignedIn);
+    void tvCastModeChanged(bool tvCastMode);
+    void tvCastUrlChanged(const QString &url);
+    void currentVideoWatchedPercentChanged(int percent);
+    void subscribedChannelsChanged();
+    void followedChannelsChanged();
+    void allTagsChanged();
+    void selectedTagChanged(const QString &tag);
+    void favoritesChanged();
+    void databasePathChanged(const QString &path);
+    void isTestModeChanged(bool enabled);
+    void serviceSettingsChanged();
+    void browserHistoryResultsChanged();
+    void browserHistoryLoadingChanged(bool loading);
+    void browserHistoryStatusChanged(const QString &status);
+    void channelSearchResultsChanged();
+    void channelSearchLoadingChanged(bool loading);
+    void selectedChannelIdChanged(const QString &selectedChannelId);
+    void channelVideosChanged();
+    void subscriptionsLoadingChanged(bool loading);
+    void channelVideosLoadingChanged(bool loading);
+    void subscriptionsFallbackRequested();
+    void channelVideosFallbackRequested(const QString &channelId, const QString &url);
+
+    void loadVideoRequested(const QString &videoId, double startTime);
+    void launchTvCastRequested(const QString &url);
+    void playRequested();
+    void pauseRequested();
+    void seekRequested(double seconds);
+    void stopRequested();
+    void setVolumeRequested(int volume);
+    void setQualityRequested(const QString &quality);
+    void setCaptionRequested(const QString &captionId);
+
+private:
+    void loadVideo(const QString &videoId, double startTime = 0.0);
+    void reportLoungeState(bool force = false);
+    void fetchVideoMetadata(const QString &videoId);
+    void fetchChannelLatestTimestamps();
+    void finalizeSubscribedChannels();
+    void reloadFollowedFromDb(bool autoSelectIfEmpty = false);
+    void rebuildFilteredFollowedChannels();
+    void fetchAllLatestVideos();
+    void fetchNextChannelVideosPage();
+    void applyChannelVideos(const QVariantList &allVideos, bool resetLimit = true);
+    void mergeAndFinalizeAccountSubscriptions(const QVariantList &channels, const QString &sourceLabel);
+    QByteArray buildYouTubeCookieHeader() const;
+    QString loadConfiguredDbPath() const;
+    void saveConfiguredDbPath(const QString &dbPath) const;
+    void loadServiceSettings();
+    void saveServiceSettings() const;
+    static QString extractContinuationToken(const QJsonObject &data);
+    QString loadLastChannelId() const;
+    void saveLastChannelId(const QString &channelId) const;
+
+    static QString qualityLabel(const QString &q);
+    static QVariantList buildQualityOptions(const QStringList &availableList);
+    static QVariantList extractSubscribedChannels(const QJsonObject &data);
+    static QVariantList extractChannelVideos(const QJsonObject &data);
+    static QJsonObject extractJsonObject(const QString &html, const QString &marker);
+    static QVariantList extractChaptersFromData(const QJsonObject &data);
+    static QVariantList extractChaptersFromDescription(const QString &description);
+    static double parseTimestamp(const QString &tsStr, bool *ok = nullptr);
+    static QString formatTimestamp(double seconds);
+
+    QString m_videoId;
+    QString m_lastVideoId;
+    bool m_senderConnected = false;
+    QString m_senderName;
+    QString m_videoTitle = "Ready to Cast";
+    QVariantList m_chapters;
+    QString m_selectedQuality = "auto";
+    QString m_currentQuality = "auto";
+    QVariantList m_availableQualities;
+    QString m_selectedCaption = "off";
+    QVariantList m_availableCaptions;
+    bool m_isPlaying = false;
+    double m_currentTime = 0.0;
+    double m_duration = 0.0;
+    int m_volume = 100;
+    QString m_deviceName;
+    QString m_localIp;
+    int m_dialPort = 8080;
+    QString m_pairingCode = "Generating...";
+    QString m_statusMessage = "Listening for YouTube casting on local Wi-Fi...";
+    bool m_isCasting = false;
+    bool m_isSignedIn = false;
+    bool m_tvCastMode = false;
+    QString m_tvCastUrl;
+    int m_currentVideoWatchedPercent = 0;
+    QVariantList m_allFollowedChannels;
+    QVariantList m_followedChannels;
+    QStringList m_allTags;
+    QString m_selectedTag;
+    QVariantList m_channelSearchResults;
+    bool m_channelSearchLoading = false;
+    QString m_selectedChannelId;
+    QVariantList m_allChannelVideos;
+    QVariantList m_channelVideos;
+    QSet<QString> m_favoriteVideoIds;
+    QHash<QString, int> m_localProgressMap;
+    QHash<QString, double> m_localProgressTimeMap;
+    int m_pendingResumePercent = 0;
+    QElapsedTimer m_localProgressSaveTimer;
+    bool m_youtubeEnabled = true;
+    bool m_difmEnabled = false;
+    QString m_difmIconPath;
+    QVariantList m_browserHistoryResults;
+    bool m_browserHistoryLoading = false;
+    QString m_browserHistoryStatus;
+    QString m_channelContinuationToken;
+    bool m_loadingMoreChannelVideos = false;
+    bool m_isTestMode = false;
+    QString m_testDbPath;
+    QString m_appIconPath;
+    int m_visibleVideoLimit = 30;
+    bool m_subscriptionsLoading = false;
+    bool m_channelVideosLoading = false;
+    QHash<QByteArray, QByteArray> m_ytCookies;
+    QStringList m_logs;
+
+    DialServer *m_dialServer = nullptr;
+    FollowedChannelsDb *m_followedDb = nullptr;
+    LoungeService *m_loungeService = nullptr;
+    QWebEngineUrlRequestInterceptor *m_headerInterceptor = nullptr;
+    QObject *m_webProfile = nullptr;
+    QNetworkAccessManager *m_nam = nullptr;
+    QElapsedTimer m_loungeReportTimer;
+};
