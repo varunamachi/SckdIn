@@ -174,21 +174,40 @@
             emitCaptionInfo();
         }
 
-        function applyCaption() {
+        function getCaptionModule() {
+            if (!player || !player.getOption) return "captions";
+            try {
+                var opts = player.getOptions ? (player.getOptions() || []) : [];
+                if (opts.indexOf("captions") !== -1) return "captions";
+                if (opts.indexOf("cc") !== -1) return "cc";
+            } catch (e) {}
+            return "captions";
+        }
+
+        function ensureCaptionModuleLoaded() {
             if (!player || !player.loadModule) return;
+            try { player.loadModule("captions"); } catch (e) {}
+            try { player.loadModule("cc"); } catch (e) {}
+        }
+
+        function applyCaption() {
+            if (!player) return;
             if (!targetCaption || targetCaption === "off") {
                 try {
                     if (player.setOption) {
                         player.setOption("captions", "track", {});
+                        player.setOption("cc", "track", {});
                     }
                     if (player.unloadModule) {
                         player.unloadModule("captions");
+                        player.unloadModule("cc");
                     }
                 } catch (e) {}
             } else {
                 try {
-                    player.loadModule("captions");
-                    var tracks = player.getOption ? (player.getOption("captions", "tracklist") || []) : [];
+                    ensureCaptionModuleLoaded();
+                    var mod = getCaptionModule();
+                    var tracks = player.getOption ? (player.getOption(mod, "tracklist") || []) : [];
                     var matched = null;
                     for (var i = 0; i < tracks.length; i++) {
                         if (tracks[i] && tracks[i].languageCode === targetCaption) {
@@ -197,7 +216,10 @@
                         }
                     }
                     if (player.setOption) {
-                        player.setOption("captions", "track", matched || { "languageCode": targetCaption });
+                        var trackObj = matched || { "languageCode": targetCaption };
+                        player.setOption(mod, "track", trackObj);
+                        player.setOption("captions", "track", trackObj);
+                        player.setOption("cc", "track", trackObj);
                     }
                 } catch (e) {}
             }
@@ -206,6 +228,10 @@
         function setCaption(langCode) {
             targetCaption = langCode || "off";
             applyCaption();
+            setTimeout(function() {
+                applyCaption();
+                emitCaptionInfo();
+            }, 250);
             emitCaptionInfo();
         }
 
@@ -214,11 +240,17 @@
             var tracks = [];
             var current = "off";
             try {
-                if (player.loadModule && targetCaption !== "off") {
-                    player.loadModule("captions");
-                }
+                // Always ensure captions module is loaded so YouTube exposes available tracklist
+                ensureCaptionModuleLoaded();
+                var mod = getCaptionModule();
                 if (player.getOption) {
-                    var rawTracks = player.getOption("captions", "tracklist") || [];
+                    var rawTracks = player.getOption(mod, "tracklist") || [];
+                    if ((!rawTracks || rawTracks.length === 0) && mod !== "captions") {
+                        rawTracks = player.getOption("captions", "tracklist") || [];
+                    }
+                    if ((!rawTracks || rawTracks.length === 0) && mod !== "cc") {
+                        rawTracks = player.getOption("cc", "tracklist") || [];
+                    }
                     for (var i = 0; i < rawTracks.length; i++) {
                         var t = rawTracks[i];
                         if (t && t.languageCode) {
@@ -260,6 +292,13 @@
             targetQuality = q || "auto";
             applyQuality();
             emitQualityInfo();
+        }
+
+        function setPlaybackSpeed(rate) {
+            var r = parseFloat(rate);
+            if (!isNaN(r) && r > 0 && player && typeof player.setPlaybackRate === 'function') {
+                player.setPlaybackRate(r);
+            }
         }
 
         function emitQualityInfo() {

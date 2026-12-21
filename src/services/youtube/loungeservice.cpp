@@ -643,7 +643,8 @@ void LoungeService::processEventItem(const QJsonArray &item)
         }
         log("Lounge session group ID (gsessionid) set.");
     } else if (eventType == "setPlaylist" || eventType == "updatePlaylist"
-               || eventType == "setVideo" || eventType == "nowPlaying"
+               || eventType == "setVideo" || eventType == "setVideoId"
+               || eventType == "playVideo" || eventType == "nowPlaying"
                || eventType == "addVideo" || eventType == "insertVideos") {
         QString videoId;
         double startTime = 0.0;
@@ -685,8 +686,8 @@ void LoungeService::processEventItem(const QJsonArray &item)
         const double offset = eventPayload.value("newTime").toVariant().toDouble();
         log(QString("Received Command: seekTo %1s").arg(offset));
         emit seekRequested(offset);
-    } else if (eventType == "stop") {
-        log("Received Command: stop");
+    } else if (eventType == "stop" || eventType == "stopVideo" || eventType == "clearPlaylist") {
+        log(QString("Received Command: %1").arg(eventType));
         emit stopRequested();
     }
 }

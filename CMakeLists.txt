@@ -39,6 +39,7 @@ set(CPP_SOURCES
 set(QML_SOURCES
     qml/Main.qml
     qml/DebugView.qml
+    qml/GlobalPlayerBar.qml
     qml/SettingsView.qml
     qml/services/youtube/AddChannelDialog.qml
     qml/services/youtube/PlayerView.qml
@@ -73,16 +74,22 @@ qt_add_executable(SckdIn
     ${QML_SOURCES}
     ${WEB_ASSETS}
     ${DOC_FILES}
+    assets/audio-addict.svg
+    assets/audio-addict-wtxt.svg
     assets/zen_radio.svg
     assets/radio_tuner.svg
     assets/jazz_radio.svg
     assets/classical_radio.svg
     assets/rock_radio.svg
     assets/difm-logo.svg
+    assets/audio-addict-wtxt.svg
+    assets/audio-addict.svg
 )
 
+set(SCKDIN_SOURCE_DIR "${CMAKE_SOURCE_DIR}" CACHE PATH "Source or installed resource directory")
+
 target_compile_definitions(SckdIn PRIVATE
-    SCKDIN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    SCKDIN_SOURCE_DIR="${SCKDIN_SOURCE_DIR}"
 )
 
 target_link_libraries(SckdIn PRIVATE
@@ -96,6 +103,14 @@ target_link_libraries(SckdIn PRIVATE
     Qt6::Network
     Qt6::Widgets
 )
+
+# Install rules (used by Flatpak and system installs)
+include(GNUInstallDirs)
+install(TARGETS SckdIn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY qml web assets DESTINATION ${CMAKE_INSTALL_DATADIR}/SckdIn)
+install(FILES flatpak/in.amachi.SckdIn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES flatpak/in.amachi.SckdIn.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES flatpak/in.amachi.SckdIn.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 # QML import path for Qt Creator's QML language server
 set(QML_IMPORT_PATH "${CMAKE_SOURCE_DIR}/qml" CACHE STRING "QML import path" FORCE)

@@ -166,6 +166,24 @@ QString resolveAppIconPath()
     return {};
 }
 
+QString resolveAudioAddictIconPath()
+{
+    const QStringList candidates = {
+        QDir(QCoreApplication::applicationDirPath()).filePath("assets/audio-addict.svg"),
+        QDir(QCoreApplication::applicationDirPath()).filePath("../share/SckdIn/assets/audio-addict.svg"),
+        QDir::current().filePath("assets/audio-addict.svg"),
+#ifdef SCKDIN_SOURCE_DIR
+        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("assets/audio-addict.svg"),
+#endif
+    };
+    for (const QString &p : candidates) {
+        if (QFile::exists(p)) {
+            return QFileInfo(p).absoluteFilePath();
+        }
+    }
+    return {};
+}
+
 QString resolveDifmIconPath()
 {
     const QStringList candidates = {
@@ -236,9 +254,13 @@ int main(int argc, char *argv[])
               << (testMode ? "  Mode:         TEST MODE (temporary empty DB)\n" : "")
               << "==================================================\n";
 
+    const QString audioAddictIconPath = resolveAudioAddictIconPath();
+    const QString difmIconPath = resolveDifmIconPath();
+    const QString effectiveAaIcon = audioAddictIconPath.isEmpty() ? difmIconPath : audioAddictIconPath;
+
     PlayerController controller(friendlyName, localIp, port, dbOverride, testMode);
     controller.setAppIconPath(appIconPath);
-    controller.setDifmIconPath(resolveDifmIconPath());
+    controller.setDifmIconPath(effectiveAaIcon);
 
     auto configGetter = [&controller](const QString &key, const QString &def) {
         return controller.getConfigValue(key, def);
@@ -248,8 +270,9 @@ int main(int argc, char *argv[])
     };
 
     AudioAddictService audioAddictService;
-    audioAddictService.setAssetsBaseDir(QFileInfo(resolveDifmIconPath()).absolutePath());
-    audioAddictService.setIconPath(resolveDifmIconPath());
+    audioAddictService.setDatabase(controller.followedDb());
+    audioAddictService.setAssetsBaseDir(QFileInfo(effectiveAaIcon).absolutePath());
+    audioAddictService.setIconPath(effectiveAaIcon);
     audioAddictService.setConfigStore(configGetter, configSetter);
 
     ServiceRegistry serviceRegistry;

@@ -53,6 +53,26 @@ public:
     QString getConfigValue(const QString &key, const QString &defaultValue = QString()) const;
     void setConfigValue(const QString &key, const QString &value);
 
+    // Dedicated AudioAddict tables (no JSON blob in app_config)
+    QSet<QString> loadAaFollowedChannels() const;
+    void setAaChannelFollowed(const QString &networkKey, int channelId, bool followed);
+
+    QVariantList loadAaLikedTracks() const;
+    void upsertAaLikedTrack(const QVariantMap &track);
+    void removeAaLikedTrack(const QString &trackKey);
+
+    QSet<QString> loadAaDislikedTracks() const;
+    void setAaTrackDisliked(const QString &trackKey, bool disliked);
+
+    QStringList loadAaStationOrder() const;
+    void saveAaStationOrder(const QStringList &orderedNetworkKeys);
+
+    QHash<QString, QStringList> loadAaChannelOrder() const;
+    void saveAaChannelOrder(const QString &networkKey, const QStringList &orderedChannelKeys);
+
+    QHash<QString, QString> loadAaSelectedCategories() const;
+    void saveAaSelectedCategory(const QString &networkKey, const QString &categoryId);
+
     QJsonObject exportToJson() const;
     bool importFromJson(const QJsonObject &root, int *importedChannels = nullptr, int *importedFavorites = nullptr);
 

@@ -23,7 +23,7 @@ flatpak install flathub \
 ## Build & Install
 
 ```bash
-# Build repository
+# Build repositor
 ./flatpak/build-flatpak.sh
 
 # Build and install for current user

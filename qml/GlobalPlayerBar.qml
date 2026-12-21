@@ -1,0 +1,1416 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: root
+
+    property bool youtubeActive: playerController.isCasting && playerController.videoId.length > 0
+    property bool audioAddictActive: audioAddictService.currentChannelKey.length > 0
+    property string lastActiveService: ""
+
+    property bool showAudioAddict: {
+        if (!audioAddictActive) return false;
+        if (audioAddictService.isPlaying && !playerController.isPlaying) return true;
+        if (playerController.isPlaying && !audioAddictService.isPlaying) return false;
+        if (lastActiveService === "difm") return true;
+        if (lastActiveService === "youtube" && youtubeActive) return false;
+        return true;
+    }
+    property bool showYouTube: youtubeActive && !showAudioAddict
+    property bool hasMedia: showYouTube || showAudioAddict
+
+    Connections {
+        target: audioAddictService
+        function onIsPlayingChanged(playing) {
+            if (playing) root.lastActiveService = "difm";
+        }
+        function onCurrentChannelChanged() {
+            if (audioAddictService.currentChannelKey.length > 0) root.lastActiveService = "difm";
+        }
+    }
+
+    Connections {
+        target: playerController
+        function onIsPlayingChanged(playing) {
+            if (playing) root.lastActiveService = "youtube";
+        }
+        function onVideoIdChanged(vid) {
+            if (vid && vid.length > 0 && playerController.isCasting) root.lastActiveService = "youtube";
+        }
+    }
+
+    property bool isFullscreen: false
+    property bool isSeeking: false
+    property bool chapterMenuOpen: false
+    property bool qualityMenuOpen: false
+    property bool captionMenuOpen: false
+    property bool speedMenuOpen: false
+    property bool aaQualityMenuOpen: false
+    readonly property bool anyMenuOpen: chapterMenuOpen || qualityMenuOpen || captionMenuOpen || speedMenuOpen || aaQualityMenuOpen
+
+    function closeAllMenus() {
+        chapterMenuOpen = false;
+        qualityMenuOpen = false;
+        captionMenuOpen = false;
+        speedMenuOpen = false;
+        aaQualityMenuOpen = false;
+    }
+
+    // Dismiss any open player-bar popup when the window loses focus
+    Connections {
+        target: root.Window.window
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            if (root.Window.window && !root.Window.window.active) {
+                root.closeAllMenus();
+            }
+        }
+    }
+
+    // Transparent full-overlay click catcher to close popups on click outside
+    Item {
+        parent: Overlay.overlay
+        anchors.fill: parent
+        visible: root.anyMenuOpen
+        z: 40
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: function(mouse) {
+                var inside = function(item) {
+                    if (!item || !item.visible) return false;
+                    var lp = mapToItem(item, mouse.x, mouse.y);
+                    return lp.x >= 0 && lp.x <= item.width && lp.y >= 0 && lp.y <= item.height;
+                };
+                var insideAny = inside(aaQualDrawer)
+                                || inside(speedDrawer)
+                                || inside(qualityDrawer)
+                                || inside(captionDrawer)
+                                || inside(chapterDrawer)
+                                || (root.aaQualityMenuOpen && inside(aaQualityBtn))
+                                || (root.speedMenuOpen && inside(speedBtn))
+                                || (root.qualityMenuOpen && inside(qualityBtn))
+                                || (root.captionMenuOpen && inside(captionBtn))
+                                || (root.chapterMenuOpen && inside(chapterBtn));
+                if (!insideAny) {
+                    root.closeAllMenus();
+                }
+                mouse.accepted = false;
+            }
+        }
+    }
+
+    signal switchToServiceRequested(string serviceId)
+    signal toggleFullscreenRequested()
+
+    property bool hasAaProgress: showAudioAddict && audioAddictService.currentTrackDuration > 0
+    property int barHeight: showYouTube ? 96 : (hasAaProgress ? 84 : 62)
+
+    visible: hasMedia
+    implicitHeight: barHeight
+    height: barHeight
+    Layout.preferredHeight: barHeight
+    Layout.minimumHeight: barHeight
+    Layout.maximumHeight: barHeight
+    radius: 14
+    color: "#141f35"
+    border.color: root.showYouTube ? "#475569" : "#3b4e6b"
+    border.width: 1
+
+    // Subtle multi-layer outer glow halo (service-tinted) + elevation shadow
+    Rectangle {
+        z: -3
+        anchors.fill: parent
+        anchors.margins: -8
+        radius: parent.radius + 8
+        color: root.showYouTube ? "#14ef4444" : "#1838bdf8"
+        visible: true
+    }
+
+    Rectangle {
+        z: -2
+        anchors.fill: parent
+        anchors.margins: -4
+        radius: parent.radius + 4
+        color: root.showYouTube ? "#1fef4444" : "#2238bdf8"
+        visible: true
+    }
+
+    Rectangle {
+        z: -1
+        anchors.fill: parent
+        anchors.topMargin: 3
+        anchors.bottomMargin: -4
+        anchors.leftMargin: -1
+        anchors.rightMargin: -1
+        radius: parent.radius + 1
+        color: "#66000000"
+    }
+
+    // Elevated background gradient + subtle top specular highlight
+    Rectangle {
+        z: 0
+        anchors.fill: parent
+        radius: parent.radius
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#1c2a44" }
+            GradientStop { position: 1.0; color: "#11192b" }
+        }
+        border.color: root.showYouTube ? "#44ef4444" : "#4438bdf8"
+        border.width: 1
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: parent.radius
+            anchors.rightMargin: parent.radius
+            height: 1
+            color: root.showYouTube ? "#55f87171" : "#557dd3fc"
+        }
+    }
+
+    function chapterAt(seconds) {
+        var list = playerController.chapters;
+        if (!list || list.length === 0) return "";
+        var title = "";
+        for (var i = 0; i < list.length; i++) {
+            if (seconds >= list[i].startTime) {
+                title = list[i].title;
+            } else {
+                break;
+            }
+        }
+        return title;
+    }
+
+    function formatTime(totalSeconds) {
+        if (!totalSeconds || isNaN(totalSeconds) || totalSeconds < 0) return "00:00";
+        var sec = Math.floor(totalSeconds % 60);
+        var min = Math.floor((totalSeconds / 60) % 60);
+        var hrs = Math.floor(totalSeconds / 3600);
+        var s = (sec < 10 ? "0" : "") + sec;
+        var m = (min < 10 ? "0" : "") + min;
+        if (hrs > 0) return hrs + ":" + m + ":" + s;
+        return m + ":" + s;
+    }
+
+    onShowYouTubeChanged: {
+        if (!showYouTube) {
+            chapterMenuOpen = false;
+            qualityMenuOpen = false;
+            captionMenuOpen = false;
+            speedMenuOpen = false;
+        }
+    }
+    onShowAudioAddictChanged: {
+        if (!showAudioAddict) {
+            aaQualityMenuOpen = false;
+        }
+    }
+
+    // ======== AudioAddict Full Controls (DI.fm-style layout with track progress & station badge) ========
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: root.hasAaProgress ? 6 : 0
+        anchors.bottomMargin: root.hasAaProgress ? 6 : 0
+        spacing: 4
+        visible: root.showAudioAddict
+        clip: true
+
+        // Track Progress Bar (shown above controls when AudioAddict API provides started/duration)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            visible: root.hasAaProgress
+
+            Text {
+                text: root.formatTime(audioAddictService.currentTrackElapsed)
+                color: "#e2e8f0"
+                font.pixelSize: 11
+                font.bold: true
+                font.family: "Monospace"
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 5
+                radius: 2.5
+                color: "#334155"
+
+                Rectangle {
+                    height: parent.height
+                    radius: parent.radius
+                    color: "#38bdf8"
+                    width: parent.width * Math.min(1.0, audioAddictService.currentTrackDuration > 0
+                                                   ? (audioAddictService.currentTrackElapsed / audioAddictService.currentTrackDuration)
+                                                   : 0)
+                    Behavior on width { NumberAnimation { duration: 400 } }
+                }
+            }
+
+            Text {
+                text: root.formatTime(audioAddictService.currentTrackDuration)
+                color: "#94a3b8"
+                font.pixelSize: 11
+                font.family: "Monospace"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 10
+
+            // Far-left: Service indicator icon (AudioAddict)
+            Rectangle {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: 8
+                color: "#0c4a6e"
+                border.color: "#38bdf8"
+                border.width: 1
+                ToolTip.visible: aaSvcHover.containsMouse
+                ToolTip.text: "AudioAddict"
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "♪"
+                    color: "#7dd3fc"
+                    font.pixelSize: 16
+                    font.bold: true
+                }
+
+                MouseArea {
+                    id: aaSvcHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.switchToServiceRequested("difm")
+                }
+            }
+
+            // Left: Transport controls (Play/Pause, Skip, Stop)
+            Button {
+                text: audioAddictService.isPlaying ? "❚❚" : "▶"
+                implicitWidth: 38
+                implicitHeight: 38
+                ToolTip.visible: hovered
+                ToolTip.text: audioAddictService.isPlaying ? "Pause" : "Play"
+                background: Rectangle {
+                    color: parent.hovered ? "#0284c7" : "#0ea5e9"
+                    radius: 19
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#ffffff"
+                    font.pixelSize: 15
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: audioAddictService.togglePlayPause()
+            }
+
+            Button {
+                enabled: audioAddictService.channels.length > 0
+                text: "⏭"
+                implicitWidth: 32
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: "Next Channel"
+                background: Rectangle { color: parent.enabled && parent.hovered ? "#334155" : "transparent"; radius: 16 }
+                contentItem: Text { text: parent.text; color: parent.enabled ? "#e2e8f0" : "#475569"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: audioAddictService.nextTrack()
+            }
+
+            Button {
+                text: "■"
+                implicitWidth: 30
+                implicitHeight: 30
+                ToolTip.visible: hovered
+                ToolTip.text: "Stop"
+                background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 15 }
+                contentItem: Text { text: parent.text; color: "#cbd5e1"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: audioAddictService.stop()
+            }
+
+            // Center: Square art + station icon badge + track/channel metadata (click to return to AA)
+            MouseArea {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.switchToServiceRequested("difm")
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    Item {
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 6
+                            color: "#0b3a66"
+                            clip: true
+
+                            Image {
+                                anchors.fill: parent
+                                source: thumbnailCache.url(audioAddictService.currentChannelArt, "aa:" + audioAddictService.currentChannelNetworkName + ":" + audioAddictService.currentChannelName)
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                cache: true
+                                visible: audioAddictService.currentChannelArt.length > 0
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "♪"
+                                color: "#38bdf8"
+                                font.pixelSize: 18
+                                visible: audioAddictService.currentChannelArt.length === 0
+                            }
+                        }
+
+                        // Small station/network logo badge in corner
+                        Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 4
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: -3
+                            anchors.bottomMargin: -3
+                            color: "#0f172a"
+                            border.color: "#38bdf8"
+                            border.width: 1
+                            clip: true
+
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: 1
+                                source: audioAddictService.currentChannelNetworkLogoUrl
+                                fillMode: Image.PreserveAspectFit
+                                visible: source.toString().length > 0 && status === Image.Ready
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: audioAddictService.currentTrackTitle.length > 0
+                                  ? (audioAddictService.currentTrackArtist.length > 0
+                                     ? (audioAddictService.currentTrackArtist + " — " + audioAddictService.currentTrackTitle)
+                                     : audioAddictService.currentTrackTitle)
+                                  : audioAddictService.currentChannelName
+                            color: "#f8fafc"
+                            font.pixelSize: 13
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: audioAddictService.currentChannelNetworkName + " • "
+                                  + audioAddictService.currentChannelName
+                                  + (audioAddictService.isPlaying ? " • LIVE" : " • PAUSED")
+                            color: "#94a3b8"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+
+            // Right: Toggleable Star (Like/Unlike track), Quality badge, Volume
+            Button {
+                enabled: audioAddictService.currentTrackTitle.length > 0
+                text: audioAddictService.currentTrackLiked ? "★" : "☆"
+                implicitWidth: 32
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: audioAddictService.currentTrackLiked ? "Unlike track" : "Like track"
+                background: Rectangle {
+                    color: audioAddictService.currentTrackLiked
+                           ? (parent.hovered ? "#78350f" : "#451a03")
+                           : (parent.enabled && parent.hovered ? "#334155" : "#1e293b")
+                    border.color: audioAddictService.currentTrackLiked ? "#f59e0b" : "#475569"
+                    border.width: 1
+                    radius: 16
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: audioAddictService.currentTrackLiked ? "#facc15" : "#e2e8f0"
+                    font.pixelSize: 15
+                    opacity: parent.enabled ? 1.0 : 0.4
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: audioAddictService.likeCurrentTrack()
+            }
+
+            // Clickable Quality Selector Button
+            Button {
+                id: aaQualityBtn
+                text: audioAddictService.quality === "premium_high" ? "320k MP3 ▾"
+                    : (audioAddictService.quality === "premium" ? "128k AAC ▾" : "64k AAC ▾")
+                implicitHeight: 28
+                implicitWidth: aaQualLabel.implicitWidth + 18
+                ToolTip.visible: hovered
+                ToolTip.text: "Select stream quality"
+                background: Rectangle {
+                    color: root.aaQualityMenuOpen ? "#0c4a6e" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: root.aaQualityMenuOpen ? "#38bdf8" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    id: aaQualLabel
+                    text: parent.text
+                    color: "#7dd3fc"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: root.aaQualityMenuOpen = !root.aaQualityMenuOpen
+            }
+
+            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+
+            Slider {
+                Layout.preferredWidth: 92
+                from: 0
+                to: 100
+                value: audioAddictService.volume
+                onMoved: audioAddictService.setVolume(Math.round(value))
+            }
+        }
+    }
+
+    // ======== YouTube Full Controls ========
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 6
+        anchors.bottomMargin: 8
+        spacing: 4
+        visible: root.showYouTube
+        clip: true
+
+        // Progress / Seek Bar with Chapter Markers & Hover Tooltip
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+
+            Text {
+                text: root.formatTime(timeSlider.pressed ? timeSlider.value : playerController.currentTime)
+                color: "#e2e8f0"
+                font.pixelSize: 12
+                font.bold: true
+                font.family: "Monospace"
+            }
+
+            Item {
+                id: sliderContainer
+                Layout.fillWidth: true
+                implicitHeight: 24
+
+                property bool isHovering: false
+                property real hoverX: 0
+                property real previewTime: {
+                    if (timeSlider.pressed) return timeSlider.value;
+                    if (timeSlider.availableWidth <= 0) return 0;
+                    var ratio = Math.max(0, Math.min(1, (hoverX - timeSlider.leftPadding) / timeSlider.availableWidth));
+                    return ratio * Math.max(1, playerController.duration);
+                }
+                property string previewChapter: root.chapterAt(previewTime)
+
+                // Floating Hover / Scrub Tooltip
+                Rectangle {
+                    visible: (sliderContainer.isHovering || timeSlider.pressed) && playerController.duration > 0
+                    y: -height - 8
+                    x: {
+                        var targetX = timeSlider.pressed
+                            ? (timeSlider.leftPadding + timeSlider.visualPosition * timeSlider.availableWidth)
+                            : sliderContainer.hoverX;
+                        return Math.max(0, Math.min(sliderContainer.width - width, targetX - width / 2));
+                    }
+                    implicitWidth: tooltipCol.implicitWidth + 20
+                    implicitHeight: tooltipCol.implicitHeight + 12
+                    radius: 8
+                    color: "#e60f172a"
+                    border.color: "#475569"
+                    border.width: 1
+                    z: 20
+
+                    ColumnLayout {
+                        id: tooltipCol
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Text {
+                            visible: sliderContainer.previewChapter.length > 0
+                            text: sliderContainer.previewChapter
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.maximumWidth: 260
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+
+                        Text {
+                            text: root.formatTime(sliderContainer.previewTime)
+                            color: "#94a3b8"
+                            font.pixelSize: 11
+                            font.family: "Monospace"
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                    }
+                }
+
+                Slider {
+                    id: timeSlider
+                    anchors.fill: parent
+                    from: 0
+                    to: Math.max(1, playerController.duration)
+                    value: playerController.currentTime
+
+                    onPressedChanged: {
+                        if (pressed) {
+                            root.isSeeking = true;
+                        } else {
+                            playerController.seek(value);
+                            root.isSeeking = false;
+                        }
+                    }
+
+                    background: Rectangle {
+                        x: timeSlider.leftPadding
+                        y: timeSlider.topPadding + timeSlider.availableHeight / 2 - height / 2
+                        implicitWidth: 200
+                        implicitHeight: (sliderContainer.isHovering || timeSlider.pressed) ? 7 : 5
+                        width: timeSlider.availableWidth
+                        height: implicitHeight
+                        radius: height / 2
+                        color: "#334155"
+                        Behavior on implicitHeight { NumberAnimation { duration: 120 } }
+
+                        Rectangle {
+                            width: timeSlider.visualPosition * parent.width
+                            height: parent.height
+                            color: "#ef4444"
+                            radius: parent.radius
+                        }
+
+                        Repeater {
+                            model: playerController.chapters
+                            delegate: Rectangle {
+                                visible: modelData.startTime > 0 && playerController.duration > 0 && modelData.startTime < playerController.duration
+                                x: Math.max(0, Math.min(parent.width - width, (modelData.startTime / Math.max(1, playerController.duration)) * parent.width - width / 2))
+                                y: -1
+                                width: 3
+                                height: parent.height + 2
+                                color: "#020617"
+                                z: 2
+                            }
+                        }
+                    }
+
+                    handle: Rectangle {
+                        x: timeSlider.leftPadding + timeSlider.visualPosition * (timeSlider.availableWidth - width)
+                        y: timeSlider.topPadding + timeSlider.availableHeight / 2 - height / 2
+                        implicitWidth: (sliderContainer.isHovering || timeSlider.pressed) ? 16 : 12
+                        implicitHeight: implicitWidth
+                        radius: implicitWidth / 2
+                        color: timeSlider.pressed ? "#dc2626" : "#ffffff"
+                        Behavior on implicitWidth { NumberAnimation { duration: 120 } }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.NoButton
+                    cursorShape: Qt.PointingHandCursor
+                    onEntered: sliderContainer.isHovering = true
+                    onExited: sliderContainer.isHovering = false
+                    onPositionChanged: function(mouse) { sliderContainer.hoverX = mouse.x; }
+                }
+            }
+
+            Text {
+                text: root.formatTime(playerController.duration)
+                color: "#94a3b8"
+                font.pixelSize: 12
+                font.family: "Monospace"
+            }
+        }
+
+        // Playback Controls Row
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            clip: true
+
+            // Far-left: Service indicator icon (YouTube)
+            Rectangle {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: 8
+                color: "#450a0a"
+                border.color: "#dc2626"
+                border.width: 1
+                ToolTip.visible: ytSvcHover.containsMouse
+                ToolTip.text: "YouTube"
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "▶"
+                    color: "#f87171"
+                    font.pixelSize: 15
+                }
+
+                MouseArea {
+                    id: ytSvcHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.switchToServiceRequested("youtube")
+                }
+            }
+
+            // Rewind 10s
+            Button {
+                text: "⟲ 10s"
+                font.pixelSize: 12
+                implicitWidth: 56
+                implicitHeight: 32
+                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
+                contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: playerController.seek(Math.max(0, playerController.currentTime - 10))
+            }
+
+            // Play / Pause
+            Button {
+                text: playerController.isPlaying ? "❚❚" : "▶"
+                font.pixelSize: 15
+                font.bold: true
+                implicitWidth: 38
+                implicitHeight: 38
+                background: Rectangle { color: parent.hovered ? "#dc2626" : "#ef4444"; radius: 19 }
+                contentItem: Text { text: parent.text; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: playerController.togglePlay()
+            }
+
+            // Forward 10s
+            Button {
+                text: "10s ⟳"
+                font.pixelSize: 12
+                implicitWidth: 56
+                implicitHeight: 32
+                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
+                contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: playerController.seek(Math.min(playerController.duration, playerController.currentTime + 10))
+            }
+
+            // Thumbnail + Title / Subtitle (takes remaining middle space with padding, click to jump to YouTube view)
+            MouseArea {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 100
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                implicitHeight: 36
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.switchToServiceRequested("youtube")
+                ToolTip.visible: containsMouse && (playerController.videoTitle || "").length > 0
+                ToolTip.delay: 350
+                ToolTip.text: playerController.videoTitle || ""
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.preferredWidth: 52
+                        Layout.preferredHeight: 30
+                        radius: 5
+                        color: "#020617"
+                        clip: true
+
+                        Image {
+                            id: ytBarThumb
+                            anchors.fill: parent
+                            source: playerController.videoId.length > 0
+                                    ? thumbnailCache.url("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg")
+                                    : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: true
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "▶"
+                            color: "#f87171"
+                            font.pixelSize: 12
+                            visible: ytBarThumb.status !== Image.Ready
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: playerController.videoTitle || "YouTube"
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "YouTube" + (playerController.isPlaying ? " • Playing" : " • Paused")
+                            color: "#94a3b8"
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+
+            // Current Chapter Pill (right side)
+            Button {
+                id: chapterBtn
+                visible: playerController.chapters.length > 0
+                property string activeChapter: root.chapterAt(timeSlider.pressed ? timeSlider.value : playerController.currentTime)
+                text: "• " + (activeChapter.length > 0 ? activeChapter : "Chapters (" + playerController.chapters.length + ")") + " ▾"
+                implicitHeight: 30
+                Layout.maximumWidth: 160
+                implicitWidth: Math.min(160, chapterBtnText.implicitWidth + 18)
+                background: Rectangle {
+                    color: root.chapterMenuOpen ? "#334155" : (parent.hovered ? "#1e293b" : "#0f172a")
+                    radius: 15
+                    border.color: root.chapterMenuOpen ? "#64748b" : "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    id: chapterBtnText
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    root.qualityMenuOpen = false;
+                    root.captionMenuOpen = false;
+                    root.speedMenuOpen = false;
+                    root.chapterMenuOpen = !root.chapterMenuOpen;
+                }
+            }
+
+            // Volume
+            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+            Slider {
+                Layout.preferredWidth: 72
+                from: 0
+                to: 100
+                value: playerController.volume
+                onMoved: playerController.setVolume(Math.round(value))
+            }
+
+            // Playback Speed Selector
+            Button {
+                id: speedBtn
+                text: (playerController.playbackSpeed === 1.0 ? "1x" : (playerController.playbackSpeed + "x"))
+                implicitHeight: 32
+                implicitWidth: Math.max(42, speedBtnText.implicitWidth + 16)
+                ToolTip.visible: hovered
+                ToolTip.text: "Playback speed"
+                background: Rectangle {
+                    color: root.speedMenuOpen ? "#334155" : (playerController.playbackSpeed !== 1.0 ? "#1e3a8a" : (parent.hovered ? "#1e293b" : "#0f172a"))
+                    radius: 8
+                    border.color: root.speedMenuOpen ? "#64748b" : (playerController.playbackSpeed !== 1.0 ? "#3b82f6" : "#334155")
+                    border.width: 1
+                }
+                contentItem: Text {
+                    id: speedBtnText
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    root.chapterMenuOpen = false;
+                    root.qualityMenuOpen = false;
+                    root.captionMenuOpen = false;
+                    root.speedMenuOpen = !root.speedMenuOpen;
+                }
+            }
+
+            // Quality Selector
+            Button {
+                id: qualityBtn
+                property string qualityLabel: {
+                    var opts = playerController.availableQualities;
+                    for (var i = 0; i < opts.length; i++) {
+                        if (opts[i].id === playerController.selectedQuality) return opts[i].label;
+                    }
+                    return "Auto";
+                }
+                text: "⚙ " + qualityLabel
+                implicitHeight: 32
+                implicitWidth: qualityBtnText.implicitWidth + 20
+                background: Rectangle {
+                    color: root.qualityMenuOpen ? "#334155" : (parent.hovered ? "#1e293b" : "#0f172a")
+                    radius: 8
+                    border.color: root.qualityMenuOpen ? "#64748b" : "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    id: qualityBtnText
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    root.chapterMenuOpen = false;
+                    root.captionMenuOpen = false;
+                    root.speedMenuOpen = false;
+                    root.qualityMenuOpen = !root.qualityMenuOpen;
+                }
+            }
+
+            // Captions / Subtitles Selector
+            Button {
+                id: captionBtn
+                property string captionLabel: {
+                    if (playerController.selectedCaption === "off") return "Off";
+                    var opts = playerController.availableCaptions;
+                    for (var i = 0; i < opts.length; i++) {
+                        if (opts[i].id === playerController.selectedCaption) return opts[i].label;
+                    }
+                    return playerController.selectedCaption;
+                }
+                text: "CC: " + captionLabel
+                implicitHeight: 32
+                implicitWidth: Math.min(130, captionBtnText.implicitWidth + 20)
+                background: Rectangle {
+                    color: root.captionMenuOpen ? "#334155" : (playerController.selectedCaption !== "off" ? "#1e3a8a" : (parent.hovered ? "#1e293b" : "#0f172a"))
+                    radius: 8
+                    border.color: root.captionMenuOpen ? "#64748b" : (playerController.selectedCaption !== "off" ? "#3b82f6" : "#334155")
+                    border.width: 1
+                }
+                contentItem: Text {
+                    id: captionBtnText
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    root.chapterMenuOpen = false;
+                    root.qualityMenuOpen = false;
+                    root.speedMenuOpen = false;
+                    root.captionMenuOpen = !root.captionMenuOpen;
+                }
+            }
+
+            // Favourite Toggle
+            Button {
+                text: playerController.currentVideoIsFavorite ? "★" : "☆"
+                font.pixelSize: 15
+                implicitWidth: 32
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: playerController.currentVideoIsFavorite ? "Remove from Favourites" : "Add to Favourites"
+                background: Rectangle {
+                    color: playerController.currentVideoIsFavorite
+                           ? (parent.hovered ? "#78350f" : "#451a03")
+                           : (parent.hovered ? "#1e293b" : "#0f172a")
+                    radius: 8
+                    border.color: playerController.currentVideoIsFavorite ? "#f59e0b" : "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: playerController.currentVideoIsFavorite ? "#facc15" : "#e2e8f0"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: playerController.toggleCurrentVideoFavorite()
+            }
+
+            // Open in Browser
+            Button {
+                text: "↗"
+                font.pixelSize: 14
+                implicitWidth: 32
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: "Open video in browser"
+                background: Rectangle {
+                    color: parent.hovered ? "#1e293b" : "#0f172a"
+                    radius: 8
+                    border.color: "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: playerController.openCurrentVideoInBrowser()
+            }
+
+            // Fullscreen Toggle
+            Button {
+                text: root.isFullscreen ? "🗗" : "⛶"
+                font.pixelSize: 15
+                implicitWidth: 34
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: root.isFullscreen ? "Exit Fullscreen (F11 / F)" : "Fullscreen (F11 / F)"
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#0f172a"
+                    radius: 8
+                    border.color: "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#f8fafc"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: root.toggleFullscreenRequested()
+            }
+        }
+    }
+
+    // ======== AudioAddict Quality Drawer Popup ========
+    Rectangle {
+        id: aaQualDrawer
+        visible: root.showAudioAddict && root.aaQualityMenuOpen
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        x: Math.max(8, Math.min(root.width - width - 8, aaQualityBtn.mapToItem(root, aaQualityBtn.width / 2, 0).x - width / 2))
+        width: 170
+        height: aaQualListView.contentHeight + 52
+        radius: 12
+        color: "#ee0f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 50
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Stream Quality"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Button {
+                    text: "✕"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
+                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: root.aaQualityMenuOpen = false
+                }
+            }
+
+            ListView {
+                id: aaQualListView
+                Layout.fillWidth: true
+                Layout.preferredHeight: contentHeight
+                clip: true
+                spacing: 4
+                model: [
+                    { id: "premium_high", label: "320k MP3" },
+                    { id: "premium", label: "128k AAC" },
+                    { id: "premium_medium", label: "64k AAC-HE" }
+                ]
+
+                delegate: Rectangle {
+                    width: aaQualListView.width
+                    height: 30
+                    radius: 6
+                    property bool isSelected: audioAddictService.quality === modelData.id
+                    color: aaqMouse.containsMouse ? "#334155" : (isSelected ? "#0c4a6e" : "transparent")
+                    border.color: isSelected ? "#38bdf8" : "transparent"
+                    border.width: isSelected ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+                        Text { text: isSelected ? "✓" : ""; color: "#7dd3fc"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
+                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                    }
+
+                    MouseArea {
+                        id: aaqMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            audioAddictService.setQuality(modelData.id);
+                            root.aaQualityMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== YouTube Speed Drawer Popup ========
+    Rectangle {
+        id: speedDrawer
+        visible: root.showYouTube && root.speedMenuOpen
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        x: Math.max(8, Math.min(root.width - width - 8, speedBtn.mapToItem(root, speedBtn.width / 2, 0).x - width / 2))
+        width: 140
+        height: speedListView.contentHeight + 52
+        radius: 12
+        color: "#ee0f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 50
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Speed"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Button {
+                    text: "✕"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
+                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: root.speedMenuOpen = false
+                }
+            }
+
+            ListView {
+                id: speedListView
+                Layout.fillWidth: true
+                Layout.preferredHeight: contentHeight
+                clip: true
+                spacing: 4
+                model: [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+
+                delegate: Rectangle {
+                    width: speedListView.width
+                    height: 30
+                    radius: 6
+                    property bool isSelected: Math.abs(playerController.playbackSpeed - modelData) < 0.01
+                    color: sMouse.containsMouse ? "#334155" : (isSelected ? "#1e293b" : "transparent")
+                    border.color: isSelected ? "#ef4444" : "transparent"
+                    border.width: isSelected ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
+                        Text { text: modelData === 1.0 ? "1x (Normal)" : (modelData + "x"); color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                    }
+
+                    MouseArea {
+                        id: sMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            playerController.setPlaybackSpeed(modelData);
+                            root.speedMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== YouTube Quality Drawer Popup ========
+    Rectangle {
+        id: qualityDrawer
+        visible: root.showYouTube && root.qualityMenuOpen
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        x: Math.max(8, Math.min(root.width - width - 8, qualityBtn.mapToItem(root, qualityBtn.width / 2, 0).x - width / 2))
+        width: 210
+        height: Math.min(280, qualityListView.contentHeight + 52)
+        radius: 12
+        color: "#ee0f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 50
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Video Quality"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Button {
+                    text: "✕"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
+                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: root.qualityMenuOpen = false
+                }
+            }
+
+            ListView {
+                id: qualityListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: playerController.availableQualities
+
+                delegate: Rectangle {
+                    width: qualityListView.width
+                    height: 32
+                    radius: 6
+                    property bool isSelected: playerController.selectedQuality === modelData.id
+                    color: qMouse.containsMouse ? "#334155" : (isSelected ? "#1e293b" : "transparent")
+                    border.color: isSelected ? "#ef4444" : "transparent"
+                    border.width: isSelected ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
+                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                    }
+
+                    MouseArea {
+                        id: qMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            playerController.setQuality(modelData.id);
+                            root.qualityMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== YouTube Captions Drawer Popup ========
+    Rectangle {
+        id: captionDrawer
+        visible: root.showYouTube && root.captionMenuOpen
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        x: Math.max(8, Math.min(root.width - width - 8, captionBtn.mapToItem(root, captionBtn.width / 2, 0).x - width / 2))
+        width: 240
+        height: Math.min(280, captionListView.contentHeight + 52)
+        radius: 12
+        color: "#ee0f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 50
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Subtitles / CC"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Button {
+                    text: "✕"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
+                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: root.captionMenuOpen = false
+                }
+            }
+
+            ListView {
+                id: captionListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                model: playerController.availableCaptions
+
+                delegate: Rectangle {
+                    width: captionListView.width
+                    height: 32
+                    radius: 6
+                    property bool isSelected: playerController.selectedCaption === modelData.id
+                    color: cMouse.containsMouse ? "#334155" : (isSelected ? "#1e293b" : "transparent")
+                    border.color: isSelected ? "#ef4444" : "transparent"
+                    border.width: isSelected ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
+                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+
+                    MouseArea {
+                        id: cMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            playerController.setCaption(modelData.id);
+                            root.captionMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== YouTube Chapters Drawer Popup ========
+    Rectangle {
+        id: chapterDrawer
+        visible: root.showYouTube && root.chapterMenuOpen && playerController.chapters.length > 0
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        x: Math.max(8, Math.min(root.width - width - 8, chapterBtn.mapToItem(root, chapterBtn.width / 2, 0).x - width / 2))
+        width: Math.min(360, parent.width - 32)
+        height: Math.min(300, chapterListView.contentHeight + 52)
+        radius: 12
+        color: "#ee0f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 50
+
+        // Absorb all wheel/click events over the drawer so they never propagate behind it
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: function(wheel) { wheel.accepted = true; }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: "Chapters (" + playerController.chapters.length + ")"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Button {
+                    text: "✕"
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
+                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: root.chapterMenuOpen = false
+                }
+            }
+
+            ListView {
+                id: chapterListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 4
+                boundsBehavior: Flickable.StopAtBounds
+                model: playerController.chapters
+
+                WheelHandler {
+                    target: null
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(event) {
+                        var maxY = Math.max(0, chapterListView.contentHeight - chapterListView.height);
+                        if (maxY > 0) {
+                            var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 90.0;
+                            chapterListView.contentY = Math.max(0, Math.min(maxY, chapterListView.contentY - dy));
+                        }
+                        event.accepted = true;
+                    }
+                }
+
+                delegate: Rectangle {
+                    width: chapterListView.width
+                    height: 34
+                    radius: 6
+                    property bool isCurrent: {
+                        var nextStart = (index + 1 < playerController.chapters.length) ? playerController.chapters[index + 1].startTime : 1e12;
+                        return playerController.currentTime >= modelData.startTime && playerController.currentTime < nextStart;
+                    }
+                    color: chMouse.containsMouse ? "#334155" : (isCurrent ? "#1e293b" : "transparent")
+                    border.color: isCurrent ? "#ef4444" : "transparent"
+                    border.width: isCurrent ? 1 : 0
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+                        Text { text: modelData.timeLabel; color: isCurrent ? "#f87171" : "#38bdf8"; font.pixelSize: 12; font.family: "Monospace"; font.bold: true }
+                        Text { text: modelData.title; color: "#f8fafc"; font.pixelSize: 12; font.bold: isCurrent; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+
+                    MouseArea {
+                        id: chMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            playerController.seek(modelData.startTime);
+                            root.chapterMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -8,7 +8,7 @@ RowLayout {
     spacing: 12
 
     property var webProfile: null
-    property bool compactMode: false
+    readonly property bool compactMode: playerController.fcCompactMode
 
     AddChannelDialog {
         id: addChannelDialog
@@ -20,6 +20,43 @@ RowLayout {
 
     SettingsDialog {
         id: settingsDialog
+    }
+
+    Menu {
+        id: fcChannelContextMenu
+        property var targetChannel: null
+
+        background: Rectangle {
+            implicitWidth: 180
+            color: "#0f172a"
+            border.color: "#334155"
+            border.width: 1
+            radius: 8
+        }
+
+        MenuItem {
+            text: "✎  Edit Channel..."
+            contentItem: Text {
+                text: parent.text
+                color: parent.highlighted ? "#ffffff" : "#e2e8f0"
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                color: parent.highlighted ? "#1e3a8a" : "transparent"
+                radius: 6
+            }
+            onTriggered: {
+                if (fcChannelContextMenu.targetChannel) {
+                    tagChannelDialog.openForChannel(
+                        fcChannelContextMenu.targetChannel.id,
+                        fcChannelContextMenu.targetChannel.title,
+                        fcChannelContextMenu.targetChannel.tags || [],
+                        fcChannelContextMenu.targetChannel.excludeFromLatest === true);
+                }
+            }
+        }
     }
 
     Menu {
@@ -53,6 +90,32 @@ RowLayout {
             onTriggered: {
                 if (latestVideoContextMenu.targetVideo) {
                     playerController.toggleFavoriteVideo(latestVideoContextMenu.targetVideo);
+                }
+            }
+        }
+
+        MenuItem {
+            visible: playerController.isSignedIn
+                     && latestVideoContextMenu.targetVideo !== null
+                     && ((latestVideoContextMenu.targetVideo.remotePercentWatched || 0) > 0)
+            height: visible ? implicitHeight : 0
+            text: "Sync progress from account (" + ((latestVideoContextMenu.targetVideo && latestVideoContextMenu.targetVideo.remotePercentWatched) || 0) + "%)"
+            contentItem: Text {
+                text: parent.text
+                color: parent.highlighted ? "#ffffff" : "#93c5fd"
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                color: parent.highlighted ? "#1e3a8a" : "transparent"
+                radius: 6
+            }
+            onTriggered: {
+                if (latestVideoContextMenu.targetVideo && latestVideoContextMenu.targetVideo.videoId) {
+                    videosListView.savedContentY = videosListView.contentY;
+                    videosListView.preserveScrollOnNextUpdate = true;
+                    playerController.syncVideoProgressFromAccount(latestVideoContextMenu.targetVideo.videoId);
                 }
             }
         }
@@ -194,7 +257,7 @@ RowLayout {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: root.compactMode = true
+                    onClicked: playerController.setFcCompactMode(true)
                 }
 
                 Button {
@@ -269,7 +332,7 @@ RowLayout {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: root.compactMode = false
+                    onClicked: playerController.setFcCompactMode(false)
                 }
 
                 Button {
@@ -541,15 +604,6 @@ RowLayout {
                     height: root.compactMode ? 46 : (isPseudo ? 48 : (chTags.length > 0 ? 64 : 52))
                     radius: 8
                     opacity: isDraggingThis ? 0.35 : 1.0
-                    ToolTip.visible: root.compactMode && chRowMouse.containsMouse
-                    ToolTip.text: {
-                        var t = modelData.title || "";
-                        if (!isPseudo && chDelegate.chTags.length > 0) {
-                            t += " (#" + chDelegate.chTags.join(" #") + ")";
-                        }
-                        return t;
-                    }
-                    ToolTip.delay: 200
                     color: isSelected
                            ? (isPseudo ? "#312e81" : "#1e3a8a")
                            : (chRowMouse.containsMouse || editBtn.hovered || dragHandleMouse.containsMouse
@@ -579,8 +633,14 @@ RowLayout {
                         id: chRowMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.RightButton && !isPseudo) {
+                                fcChannelContextMenu.targetChannel = modelData;
+                                fcChannelContextMenu.popup();
+                                return;
+                            }
                             channelsListView.forceActiveFocus();
                             playerController.selectChannel(modelData.id);
                         }
@@ -945,12 +1005,13 @@ RowLayout {
                     radius: 8
                     property bool isCurrentPlaying: playerController.isCasting && playerController.videoId === modelData.videoId
                     property int watchedPct: modelData.percentWatched || 0
+                    property int remoteWatchedPct: modelData.remotePercentWatched || 0
                     property bool isFavVideo: {
                         var _dep = playerController.favoriteVideosCount;
                         return playerController.isFavoriteVideo(modelData.videoId || "");
                     }
-                    color: isCurrentPlaying ? "#1e3a8a" : (vidMouse.containsMouse || vidFavBtn.hovered ? "#1e293b" : "#111827")
-                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || vidFavBtn.hovered ? "#3b82f6" : "#1e293b")
+                    color: isCurrentPlaying ? "#1e3a8a" : (vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered ? "#1e293b" : "#111827")
+                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered ? "#3b82f6" : "#1e293b")
                     border.width: 1
 
                     MouseArea {
@@ -1039,6 +1100,7 @@ RowLayout {
                             Layout.fillWidth: true
 
                             Text {
+                                id: vidTitleText
                                 text: modelData.title || ""
                                 color: "#f8fafc"
                                 font.pixelSize: 12
@@ -1047,6 +1109,17 @@ RowLayout {
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
+
+                                MouseArea {
+                                    id: vidTitleHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.NoButton
+                                }
+
+                                ToolTip.visible: vidTitleHover.containsMouse && (modelData.title || "").length > 0
+                                ToolTip.delay: 350
+                                ToolTip.text: modelData.title || ""
                             }
 
                             // Channel name (shown in "Latest from Followed" pseudo channel)
@@ -1086,32 +1159,69 @@ RowLayout {
                             }
                         }
 
-                        // Favourite toggle button (always visible if already saved, or on hover)
-                        Button {
-                            id: vidFavBtn
-                            visible: isFavVideo || vidMouse.containsMouse || vidFavBtn.hovered
-                            text: isFavVideo ? "★" : "☆"
-                            implicitWidth: 26
-                            implicitHeight: 26
+                        // Right-side action buttons: Sync progress (fixed top slot) + Favourite toggle below
+                        ColumnLayout {
                             Layout.alignment: Qt.AlignTop
-                            ToolTip.visible: hovered
-                            ToolTip.text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
-                            background: Rectangle {
-                                color: isFavVideo
-                                       ? (parent.hovered ? "#78350f" : "#451a03")
-                                       : (parent.hovered ? "#334155" : "#1e293b")
-                                border.color: isFavVideo ? "#f59e0b" : "#475569"
-                                border.width: 1
-                                radius: 6
+                            spacing: 4
+
+                            Item {
+                                Layout.preferredWidth: 26
+                                Layout.preferredHeight: 26
+
+                                Button {
+                                    id: vidSyncBtn
+                                    anchors.fill: parent
+                                    visible: playerController.isSignedIn && remoteWatchedPct > 0
+                                    text: "⇣"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: "Sync progress from account (" + remoteWatchedPct + "%)"
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#1e3a8a" : "#0f172a"
+                                        border.color: remoteWatchedPct > watchedPct ? "#3b82f6" : "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: remoteWatchedPct > watchedPct ? "#93c5fd" : "#cbd5e1"
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        videosListView.savedContentY = videosListView.contentY;
+                                        videosListView.preserveScrollOnNextUpdate = true;
+                                        playerController.syncVideoProgressFromAccount(modelData.videoId || "");
+                                    }
+                                }
                             }
-                            contentItem: Text {
-                                text: parent.text
-                                color: isFavVideo ? "#facc15" : "#cbd5e1"
-                                font.pixelSize: 13
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+
+                            Button {
+                                id: vidFavBtn
+                                visible: isFavVideo || vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered
+                                text: isFavVideo ? "★" : "☆"
+                                implicitWidth: 26
+                                implicitHeight: 26
+                                ToolTip.visible: hovered
+                                ToolTip.text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
+                                background: Rectangle {
+                                    color: isFavVideo
+                                           ? (parent.hovered ? "#78350f" : "#451a03")
+                                           : (parent.hovered ? "#334155" : "#1e293b")
+                                    border.color: isFavVideo ? "#f59e0b" : "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: isFavVideo ? "#facc15" : "#cbd5e1"
+                                    font.pixelSize: 13
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: playerController.toggleFavoriteVideo(modelData)
                             }
-                            onClicked: playerController.toggleFavoriteVideo(modelData)
                         }
                     }
                 }

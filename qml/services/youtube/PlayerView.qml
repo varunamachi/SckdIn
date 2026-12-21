@@ -195,7 +195,7 @@ Item {
                         try {
                             var info = JSON.parse(res);
                             if (info.vid && info.vid.length === 11) {
-                                playerController.manualCast(info.vid);
+                                playerController.onLoungeVideo(info.vid, info.cur || 0, "");
                                 return;
                             }
                             if (info.hasVideo && !root.isSeeking) {
@@ -241,8 +241,8 @@ Item {
             root.chapterMenuOpen = false;
             root.qualityMenuOpen = false;
             root.captionMenuOpen = false;
-            root.castToastVisible = true;
-            castToastTimer.restart();
+            root.castToastVisible = playerController.isRemoteCast;
+            if (root.castToastVisible) castToastTimer.restart();
             tvWebView.url = "about:blank";
             webView.runJavaScript("loadVideo('" + videoId + "', " + startTime + ");");
             root.showOsdTemporarily();
@@ -283,6 +283,14 @@ Item {
             }
         }
 
+        function onSetPlaybackSpeedRequested(rate) {
+            if (playerController.tvCastMode) {
+                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.playbackRate=" + rate + ";");
+            } else {
+                webView.runJavaScript("setPlaybackSpeed(" + rate + ");");
+            }
+        }
+
         function onSetQualityRequested(quality) {
             webView.runJavaScript("setQuality('" + quality + "');");
             root.showOsdTemporarily();
@@ -299,8 +307,8 @@ Item {
             root.chapterMenuOpen = false;
             root.qualityMenuOpen = false;
             root.captionMenuOpen = false;
-            root.castToastVisible = true;
-            castToastTimer.restart();
+            root.castToastVisible = playerController.isRemoteCast;
+            if (root.castToastVisible) castToastTimer.restart();
             webView.runJavaScript("pause();");
             tvWebView.url = url;
             root.showOsdTemporarily();
@@ -433,461 +441,14 @@ Item {
         }
     }
 
-    // Bottom Controls Bar
+    // Bottom controls and chapter/quality/caption drawers are now hosted in the shared GlobalPlayerBar.
     Rectangle {
         id: bottomBar
+        visible: false
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        height: 108
-        opacity: root.osdVisible ? 1.0 : 0.0
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: 250 } }
-
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#00000000" }
-            GradientStop { position: 1.0; color: "#d0000000" }
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            anchors.bottomMargin: 12
-            spacing: 8
-
-            // Progress / Seek Bar with Chapter Markers & Hover Tooltip
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Text {
-                    text: root.formatTime(timeSlider.pressed ? timeSlider.value : playerController.currentTime)
-                    color: "#e2e8f0"
-                    font.pixelSize: 13
-                    font.bold: true
-                    font.family: "Monospace"
-                }
-
-                Item {
-                    id: sliderContainer
-                    Layout.fillWidth: true
-                    implicitHeight: 32
-
-                    property bool isHovering: false
-                    property real hoverX: 0
-                    property real previewTime: {
-                        if (timeSlider.pressed) return timeSlider.value;
-                        if (timeSlider.availableWidth <= 0) return 0;
-                        var ratio = Math.max(0, Math.min(1, (hoverX - timeSlider.leftPadding) / timeSlider.availableWidth));
-                        return ratio * Math.max(1, playerController.duration);
-                    }
-                    property string previewChapter: root.chapterAt(previewTime)
-
-                    // Floating Hover / Scrub Tooltip
-                    Rectangle {
-                        id: seekTooltip
-                        visible: (sliderContainer.isHovering || timeSlider.pressed) && playerController.duration > 0
-                        y: -height - 8
-                        x: {
-                            var targetX = timeSlider.pressed
-                                ? (timeSlider.leftPadding + timeSlider.visualPosition * timeSlider.availableWidth)
-                                : sliderContainer.hoverX;
-                            return Math.max(0, Math.min(sliderContainer.width - width, targetX - width / 2));
-                        }
-                        implicitWidth: tooltipCol.implicitWidth + 20
-                        implicitHeight: tooltipCol.implicitHeight + 12
-                        radius: 8
-                        color: "#e60f172a"
-                        border.color: "#475569"
-                        border.width: 1
-                        z: 20
-
-                        ColumnLayout {
-                            id: tooltipCol
-                            anchors.centerIn: parent
-                            spacing: 2
-
-                            Text {
-                                visible: sliderContainer.previewChapter.length > 0
-                                text: sliderContainer.previewChapter
-                                color: "#f8fafc"
-                                font.pixelSize: 12
-                                font.bold: true
-                                Layout.maximumWidth: 260
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-
-                            Text {
-                                text: root.formatTime(sliderContainer.previewTime)
-                                color: "#94a3b8"
-                                font.pixelSize: 11
-                                font.family: "Monospace"
-                                Layout.alignment: Qt.AlignHCenter
-                            }
-                        }
-                    }
-
-                    Slider {
-                        id: timeSlider
-                        anchors.fill: parent
-                        from: 0
-                        to: Math.max(1, playerController.duration)
-                        value: playerController.currentTime
-
-                        onPressedChanged: {
-                            if (pressed) {
-                                root.isSeeking = true;
-                            } else {
-                                playerController.seek(value);
-                                root.isSeeking = false;
-                                root.showOsdTemporarily();
-                            }
-                        }
-
-                        background: Rectangle {
-                            x: timeSlider.leftPadding
-                            y: timeSlider.topPadding + timeSlider.availableHeight / 2 - height / 2
-                            implicitWidth: 200
-                            implicitHeight: (sliderContainer.isHovering || timeSlider.pressed) ? 8 : 6
-                            width: timeSlider.availableWidth
-                            height: implicitHeight
-                            radius: height / 2
-                            color: "#475569"
-                            Behavior on implicitHeight { NumberAnimation { duration: 120 } }
-
-                            Rectangle {
-                                width: timeSlider.visualPosition * parent.width
-                                height: parent.height
-                                color: "#ef4444"
-                                radius: parent.radius
-                            }
-
-                            // Chapter segment dividers on seeker track
-                            Repeater {
-                                model: playerController.chapters
-                                delegate: Rectangle {
-                                    visible: modelData.startTime > 0 && playerController.duration > 0 && modelData.startTime < playerController.duration
-                                    x: Math.max(0, Math.min(parent.width - width, (modelData.startTime / Math.max(1, playerController.duration)) * parent.width - width / 2))
-                                    y: -1
-                                    width: 3
-                                    height: parent.height + 2
-                                    color: "#020617"
-                                    z: 2
-                                }
-                            }
-                        }
-
-                        handle: Rectangle {
-                            x: timeSlider.leftPadding + timeSlider.visualPosition * (timeSlider.availableWidth - width)
-                            y: timeSlider.topPadding + timeSlider.availableHeight / 2 - height / 2
-                            implicitWidth: (sliderContainer.isHovering || timeSlider.pressed) ? 18 : 14
-                            implicitHeight: implicitWidth
-                            radius: implicitWidth / 2
-                            color: timeSlider.pressed ? "#dc2626" : "#ffffff"
-                            Behavior on implicitWidth { NumberAnimation { duration: 120 } }
-                        }
-                    }
-
-                    // Hover tracker that never steals clicks/drags from Slider
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.NoButton
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: {
-                            sliderContainer.isHovering = true;
-                            root.showOsdTemporarily();
-                        }
-                        onExited: sliderContainer.isHovering = false
-                        onPositionChanged: function(mouse) {
-                            sliderContainer.hoverX = mouse.x;
-                            root.showOsdTemporarily();
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.formatTime(playerController.duration)
-                    color: "#94a3b8"
-                    font.pixelSize: 13
-                    font.family: "Monospace"
-                }
-            }
-
-            // Playback Buttons, Current Chapter Pill & Volume
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 16
-
-                // Rewind 10s
-                Button {
-                    text: "⟲ 10s"
-                    font.pixelSize: 13
-                    implicitWidth: 60
-                    implicitHeight: 36
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    onClicked: {
-                        playerController.seek(Math.max(0, playerController.currentTime - 10));
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Play / Pause
-                Button {
-                    text: playerController.isPlaying ? "❚❚" : "▶"
-                    font.pixelSize: 18
-                    font.bold: true
-                    implicitWidth: 44
-                    implicitHeight: 44
-                    background: Rectangle {
-                        color: parent.hovered ? "#dc2626" : "#ef4444"
-                        radius: 22
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#ffffff"
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        playerController.togglePlay();
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Forward 10s
-                Button {
-                    text: "10s ⟳"
-                    font.pixelSize: 13
-                    implicitWidth: 60
-                    implicitHeight: 36
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    onClicked: {
-                        playerController.seek(Math.min(playerController.duration, playerController.currentTime + 10));
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Current Chapter Pill (toggles full chapter list)
-                Button {
-                    visible: playerController.chapters.length > 0
-                    property string activeChapter: root.chapterAt(timeSlider.pressed ? timeSlider.value : playerController.currentTime)
-                    text: "• " + (activeChapter.length > 0 ? activeChapter : "Chapters (" + playerController.chapters.length + ")") + " ▾"
-                    implicitHeight: 32
-                    implicitWidth: Math.min(300, chapterBtnText.implicitWidth + 24)
-                    background: Rectangle {
-                        color: root.chapterMenuOpen ? "#334155" : (parent.hovered ? "#1e293b" : "#990f172a")
-                        radius: 16
-                        border.color: root.chapterMenuOpen ? "#64748b" : "#334155"
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        id: chapterBtnText
-                        text: parent.text
-                        color: "#e2e8f0"
-                        font.pixelSize: 12
-                        font.bold: true
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        root.qualityMenuOpen = false;
-                        root.captionMenuOpen = false;
-                        root.chapterMenuOpen = !root.chapterMenuOpen;
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                // Volume icon & slider
-                Text { text: "🔊"; font.pixelSize: 16 }
-                Slider {
-                    id: volSlider
-                    implicitWidth: 110
-                    from: 0
-                    to: 100
-                    value: playerController.volume
-                    onMoved: {
-                        playerController.setVolume(value);
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Video Quality Selector Button
-                Button {
-                    id: qualityBtn
-                    property string qualityLabel: {
-                        var opts = playerController.availableQualities;
-                        for (var i = 0; i < opts.length; i++) {
-                            if (opts[i].id === playerController.selectedQuality) {
-                                return opts[i].label;
-                            }
-                        }
-                        return "Auto";
-                    }
-                    text: "⚙ " + qualityLabel
-                    implicitHeight: 34
-                    implicitWidth: qualityBtnText.implicitWidth + 22
-                    background: Rectangle {
-                        color: root.qualityMenuOpen ? "#334155" : (parent.hovered ? "#1e293b" : "#990f172a")
-                        radius: 8
-                        border.color: root.qualityMenuOpen ? "#64748b" : "#334155"
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        id: qualityBtnText
-                        text: parent.text
-                        color: "#e2e8f0"
-                        font.pixelSize: 12
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        root.chapterMenuOpen = false;
-                        root.captionMenuOpen = false;
-                        root.qualityMenuOpen = !root.qualityMenuOpen;
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Captions / Subtitles Selector Button
-                Button {
-                    id: captionBtn
-                    property string captionLabel: {
-                        if (playerController.selectedCaption === "off") return "Off";
-                        var opts = playerController.availableCaptions;
-                        for (var i = 0; i < opts.length; i++) {
-                            if (opts[i].id === playerController.selectedCaption) {
-                                return opts[i].label;
-                            }
-                        }
-                        return playerController.selectedCaption;
-                    }
-                    text: "CC: " + captionLabel
-                    implicitHeight: 34
-                    implicitWidth: Math.min(160, captionBtnText.implicitWidth + 22)
-                    background: Rectangle {
-                        color: root.captionMenuOpen ? "#334155" : (playerController.selectedCaption !== "off" ? "#1e3a8a" : (parent.hovered ? "#1e293b" : "#990f172a"))
-                        radius: 8
-                        border.color: root.captionMenuOpen ? "#64748b" : (playerController.selectedCaption !== "off" ? "#3b82f6" : "#334155")
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        id: captionBtnText
-                        text: parent.text
-                        color: "#e2e8f0"
-                        font.pixelSize: 12
-                        font.bold: true
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        root.chapterMenuOpen = false;
-                        root.qualityMenuOpen = false;
-                        root.captionMenuOpen = !root.captionMenuOpen;
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Favourite Toggle Button
-                Button {
-                    id: favBtn
-                    visible: playerController.videoId.length > 0
-                    text: playerController.currentVideoIsFavorite ? "★" : "☆"
-                    font.pixelSize: 16
-                    implicitWidth: 36
-                    implicitHeight: 34
-                    ToolTip.visible: hovered
-                    ToolTip.text: playerController.currentVideoIsFavorite ? "Remove from Favourites" : "Add to Favourites"
-                    background: Rectangle {
-                        color: playerController.currentVideoIsFavorite
-                               ? (parent.hovered ? "#78350f" : "#451a03")
-                               : (parent.hovered ? "#1e293b" : "#990f172a")
-                        radius: 8
-                        border.color: playerController.currentVideoIsFavorite ? "#f59e0b" : "#334155"
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: playerController.currentVideoIsFavorite ? "#facc15" : "#e2e8f0"
-                        font.pixelSize: 16
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        playerController.toggleCurrentVideoFavorite();
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Open in Browser Button
-                Button {
-                    id: openBrowserBtn
-                    visible: playerController.videoId.length > 0
-                    text: "↗"
-                    font.pixelSize: 15
-                    implicitWidth: 36
-                    implicitHeight: 34
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Open video in browser"
-                    background: Rectangle {
-                        color: parent.hovered ? "#1e293b" : "#990f172a"
-                        radius: 8
-                        border.color: "#334155"
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#e2e8f0"
-                        font.pixelSize: 15
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        playerController.openCurrentVideoInBrowser();
-                        root.showOsdTemporarily();
-                    }
-                }
-
-                // Fullscreen Toggle Button
-                Button {
-                    id: fullscreenBtn
-                    text: root.isFullscreen ? "🗗" : "⛶"
-                    font.pixelSize: 16
-                    implicitWidth: 38
-                    implicitHeight: 34
-                    ToolTip.visible: hovered
-                    ToolTip.text: root.isFullscreen ? "Exit Fullscreen (F11 / F)" : "Fullscreen (F11 / F)"
-                    background: Rectangle {
-                        color: parent.hovered ? "#334155" : "#990f172a"
-                        radius: 8
-                        border.color: "#334155"
-                        border.width: 1
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#f8fafc"
-                        font.pixelSize: 16
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: {
-                        root.toggleFullscreenRequested();
-                        root.showOsdTemporarily();
-                    }
-                }
-            }
-        }
+        height: 0
     }
 
     // Quality Selector Drawer Popup
@@ -1193,8 +754,8 @@ Item {
         color: "#d00f172a"
         border.color: "#3b82f6"
         border.width: 1
-        visible: root.castToastVisible
-        opacity: root.castToastVisible ? 1.0 : 0.0
+        visible: root.castToastVisible && playerController.isRemoteCast
+        opacity: (root.castToastVisible && playerController.isRemoteCast) ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 300 } }
         implicitWidth: toastRow.implicitWidth + 32
 

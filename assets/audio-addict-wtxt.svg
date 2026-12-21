@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  
+  <path d="M 156 128
+           Q 156 118 164 125
+           L 279 227
+           Q 288 235 279 243
+           L 156 286 Z" fill="#FF3A1E" />
+
+  
+  <path d="M 156 286
+           L 279 243
+           Q 288 235 279 243
+           L 164 345
+           Q 156 352 156 342 Z" fill="#E6260E" />
+
+  
+  <path d="M 164 84
+           L 358 219
+           Q 372 229 367 238
+           L 310 235
+           Q 308 225 302 218
+           L 159 89
+           Q 154 77 164 84 Z" fill="#FF3A1E" />
+
+  
+  <path d="M 310 235
+           L 367 238
+           Q 372 243 358 251
+           L 164 386
+           Q 154 393 159 381
+           L 302 252
+           Q 309 244 310 235 Z" fill="#E6260E" />
+
+  
+  <text x="256" y="466" text-anchor="middle" font-family="Avenir Next, Montserrat, Century Gothic, Segoe UI, sans-serif" font-size="60" font-weight="500" letter-spacing="1.5">
+    <tspan fill="#FF3A1E">AUDIO</tspan><tspan fill="#2E2E2E">ADDICT</tspan>
+  </text>
+</svg>

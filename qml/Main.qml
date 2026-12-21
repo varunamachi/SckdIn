@@ -90,11 +90,16 @@ ApplicationWindow {
         }
     }
 
-    // Main Layout: Services Sidebar (icon-only rail) + active service screen
-    RowLayout {
+    // Main Layout: Content row + persistent global bottom player bar
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: (window.visibility !== Window.FullScreen) ? 10 : 0
         spacing: (window.visibility !== Window.FullScreen) ? 10 : 0
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: (window.visibility !== Window.FullScreen) ? 10 : 0
 
         // Services Sidebar (SS) — icon-only navigation rail
         Rectangle {
@@ -221,23 +226,13 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Item {
-                            Image {
-                                anchors.centerIn: parent
-                                width: 24
-                                height: 24
-                                source: audioAddictService.iconUrl
-                                fillMode: Image.PreserveAspectFit
-                                visible: source.toString().length > 0
-                            }
-                            Text {
-                                anchors.centerIn: parent
-                                visible: audioAddictService.iconUrl.length === 0
-                                text: "AA"
-                                color: "#ffffff"
-                                font.pixelSize: 11
-                                font.bold: true
-                            }
+                        contentItem: Text {
+                            text: "♪"
+                            color: window.activeService === "difm" ? "#7dd3fc" : "#94a3b8"
+                            font.pixelSize: 18
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                         }
                         onClicked: window.activeService = "difm"
                     }
@@ -411,6 +406,19 @@ ApplicationWindow {
             visible: window.activeService === "debug"
             Layout.fillWidth: true
             Layout.fillHeight: true
+        }
+        }
+
+        // Global Bottom Player Bar (visible across all pages whenever media is active)
+        GlobalPlayerBar {
+            Layout.fillWidth: true
+            z: 30
+            isFullscreen: window.visibility === Window.FullScreen
+            visible: hasMedia && window.visibility !== Window.FullScreen
+            onSwitchToServiceRequested: function(serviceId) {
+                window.activeService = serviceId;
+            }
+            onToggleFullscreenRequested: window.toggleFullscreen()
         }
     }
 }

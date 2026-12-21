@@ -16,6 +16,7 @@ fi
 
 echo "==> Building Flatpak from ${MANIFEST}..."
 flatpak-builder \
+    --disable-rofiles-fuse \
     --force-clean \
     --state-dir="${STATE_DIR}" \
     --repo="${REPO_DIR}" \

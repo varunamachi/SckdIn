@@ -78,6 +78,34 @@ RowLayout {
             }
         }
 
+        function checkYouTubeLogin() {
+            var s = signInWebView.url.toString();
+            if (s.indexOf("https://www.youtube.com") !== 0) {
+                return;
+            }
+            playerController.recheckCookies();
+            if (playerController.isSignedIn) {
+                signInWindow.close();
+                return;
+            }
+            signInWebView.runJavaScript(
+                "(function() {" +
+                "  try {" +
+                "    if (window.ytcfg && typeof window.ytcfg.get === 'function' && window.ytcfg.get('LOGGED_IN') === true) return true;" +
+                "    if (document.cookie && document.cookie.indexOf('LOGIN_INFO=') !== -1) return true;" +
+                "    if (document.querySelector('#avatar-btn, button#avatar-btn, ytd-topbar-menu-button-renderer img#img')) return true;" +
+                "  } catch (e) {}" +
+                "  return false;" +
+                "})()",
+                function(loggedIn) {
+                    if (loggedIn) {
+                        playerController.confirmSignedInFromWebView();
+                        signInWindow.close();
+                    }
+                }
+            );
+        }
+
         WebEngineView {
             id: signInWebView
             anchors.fill: parent
@@ -87,9 +115,11 @@ RowLayout {
                 when: root.webProfile !== null
             }
             onUrlChanged: function(url) {
-                var s = url.toString();
-                if (s.indexOf("https://www.youtube.com") === 0 && playerController.isSignedIn) {
-                    signInWindow.close();
+                signInWindow.checkYouTubeLogin();
+            }
+            onLoadingChanged: function(info) {
+                if (info.status === WebEngineView.LoadSucceededStatus) {
+                    signInWindow.checkYouTubeLogin();
                 }
             }
         }
@@ -620,24 +650,18 @@ RowLayout {
                             anchors.margins: 16
                             spacing: 14
 
-                            Image {
-                                width: 42
-                                height: 42
-                                source: audioAddictService.iconUrl
-                                fillMode: Image.PreserveAspectFit
-                                visible: source.toString().length > 0
-                            }
                             Rectangle {
                                 width: 42
                                 height: 42
                                 radius: 10
-                                color: "#0b3a66"
-                                visible: audioAddictService.iconUrl.length === 0
+                                color: "#0c4a6e"
+                                border.color: "#38bdf8"
+                                border.width: 1
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "AA"
-                                    color: "#ffffff"
-                                    font.pixelSize: 15
+                                    text: "♪"
+                                    color: "#7dd3fc"
+                                    font.pixelSize: 18
                                     font.bold: true
                                 }
                             }
@@ -855,33 +879,6 @@ RowLayout {
 
                                 Button {
                                     visible: playerController.isSignedIn
-                                    text: "Sync Progress (2-Way)"
-                                    implicitHeight: 32
-                                    leftPadding: 12
-                                    rightPadding: 12
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: "2-way sync between local DB and YouTube account: whichever progress is further along takes precedence"
-                                    background: Rectangle {
-                                        color: parent.hovered ? "#334155" : "#1e293b"
-                                        border.color: "#475569"
-                                        border.width: 1
-                                        radius: 6
-                                    }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: "#e2e8f0"
-                                        font.pixelSize: 12
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    onClicked: {
-                                        playerController.syncProgressTwoWay();
-                                        root.setFeedback("2-way video progress sync complete (further progress wins).");
-                                    }
-                                }
-
-                                Button {
-                                    visible: playerController.isSignedIn
                                     text: "Sign Out"
                                     implicitHeight: 32
                                     leftPadding: 12
@@ -921,7 +918,7 @@ RowLayout {
                             spacing: 12
 
                             Text {
-                                text: "Add Followed Channels from Browser History (Last 30 Days)"
+                                text: "Add Followed Channels from Browser History & Bookmarks"
                                 color: "#f8fafc"
                                 font.pixelSize: 14
                                 font.bold: true
@@ -930,11 +927,42 @@ RowLayout {
                             }
 
                             Text {
-                                text: "Scans a temporary read-only copy of your Firefox and/or Chrome/Chromium history from the last 30 days to discover YouTube channels you watched."
+                                text: "Scans a temporary read-only copy of your Firefox and/or Chrome/Chromium/Brave/Edge history (for the selected number of days) and bookmarks to discover YouTube channels."
                                 color: "#94a3b8"
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: "History window:"
+                                    color: "#cbd5e1"
+                                    font.pixelSize: 12
+                                }
+
+                                ComboBox {
+                                    id: historyDaysCombo
+                                    implicitWidth: 118
+                                    implicitHeight: 32
+                                    model: [
+                                        { days: 7, label: "Last 7 days" },
+                                        { days: 14, label: "Last 14 days" },
+                                        { days: 30, label: "Last 30 days" },
+                                        { days: 60, label: "Last 60 days" },
+                                        { days: 90, label: "Last 90 days" },
+                                        { days: 180, label: "Last 6 months" },
+                                        { days: 365, label: "Last 1 year" }
+                                    ]
+                                    textRole: "label"
+                                    valueRole: "days"
+                                    currentIndex: 2
+                                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 6 }
+                                    contentItem: Text { leftPadding: 10; text: historyDaysCombo.displayText; color: "#e2e8f0"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter }
+                                }
                             }
 
                             RowLayout {
@@ -961,7 +989,7 @@ RowLayout {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: playerController.scanBrowserHistory("all")
+                                    onClicked: playerController.scanBrowserHistory("all", historyDaysCombo.currentValue)
                                 }
 
                                 Button {
@@ -983,7 +1011,7 @@ RowLayout {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: playerController.scanBrowserHistory("firefox")
+                                    onClicked: playerController.scanBrowserHistory("firefox", historyDaysCombo.currentValue)
                                 }
 
                                 Button {
@@ -1005,7 +1033,7 @@ RowLayout {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: playerController.scanBrowserHistory("chrome")
+                                    onClicked: playerController.scanBrowserHistory("chrome", historyDaysCombo.currentValue)
                                 }
 
                                 Item { Layout.fillWidth: true }
@@ -1277,34 +1305,9 @@ RowLayout {
                     }
 
                     Rectangle {
+                        visible: false
                         Layout.fillWidth: true
-                        implicitHeight: localStateCol.implicitHeight + 32
-                        radius: 10
-                        color: "#111827"
-                        border.color: "#1e293b"
-                        border.width: 1
-
-                        ColumnLayout {
-                            id: localStateCol
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 6
-
-                            Text {
-                                text: "Local Storage"
-                                color: "#f8fafc"
-                                font.pixelSize: 14
-                                font.bold: true
-                            }
-
-                            Text {
-                                text: "Followed channels and liked/disliked tracks are stored locally in the SQLite database (" + audioAddictService.favoritesCount + " followed in " + audioAddictService.activeNetworkName + " • " + audioAddictService.likedTracksCount + " liked total)."
-                                color: "#94a3b8"
-                                font.pixelSize: 12
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                        }
+                        implicitHeight: 0
                     }
                 }
 

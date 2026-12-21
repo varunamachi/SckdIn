@@ -25,6 +25,7 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(double currentTime READ currentTime NOTIFY currentTimeChanged)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(int volume READ volume NOTIFY volumeChanged)
+    Q_PROPERTY(double playbackSpeed READ playbackSpeed NOTIFY playbackSpeedChanged)
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceNameChanged)
     Q_PROPERTY(QString localIp READ localIp NOTIFY localIpChanged)
     Q_PROPERTY(int dialPort READ dialPort NOTIFY dialPortChanged)
@@ -32,6 +33,7 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY pairingCodeChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(bool isCasting READ isCasting NOTIFY isCastingChanged)
+    Q_PROPERTY(bool isRemoteCast READ isRemoteCast NOTIFY isRemoteCastChanged)
     Q_PROPERTY(QString lastVideoId READ lastVideoId NOTIFY lastVideoIdChanged)
     Q_PROPERTY(bool senderConnected READ senderConnected NOTIFY senderConnectedChanged)
     Q_PROPERTY(QString senderName READ senderName NOTIFY senderNameChanged)
@@ -50,6 +52,7 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(int followedChannelCount READ followedChannelCount NOTIFY followedChannelsChanged)
     Q_PROPERTY(QStringList allTags READ allTags NOTIFY allTagsChanged)
     Q_PROPERTY(QString selectedTag READ selectedTag NOTIFY selectedTagChanged)
+    Q_PROPERTY(bool fcCompactMode READ fcCompactMode NOTIFY fcCompactModeChanged)
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
     Q_PROPERTY(int favoriteVideosCount READ favoriteVideosCount NOTIFY favoritesChanged)
@@ -99,6 +102,7 @@ public:
     void setDialServer(DialServer *dial) { m_dialServer = dial; }
     void setLoungeService(LoungeService *lounge) { m_loungeService = lounge; }
     void setHeaderInterceptor(QWebEngineUrlRequestInterceptor *interceptor) { m_headerInterceptor = interceptor; }
+    FollowedChannelsDb *followedDb() const { return m_followedDb; }
 
     QString videoId() const { return m_videoId; }
     QString videoTitle() const { return m_videoTitle; }
@@ -106,6 +110,7 @@ public:
     double currentTime() const { return m_currentTime; }
     double duration() const { return m_duration; }
     int volume() const { return m_volume; }
+    double playbackSpeed() const { return m_playbackSpeed; }
     QString deviceName() const { return m_deviceName; }
     QString localIp() const { return m_localIp; }
     int dialPort() const { return m_dialPort; }
@@ -113,6 +118,7 @@ public:
     QString pairingCode() const { return m_pairingCode; }
     QString statusMessage() const { return m_statusMessage; }
     bool isCasting() const { return m_isCasting; }
+    bool isRemoteCast() const { return m_isRemoteCast; }
     QString lastVideoId() const { return m_lastVideoId; }
     bool senderConnected() const { return m_senderConnected; }
     QString senderName() const { return m_senderName; }
@@ -131,6 +137,7 @@ public:
     int followedChannelCount() const { return m_allFollowedChannels.size(); }
     QStringList allTags() const { return m_allTags; }
     QString selectedTag() const { return m_selectedTag; }
+    bool fcCompactMode() const { return m_fcCompactMode; }
     QString allLatestChannelId() const;
     QString favoritesChannelId() const;
     int favoriteVideosCount() const { return m_favoriteVideoIds.size(); }
@@ -177,21 +184,22 @@ public slots:
     void togglePlay();
     void seek(double seconds);
     void setVolume(int vol);
+    void setPlaybackSpeed(double rate);
     void setQuality(const QString &quality);
     void updateQualityInfo(const QString &currentQ, const QStringList &availableList);
     void setCaption(const QString &captionId);
     void updateCaptionInfo(const QString &currentLang, const QVariantList &tracksList);
     void refreshSubscriptions();
     void syncAccountSubscriptions();
-    void syncProgressFromAccountToLocal();
     void syncProgressFromLocalToAccount();
-    void syncProgressTwoWay();
+    Q_INVOKABLE void syncVideoProgressFromAccount(const QString &videoId);
     void refreshCurrentChannelVideos();
     void loadMoreVideos();
     void selectChannel(const QString &channelId);
     void parseSubscriptionsJson(const QString &jsonStr);
     void parseChannelVideosJson(const QString &channelId, const QString &jsonStr);
     void setSelectedTag(const QString &tag);
+    void setFcCompactMode(bool compact);
     void moveFollowedChannel(const QString &channelId, int toRealIndex);
     void moveFollowedChannelToFilteredIndex(const QString &channelId, int targetFilteredIndex);
     void moveFollowedChannelByOffset(const QString &channelId, int delta);
@@ -211,7 +219,7 @@ public slots:
     Q_INVOKABLE QString changeDatabasePath(const QString &newPathOrUrl, bool moveExisting);
     Q_INVOKABLE QString setTestMode(bool enabled);
     Q_INVOKABLE void setServiceEnabled(const QString &serviceId, bool enabled);
-    Q_INVOKABLE void scanBrowserHistory(const QString &browser = QStringLiteral("all"));
+    Q_INVOKABLE void scanBrowserHistory(const QString &browser = QStringLiteral("all"), int days = 30);
     Q_INVOKABLE void clearBrowserHistoryResults();
     Q_INVOKABLE QString exportConfigJson(const QString &filePathOrUrl);
     Q_INVOKABLE QString importConfigJson(const QString &filePathOrUrl);
@@ -224,6 +232,8 @@ public slots:
     void updatePlaybackState(bool isPlaying, double curTime, double dur);
     void logFromQml(const QString &msg);
     void signOut();
+    Q_INVOKABLE void confirmSignedInFromWebView();
+    Q_INVOKABLE void recheckCookies();
     void attachWebProfile(QObject *profile);
 
 signals:
@@ -233,12 +243,14 @@ signals:
     void currentTimeChanged(double currentTime);
     void durationChanged(double duration);
     void volumeChanged(int volume);
+    void playbackSpeedChanged(double rate);
     void deviceNameChanged(const QString &deviceName);
     void localIpChanged(const QString &localIp);
     void dialPortChanged(int dialPort);
     void pairingCodeChanged(const QString &pairingCode);
     void statusMessageChanged(const QString &statusMessage);
     void isCastingChanged(bool isCasting);
+    void isRemoteCastChanged(bool isRemoteCast);
     void logsChanged();
     void lastVideoIdChanged(const QString &lastVideoId);
     void senderConnectedChanged(bool senderConnected);
@@ -257,6 +269,7 @@ signals:
     void followedChannelsChanged();
     void allTagsChanged();
     void selectedTagChanged(const QString &tag);
+    void fcCompactModeChanged(bool compact);
     void favoritesChanged();
     void databasePathChanged(const QString &path);
     void isTestModeChanged(bool enabled);
@@ -280,6 +293,7 @@ signals:
     void seekRequested(double seconds);
     void stopRequested();
     void setVolumeRequested(int volume);
+    void setPlaybackSpeedRequested(double rate);
     void setQualityRequested(const QString &quality);
     void setCaptionRequested(const QString &captionId);
 
@@ -292,6 +306,7 @@ private:
     void reloadFollowedFromDb(bool autoSelectIfEmpty = false);
     void rebuildFilteredFollowedChannels();
     void fetchAllLatestVideos();
+    void fetchDurationsForVideos(const QStringList &videoIds);
     void fetchNextChannelVideosPage();
     void applyChannelVideos(const QVariantList &allVideos, bool resetLimit = true);
     void mergeAndFinalizeAccountSubscriptions(const QVariantList &channels, const QString &sourceLabel);
@@ -329,12 +344,14 @@ private:
     double m_currentTime = 0.0;
     double m_duration = 0.0;
     int m_volume = 100;
+    double m_playbackSpeed = 1.0;
     QString m_deviceName;
     QString m_localIp;
     int m_dialPort = 8080;
     QString m_pairingCode = "Generating...";
     QString m_statusMessage = "Listening for YouTube casting on local Wi-Fi...";
     bool m_isCasting = false;
+    bool m_isRemoteCast = false;
     bool m_isSignedIn = false;
     bool m_tvCastMode = false;
     QString m_tvCastUrl;
@@ -355,6 +372,7 @@ private:
     QElapsedTimer m_localProgressSaveTimer;
     bool m_youtubeEnabled = true;
     bool m_difmEnabled = false;
+    bool m_fcCompactMode = false;
     QString m_difmIconPath;
     QVariantList m_browserHistoryResults;
     bool m_browserHistoryLoading = false;

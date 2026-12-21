@@ -8,12 +8,12 @@
 #include <QString>
 
 /**
- * Shared thread-safe in-memory image cache exposed to QML via:
+ * Shared thread-safe in-memory + disk image cache exposed to QML via:
  *   - Image provider: "image://thumbcache/<percent-encoded-url>"
  *   - Context helper: thumbnailCache.url(rawUrl)
  *
- * Cached thumbnails are served directly from memory with zero network requests,
- * so only newly seen channels/videos trigger downloads.
+ * Cached thumbnails are served directly from memory or disk with zero network
+ * requests, so channel thumbnails persist across app restarts.
  */
 class ThumbnailCache : public QObject
 {
@@ -25,12 +25,12 @@ class ThumbnailCache : public QObject
 public:
     explicit ThumbnailCache(int maxCostBytes = 64 * 1024 * 1024, QObject *parent = nullptr);
 
-    Q_INVOKABLE QString url(const QString &remoteUrl) const;
+    Q_INVOKABLE QString url(const QString &remoteUrl, const QString &cacheKey = QString()) const;
     Q_INVOKABLE void clear();
 
-    bool contains(const QString &remoteUrl) const;
-    bool lookup(const QString &remoteUrl, QImage &outImage) const;
-    void insert(const QString &remoteUrl, const QImage &image);
+    bool contains(const QString &cacheKey) const;
+    bool lookup(const QString &cacheKey, QImage &outImage) const;
+    void insert(const QString &cacheKey, const QImage &image, const QByteArray &rawBytes = QByteArray());
 
     int cachedCount() const;
     int hits() const { return m_hits; }
@@ -40,6 +40,10 @@ signals:
     void statsChanged();
 
 private:
+    QString diskPathForKey(const QString &cacheKey) const;
+    void saveToDisk(const QString &cacheKey, const QImage &image, const QByteArray &rawBytes) const;
+
+    QString m_diskCacheDir;
     mutable QMutex m_mutex;
     mutable QCache<QString, QImage> m_cache;
     mutable int m_hits = 0;

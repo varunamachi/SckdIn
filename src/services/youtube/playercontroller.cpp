@@ -244,6 +244,17 @@ void PlayerController::loadServiceSettings()
             }
         }
     }
+    const QString compactRaw = getConfigValue(QStringLiteral("yt_fc_compact_mode"), QStringLiteral("false"));
+    m_fcCompactMode = (compactRaw.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 || compactRaw == QStringLiteral("1"));
+}
+
+void PlayerController::setFcCompactMode(bool compact)
+{
+    if (m_fcCompactMode != compact) {
+        m_fcCompactMode = compact;
+        setConfigValue(QStringLiteral("yt_fc_compact_mode"), compact ? QStringLiteral("true") : QStringLiteral("false"));
+        emit fcCompactModeChanged(compact);
+    }
 }
 
 void PlayerController::saveServiceSettings() const
@@ -326,12 +337,18 @@ void PlayerController::copyLogsToClipboard()
 void PlayerController::onDialCastRequest(const QVariantMap &params)
 {
     addLog("Phone Cast Request received.");
+    if (!m_isRemoteCast) {
+        m_isRemoteCast = true;
+        emit isRemoteCastChanged(true);
+    }
     onRemoteConnected("YouTube Mobile App", "");
 
     QString videoId = params.value("v").toString();
     if (videoId.isEmpty()) videoId = params.value("videoId").toString();
     if (videoId.isEmpty()) videoId = params.value("video_id").toString();
     if (videoId.isEmpty()) videoId = params.value("videoIds").toString();
+    if (videoId.isEmpty()) videoId = params.value("watch").toString();
+    if (videoId.isEmpty()) videoId = params.value("url").toString();
     if (videoId.contains(',')) {
         videoId = videoId.split(',').first().trimmed();
     }
@@ -395,6 +412,10 @@ void PlayerController::onDialCastRequest(const QVariantMap &params)
 void PlayerController::onLoungeVideo(const QString &videoId, double startTime, const QString &)
 {
     addLog(QString("Lounge Cast Video: %1 (offset: %2s)").arg(videoId).arg(startTime));
+    if (!m_isRemoteCast) {
+        m_isRemoteCast = true;
+        emit isRemoteCastChanged(true);
+    }
     const QString cleanId = extractVideoId(videoId);
     if (!cleanId.isEmpty()) {
         m_lastVideoId = cleanId;
@@ -417,8 +438,12 @@ void PlayerController::onRemoteDisconnected(const QString &name)
 {
     m_senderConnected = false;
     emit senderConnectedChanged(false);
-    setStatus("Ready to cast from YouTube app.");
     addLog(QString("Sender disconnected: %1").arg(name.isEmpty() ? "Mobile Device" : name));
+    if (m_isRemoteCast) {
+        stopCast();
+    } else {
+        setStatus("Ready to cast from YouTube app.");
+    }
 }
 
 void PlayerController::onPairingCodeUpdated(const QString &code)
@@ -580,6 +605,17 @@ void PlayerController::setVolume(int vol)
     emit setVolumeRequested(m_volume);
 }
 
+void PlayerController::setPlaybackSpeed(double rate)
+{
+    const double clamped = qBound(0.25, rate, 2.0);
+    if (qAbs(m_playbackSpeed - clamped) > 0.01) {
+        m_playbackSpeed = clamped;
+        emit playbackSpeedChanged(clamped);
+    }
+    emit setPlaybackSpeedRequested(clamped);
+    addLog(QString("Playback speed set to: %1x").arg(clamped));
+}
+
 void PlayerController::setQuality(const QString &quality)
 {
     const QString q = quality.trimmed().isEmpty() ? "auto" : quality.trimmed();
@@ -647,11 +683,19 @@ QVariantList PlayerController::buildQualityOptions(const QStringList &availableL
 
 void PlayerController::stopCast()
 {
+    // Push final watched position to YouTube account before clearing state
+    if (m_isSignedIn && m_isCasting && !m_videoId.isEmpty() && m_currentTime > 1.0) {
+        reportLoungeState(true);
+    }
     if (m_tvCastMode) {
         m_tvCastMode = false;
         m_tvCastUrl.clear();
         emit tvCastModeChanged(false);
         emit tvCastUrlChanged("");
+    }
+    if (m_isRemoteCast) {
+        m_isRemoteCast = false;
+        emit isRemoteCastChanged(false);
     }
     m_isCasting = false;
     m_isPlaying = false;
@@ -684,11 +728,15 @@ void PlayerController::manualCast(const QString &inputStr)
             // seek once duration is known in updatePlaybackState().
             m_pendingResumePercent = savedPct;
         }
+        if (m_isRemoteCast) {
+            m_isRemoteCast = false;
+            emit isRemoteCastChanged(false);
+        }
         addLog(resumeAt > 0.0
-                   ? QString("Manual Cast: %1 (resuming at %2s / %3%)").arg(vid).arg(qRound(resumeAt)).arg(savedPct)
+                   ? QString("Playing video: %1 (resuming at %2s / %3%)").arg(vid).arg(qRound(resumeAt)).arg(savedPct)
                    : (m_pendingResumePercent > 0
-                          ? QString("Manual Cast: %1 (will resume at ~%2% once duration loads)").arg(vid).arg(m_pendingResumePercent)
-                          : QString("Manual Cast: %1").arg(vid)));
+                          ? QString("Playing video: %1 (will resume at ~%2% once duration loads)").arg(vid).arg(m_pendingResumePercent)
+                          : QString("Playing video: %1").arg(vid)));
         loadVideo(vid, resumeAt);
     }
 }
@@ -763,9 +811,10 @@ void PlayerController::updatePlaybackState(bool isPlaying, double curTime, doubl
                 m_localProgressSaveTimer.restart();
                 m_followedDb->saveVideoProgress(m_videoId, curTime, dur, m_currentVideoWatchedPercent);
             }
+            // Automatically push progress to YouTube account when signed in (pulling from account stays manual)
+            reportLoungeState(stateChanged);
         }
     }
-    // Note: Account progress sync is manual (on-demand) via syncProgressFromLocalToAccount()
 }
 
 void PlayerController::reportLoungeState(bool force)
@@ -792,6 +841,9 @@ void PlayerController::setSignedIn(bool signedIn)
         m_isSignedIn = signedIn;
         emit isSignedInChanged(signedIn);
         addLog(signedIn ? "YouTube account signed in." : "YouTube account signed out.");
+        if (signedIn && m_isCasting && !m_videoId.isEmpty()) {
+            reportLoungeState(true);
+        }
         // Account subscriptions are synced only on demand from Settings -> YouTube
     }
 }
@@ -808,6 +860,29 @@ void PlayerController::signOut()
     setSignedIn(false);
 }
 
+void PlayerController::confirmSignedInFromWebView()
+{
+    if (m_webProfile) {
+        if (auto *profile = qobject_cast<QQuickWebEngineProfile *>(m_webProfile)) {
+            if (auto *store = profile->cookieStore()) {
+                store->loadAllCookies();
+            }
+        }
+    }
+    setSignedIn(true);
+}
+
+void PlayerController::recheckCookies()
+{
+    if (m_webProfile) {
+        if (auto *profile = qobject_cast<QQuickWebEngineProfile *>(m_webProfile)) {
+            if (auto *store = profile->cookieStore()) {
+                store->loadAllCookies();
+            }
+        }
+    }
+}
+
 void PlayerController::attachWebProfile(QObject *profileObj)
 {
     auto *profile = qobject_cast<QQuickWebEngineProfile *>(profileObj);
@@ -815,6 +890,11 @@ void PlayerController::attachWebProfile(QObject *profileObj)
         return;
     }
     m_webProfile = profile;
+    profile->setPersistentCookiesPolicy(QQuickWebEngineProfile::AllowPersistentCookies);
+    addLog(QString("WebEngine profile attached: storage=%1, offTheRecord=%2")
+               .arg(profile->persistentStoragePath(),
+                    profile->isOffTheRecord() ? QStringLiteral("true") : QStringLiteral("false")));
+
     if (m_headerInterceptor) {
         profile->setUrlRequestInterceptor(m_headerInterceptor);
     }
@@ -831,6 +911,46 @@ void PlayerController::attachWebProfile(QObject *profileObj)
             }
         });
         store->loadAllCookies();
+        // Retry once WebEngineViews finish initializing Chromium's cookie store
+        QTimer::singleShot(1500, this, [store]() {
+            if (store) {
+                store->loadAllCookies();
+            }
+        });
+    }
+
+    // Check Chromium's persisted Cookies DB directly (via temp copy) so signed-in state
+    // is restored reliably even if QWebEngineCookieStore::cookieAdded doesn't fire at startup.
+    const QString cookiesPath = QDir(profile->persistentStoragePath()).filePath(QStringLiteral("Cookies"));
+    if (!m_isSignedIn && QFile::exists(cookiesPath)) {
+        const QString tmpPath = QDir::temp().filePath(
+            QStringLiteral("sckdin_cookies_check_%1.sqlite").arg(QCoreApplication::applicationPid()));
+        QFile::remove(tmpPath);
+        if (QFile::copy(cookiesPath, tmpPath)) {
+            const QString connName = QStringLiteral("sckdin_cookie_check_%1").arg(QCoreApplication::applicationPid());
+            bool hasYtAuthCookie = false;
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+                db.setDatabaseName(tmpPath);
+                if (db.open()) {
+                    QSqlQuery q(db);
+                    q.prepare(QStringLiteral(
+                        "SELECT COUNT(1) FROM cookies "
+                        "WHERE host_key LIKE '%youtube.com%' "
+                        "AND name IN ('LOGIN_INFO', 'SID', 'SAPISID', '__Secure-1PSID', '__Secure-3PSID')"));
+                    if (q.exec() && q.next()) {
+                        hasYtAuthCookie = (q.value(0).toInt() > 0);
+                    }
+                    db.close();
+                }
+            }
+            QSqlDatabase::removeDatabase(connName);
+            QFile::remove(tmpPath);
+            if (hasYtAuthCookie) {
+                addLog(QStringLiteral("Restored YouTube sign-in session from persisted Cookies DB."));
+                setSignedIn(true);
+            }
+        }
     }
 }
 
@@ -1351,11 +1471,12 @@ void PlayerController::clearBrowserHistoryResults()
     emit browserHistoryStatusChanged(m_browserHistoryStatus);
 }
 
-void PlayerController::scanBrowserHistory(const QString &browser)
+void PlayerController::scanBrowserHistory(const QString &browser, int days)
 {
     if (m_browserHistoryLoading) {
         return;
     }
+    const int scanDays = qBound(1, days, 3650);
     const QString mode = browser.trimmed().toLower();
     const bool checkFirefox = (mode == "all" || mode == "firefox");
     const bool checkChrome = (mode == "all" || mode == "chrome");
@@ -1364,12 +1485,12 @@ void PlayerController::scanBrowserHistory(const QString &browser)
     emit browserHistoryLoadingChanged(true);
     m_browserHistoryResults.clear();
     emit browserHistoryResultsChanged();
-    m_browserHistoryStatus = QStringLiteral("Scanning browser histories (last 30 days)...");
+    m_browserHistoryStatus = QString("Scanning browser history (last %1 days) and bookmarks...").arg(scanDays);
     emit browserHistoryStatusChanged(m_browserHistoryStatus);
 
     const QString home = QDir::homePath();
     const qint64 nowSecs = QDateTime::currentSecsSinceEpoch();
-    const qint64 cutoffUnix = nowSecs - 30LL * 86400LL;
+    const qint64 cutoffUnix = nowSecs - static_cast<qint64>(scanDays) * 86400LL;
     const qint64 ffCutoff = cutoffUnix * 1000000LL;
     const qint64 chromeCutoff = (cutoffUnix + 11644473600LL) * 1000000LL;
 
@@ -1405,6 +1526,28 @@ void PlayerController::scanBrowserHistory(const QString &browser)
         QFile::remove(tmpPath);
     };
 
+    auto scanChromeBookmarksFile = [&](const QString &bmPath) {
+        QFile f(bmPath);
+        if (!f.exists() || !f.open(QIODevice::ReadOnly)) return;
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        if (!doc.isObject()) return;
+        std::function<void(const QJsonObject &)> walk = [&](const QJsonObject &node) {
+            if (node.value("type").toString() == QLatin1String("url")) {
+                const QString u = node.value("url").toString().trimmed();
+                if (u.contains(QStringLiteral("youtube.com"), Qt::CaseInsensitive)) {
+                    candidateUrls.insert(u);
+                }
+            }
+            for (const QJsonValue &child : node.value("children").toArray()) {
+                if (child.isObject()) walk(child.toObject());
+            }
+        };
+        const QJsonObject roots = doc.object().value("roots").toObject();
+        for (auto it = roots.constBegin(); it != roots.constEnd(); ++it) {
+            if (it.value().isObject()) walk(it.value().toObject());
+        }
+    };
+
     if (checkFirefox) {
         const QStringList ffRoots = {
             home + "/.mozilla/firefox",
@@ -1416,11 +1559,16 @@ void PlayerController::scanBrowserHistory(const QString &browser)
             "JOIN moz_historyvisits v ON v.place_id = p.id "
             "WHERE v.visit_date >= ? AND p.url LIKE '%youtube.com%' "
             "ORDER BY v.visit_date DESC LIMIT 200");
+        const QString ffBmSql = QStringLiteral(
+            "SELECT DISTINCT p.url FROM moz_bookmarks b "
+            "JOIN moz_places p ON b.fk = p.id "
+            "WHERE ? >= 0 AND p.url LIKE '%youtube.com%' LIMIT 200");
         for (const QString &root : ffRoots) {
             QDir d(root);
             if (!d.exists()) continue;
             for (const QString &sub : d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
                 scanSqliteCopy(d.filePath(sub + "/places.sqlite"), ffSql, ffCutoff);
+                scanSqliteCopy(d.filePath(sub + "/places.sqlite"), ffBmSql, 0);
             }
         }
     }
@@ -1429,6 +1577,8 @@ void PlayerController::scanBrowserHistory(const QString &browser)
         const QStringList chRoots = {
             home + "/.config/google-chrome",
             home + "/.config/chromium",
+            home + "/.config/BraveSoftware/Brave-Browser",
+            home + "/.config/microsoft-edge",
             home + "/.var/app/com.google.Chrome/config/google-chrome",
             home + "/.var/app/org.chromium.Chromium/config/chromium",
         };
@@ -1441,6 +1591,7 @@ void PlayerController::scanBrowserHistory(const QString &browser)
             if (!d.exists()) continue;
             for (const QString &sub : d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
                 scanSqliteCopy(d.filePath(sub + "/History"), chSql, chromeCutoff);
+                scanChromeBookmarksFile(d.filePath(sub + "/Bookmarks"));
             }
         }
     }
@@ -2006,38 +2157,58 @@ void PlayerController::finalizeSubscribedChannels()
     }
 }
 
-void PlayerController::syncProgressFromAccountToLocal()
+void PlayerController::syncVideoProgressFromAccount(const QString &videoId)
 {
     if (!m_isSignedIn) {
-        addLog(QStringLiteral("Cannot sync progress from account: not signed in."));
+        addLog(QStringLiteral("Cannot sync video progress from account: not signed in."));
         return;
     }
-    int updated = 0;
+    const QString vid = videoId.trimmed();
+    if (vid.isEmpty()) {
+        return;
+    }
+    int remotePct = -1;
+    int allIdx = -1;
     for (int i = 0; i < m_allChannelVideos.size(); ++i) {
-        QVariantMap vm = m_allChannelVideos[i].toMap();
-        const QString vid = vm.value("videoId").toString();
-        const int remotePct = vm.value("remotePercentWatched").toInt();
-        const int localPct = m_localProgressMap.value(vid, 0);
-        if (!vid.isEmpty() && remotePct > localPct) {
-            m_localProgressMap.insert(vid, remotePct);
-            vm["percentWatched"] = remotePct;
-            m_allChannelVideos[i] = vm;
-            if (m_followedDb) {
-                m_followedDb->saveVideoProgress(vid, m_localProgressTimeMap.value(vid, 0.0), 0.0, remotePct);
-            }
-            ++updated;
+        const QVariantMap vm = m_allChannelVideos[i].toMap();
+        if (vm.value("videoId").toString() == vid) {
+            remotePct = vm.value("remotePercentWatched").toInt();
+            allIdx = i;
+            break;
         }
     }
-    if (updated > 0) {
-        const int count = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
-        m_channelVideos = m_allChannelVideos.mid(0, count);
-        emit channelVideosChanged();
-        if (!m_videoId.isEmpty() && m_localProgressMap.value(m_videoId, 0) > m_currentVideoWatchedPercent) {
-            m_currentVideoWatchedPercent = m_localProgressMap.value(m_videoId, 0);
-            emit currentVideoWatchedPercentChanged(m_currentVideoWatchedPercent);
+    if (allIdx < 0) {
+        addLog(QString("Cannot sync progress for %1: video not found in current list.").arg(vid));
+        return;
+    }
+    if (remotePct <= 0) {
+        addLog(QString("No account watch progress available for %1.").arg(vid));
+        return;
+    }
+
+    QVariantMap vm = m_allChannelVideos[allIdx].toMap();
+    vm["percentWatched"] = remotePct;
+    m_allChannelVideos[allIdx] = vm;
+    m_localProgressMap.insert(vid, remotePct);
+    if (m_followedDb) {
+        m_followedDb->saveVideoProgress(vid, m_localProgressTimeMap.value(vid, 0.0), 0.0, remotePct);
+    }
+
+    for (int i = 0; i < m_channelVideos.size(); ++i) {
+        QVariantMap cvm = m_channelVideos[i].toMap();
+        if (cvm.value("videoId").toString() == vid) {
+            cvm["percentWatched"] = remotePct;
+            m_channelVideos[i] = cvm;
+            break;
         }
     }
-    addLog(QString("Synced progress from YouTube account to local: %1 video(s) updated (higher value wins).").arg(updated));
+    emit channelVideosChanged();
+
+    if (m_videoId == vid) {
+        m_currentVideoWatchedPercent = remotePct;
+        emit currentVideoWatchedPercentChanged(remotePct);
+    }
+    addLog(QString("Synced progress for %1 from YouTube account to local (%2%).").arg(vid).arg(remotePct));
 }
 
 void PlayerController::syncProgressFromLocalToAccount()
@@ -2068,54 +2239,6 @@ void PlayerController::syncProgressFromLocalToAccount()
         pushed = 1;
     }
     addLog(QString("Synced local progress to YouTube account: %1 video(s) pushed (only higher local progress).").arg(pushed));
-}
-
-void PlayerController::syncProgressTwoWay()
-{
-    if (!m_isSignedIn) {
-        addLog(QStringLiteral("Cannot sync progress: not signed in to YouTube."));
-        return;
-    }
-    int pulled = 0;
-    int pushed = 0;
-    for (int i = 0; i < m_allChannelVideos.size(); ++i) {
-        QVariantMap vm = m_allChannelVideos[i].toMap();
-        const QString vid = vm.value("videoId").toString();
-        if (vid.isEmpty()) continue;
-        const int remotePct = vm.value("remotePercentWatched").toInt();
-        const int localPct = m_localProgressMap.value(vid, 0);
-        const double localTime = m_localProgressTimeMap.value(vid, 0.0);
-
-        if (remotePct > localPct) {
-            m_localProgressMap.insert(vid, remotePct);
-            vm["percentWatched"] = remotePct;
-            m_allChannelVideos[i] = vm;
-            if (m_followedDb) {
-                m_followedDb->saveVideoProgress(vid, localTime, 0.0, remotePct);
-            }
-            ++pulled;
-        } else if (localPct > remotePct && localTime > 0.0 && m_loungeService) {
-            const double estDur = (localPct > 0) ? (localTime * 100.0 / localPct) : 0.0;
-            m_loungeService->reportState(vid, localTime, estDur, false);
-            ++pushed;
-        }
-    }
-    if (pulled > 0) {
-        const int count = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
-        m_channelVideos = m_allChannelVideos.mid(0, count);
-        emit channelVideosChanged();
-        if (!m_videoId.isEmpty() && m_localProgressMap.value(m_videoId, 0) > m_currentVideoWatchedPercent) {
-            m_currentVideoWatchedPercent = m_localProgressMap.value(m_videoId, 0);
-            emit currentVideoWatchedPercentChanged(m_currentVideoWatchedPercent);
-        }
-    }
-    if (pushed == 0 && !m_videoId.isEmpty() && m_duration > 1.0 && m_currentVideoWatchedPercent > 0 && m_loungeService) {
-        m_loungeService->reportState(m_videoId, m_currentTime, m_duration, m_isPlaying);
-        pushed = 1;
-    }
-    addLog(QString("2-way progress sync complete: %1 pulled from account, %2 pushed to account (further progress wins).")
-               .arg(pulled)
-               .arg(pushed));
 }
 
 void PlayerController::applyChannelVideos(const QVariantList &allVideos, bool resetLimit)
@@ -2375,6 +2498,88 @@ void PlayerController::fetchAllLatestVideos()
                     return a.toMap().value("publishedSecs").toLongLong() > b.toMap().value("publishedSecs").toLongLong();
                 });
                 applyChannelVideos(*aggregated, true);
+                QStringList missingDurIds;
+                const int limit = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
+                for (int i = 0; i < limit; ++i) {
+                    const QVariantMap vm = m_allChannelVideos[i].toMap();
+                    if (vm.value("duration").toString().isEmpty()) {
+                        const QString vid = vm.value("videoId").toString();
+                        if (!vid.isEmpty()) missingDurIds.append(vid);
+                    }
+                }
+                if (!missingDurIds.isEmpty()) {
+                    fetchDurationsForVideos(missingDurIds);
+                }
+            }
+        });
+    }
+}
+
+void PlayerController::fetchDurationsForVideos(const QStringList &videoIds)
+{
+    if (!m_nam || videoIds.isEmpty()) {
+        return;
+    }
+    for (const QString &vid : videoIds) {
+        QNetworkRequest req(QUrl(QStringLiteral("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")));
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        req.setHeader(QNetworkRequest::UserAgentHeader,
+                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+        req.setTransferTimeout(8000);
+
+        const QJsonObject body{
+            {"videoId", vid},
+            {"context", QJsonObject{
+                {"client", QJsonObject{
+                    {"clientName", "WEB"},
+                    {"clientVersion", "2.20241001.00.00"},
+                    {"hl", "en"},
+                    {"gl", "US"}
+                }}
+            }}
+        };
+
+        QNetworkReply *reply = m_nam->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, vid]() {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError) {
+                return;
+            }
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            if (!doc.isObject()) {
+                return;
+            }
+            const QString lenStr = doc.object().value("videoDetails").toObject().value("lengthSeconds").toString();
+            bool ok = false;
+            const double secs = lenStr.toDouble(&ok);
+            if (!ok || secs <= 0) {
+                return;
+            }
+            const QString durText = formatTimestamp(secs);
+            bool changed = false;
+            for (int i = 0; i < m_allChannelVideos.size(); ++i) {
+                QVariantMap vm = m_allChannelVideos[i].toMap();
+                if (vm.value("videoId").toString() == vid) {
+                    if (vm.value("duration").toString() != durText) {
+                        vm["duration"] = durText;
+                        m_allChannelVideos[i] = vm;
+                    }
+                    break;
+                }
+            }
+            for (int i = 0; i < m_channelVideos.size(); ++i) {
+                QVariantMap vm = m_channelVideos[i].toMap();
+                if (vm.value("videoId").toString() == vid) {
+                    if (vm.value("duration").toString() != durText) {
+                        vm["duration"] = durText;
+                        m_channelVideos[i] = vm;
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+            if (changed) {
+                emit channelVideosChanged();
             }
         });
     }

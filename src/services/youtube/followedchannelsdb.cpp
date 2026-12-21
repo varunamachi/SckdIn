@@ -222,6 +222,58 @@ bool FollowedChannelsDb::ensureSchema()
         return false;
     }
 
+    // Dedicated AudioAddict tables
+    const QStringList aaTables = {
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_followed_channels ("
+            "  network_key TEXT NOT NULL,"
+            "  channel_id INTEGER NOT NULL,"
+            "  added_at INTEGER NOT NULL DEFAULT 0,"
+            "  PRIMARY KEY (network_key, channel_id)"
+            ")"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_liked_tracks ("
+            "  track_key TEXT PRIMARY KEY,"
+            "  track_id INTEGER NOT NULL DEFAULT 0,"
+            "  title TEXT NOT NULL DEFAULT '',"
+            "  artist TEXT NOT NULL DEFAULT '',"
+            "  network_key TEXT NOT NULL DEFAULT '',"
+            "  network_name TEXT NOT NULL DEFAULT '',"
+            "  channel_id INTEGER NOT NULL DEFAULT 0,"
+            "  channel_key TEXT NOT NULL DEFAULT '',"
+            "  channel_name TEXT NOT NULL DEFAULT '',"
+            "  art TEXT DEFAULT '',"
+            "  liked_at INTEGER NOT NULL DEFAULT 0"
+            ")"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_disliked_tracks ("
+            "  track_key TEXT PRIMARY KEY"
+            ")"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_station_order ("
+            "  network_key TEXT PRIMARY KEY,"
+            "  sort_order INTEGER NOT NULL DEFAULT 0"
+            ")"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_channel_order ("
+            "  network_key TEXT NOT NULL,"
+            "  channel_key TEXT NOT NULL,"
+            "  sort_order INTEGER NOT NULL DEFAULT 0,"
+            "  PRIMARY KEY (network_key, channel_key)"
+            ")"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS aa_selected_category ("
+            "  network_key TEXT PRIMARY KEY,"
+            "  category_id TEXT NOT NULL DEFAULT '__all__'"
+            ")"),
+    };
+    for (const QString &ddl : aaTables) {
+        if (!q.exec(ddl)) {
+            qWarning() << "FollowedChannelsDb: create AA table failed:" << q.lastError().text();
+            return false;
+        }
+    }
+
     return true;
 }
 
@@ -826,4 +878,215 @@ bool FollowedChannelsDb::importFromJson(const QJsonObject &root, int *importedCh
     if (importedChannels) *importedChannels = chCount;
     if (importedFavorites) *importedFavorites = favCount;
     return true;
+}
+
+// ======== Dedicated AudioAddict Table Accessors ========
+
+QSet<QString> FollowedChannelsDb::loadAaFollowedChannels() const
+{
+    QSet<QString> out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT network_key, channel_id FROM aa_followed_channels")) {
+        while (q.next()) {
+            const QString nk = q.value(0).toString().trimmed();
+            const int cid = q.value(1).toInt();
+            if (!nk.isEmpty() && cid > 0) {
+                out.insert(QString("%1:%2").arg(nk).arg(cid));
+            }
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::setAaChannelFollowed(const QString &networkKey, int channelId, bool followed)
+{
+    if (!m_db.isOpen() || networkKey.trimmed().isEmpty() || channelId <= 0) return;
+    QSqlQuery q(m_db);
+    if (followed) {
+        q.prepare("INSERT OR IGNORE INTO aa_followed_channels (network_key, channel_id, added_at) VALUES (?, ?, ?)");
+        q.addBindValue(networkKey.trimmed());
+        q.addBindValue(channelId);
+        q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    } else {
+        q.prepare("DELETE FROM aa_followed_channels WHERE network_key = ? AND channel_id = ?");
+        q.addBindValue(networkKey.trimmed());
+        q.addBindValue(channelId);
+    }
+    q.exec();
+}
+
+QVariantList FollowedChannelsDb::loadAaLikedTracks() const
+{
+    QVariantList out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT track_key, track_id, title, artist, network_key, network_name, "
+               "channel_id, channel_key, channel_name, art, liked_at "
+               "FROM aa_liked_tracks ORDER BY liked_at DESC")) {
+        while (q.next()) {
+            out.append(QVariantMap{
+                {"trackKey", q.value(0).toString()},
+                {"trackId", q.value(1).toInt()},
+                {"title", q.value(2).toString()},
+                {"artist", q.value(3).toString()},
+                {"networkKey", q.value(4).toString()},
+                {"networkName", q.value(5).toString()},
+                {"channelId", q.value(6).toInt()},
+                {"channelKey", q.value(7).toString()},
+                {"channelName", q.value(8).toString()},
+                {"art", q.value(9).toString()},
+                {"likedAt", q.value(10).toLongLong()},
+            });
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::upsertAaLikedTrack(const QVariantMap &track)
+{
+    const QString key = track.value("trackKey").toString().trimmed();
+    if (!m_db.isOpen() || key.isEmpty()) return;
+    QSqlQuery q(m_db);
+    q.prepare("INSERT OR REPLACE INTO aa_liked_tracks "
+              "(track_key, track_id, title, artist, network_key, network_name, "
+              " channel_id, channel_key, channel_name, art, liked_at) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    q.addBindValue(key);
+    q.addBindValue(track.value("trackId").toInt());
+    q.addBindValue(track.value("title").toString());
+    q.addBindValue(track.value("artist").toString());
+    q.addBindValue(track.value("networkKey").toString());
+    q.addBindValue(track.value("networkName").toString());
+    q.addBindValue(track.value("channelId").toInt());
+    q.addBindValue(track.value("channelKey").toString());
+    q.addBindValue(track.value("channelName").toString());
+    q.addBindValue(track.value("art").toString());
+    q.addBindValue(track.value("likedAt").toLongLong());
+    q.exec();
+}
+
+void FollowedChannelsDb::removeAaLikedTrack(const QString &trackKey)
+{
+    if (!m_db.isOpen() || trackKey.trimmed().isEmpty()) return;
+    QSqlQuery q(m_db);
+    q.prepare("DELETE FROM aa_liked_tracks WHERE track_key = ?");
+    q.addBindValue(trackKey.trimmed());
+    q.exec();
+}
+
+QSet<QString> FollowedChannelsDb::loadAaDislikedTracks() const
+{
+    QSet<QString> out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT track_key FROM aa_disliked_tracks")) {
+        while (q.next()) {
+            const QString k = q.value(0).toString().trimmed();
+            if (!k.isEmpty()) out.insert(k);
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::setAaTrackDisliked(const QString &trackKey, bool disliked)
+{
+    if (!m_db.isOpen() || trackKey.trimmed().isEmpty()) return;
+    QSqlQuery q(m_db);
+    if (disliked) {
+        q.prepare("INSERT OR IGNORE INTO aa_disliked_tracks (track_key) VALUES (?)");
+    } else {
+        q.prepare("DELETE FROM aa_disliked_tracks WHERE track_key = ?");
+    }
+    q.addBindValue(trackKey.trimmed());
+    q.exec();
+}
+
+QStringList FollowedChannelsDb::loadAaStationOrder() const
+{
+    QStringList out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT network_key FROM aa_station_order ORDER BY sort_order ASC")) {
+        while (q.next()) {
+            const QString nk = q.value(0).toString().trimmed();
+            if (!nk.isEmpty()) out.append(nk);
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::saveAaStationOrder(const QStringList &orderedNetworkKeys)
+{
+    if (!m_db.isOpen()) return;
+    m_db.transaction();
+    QSqlQuery del(m_db);
+    del.exec("DELETE FROM aa_station_order");
+    QSqlQuery ins(m_db);
+    ins.prepare("INSERT OR REPLACE INTO aa_station_order (network_key, sort_order) VALUES (?, ?)");
+    for (int i = 0; i < orderedNetworkKeys.size(); ++i) {
+        ins.addBindValue(orderedNetworkKeys.at(i));
+        ins.addBindValue(i);
+        ins.exec();
+    }
+    m_db.commit();
+}
+
+QHash<QString, QStringList> FollowedChannelsDb::loadAaChannelOrder() const
+{
+    QHash<QString, QStringList> out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT network_key, channel_key FROM aa_channel_order ORDER BY network_key ASC, sort_order ASC")) {
+        while (q.next()) {
+            const QString nk = q.value(0).toString().trimmed();
+            const QString ck = q.value(1).toString().trimmed();
+            if (!nk.isEmpty() && !ck.isEmpty()) out[nk].append(ck);
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::saveAaChannelOrder(const QString &networkKey, const QStringList &orderedChannelKeys)
+{
+    if (!m_db.isOpen() || networkKey.trimmed().isEmpty()) return;
+    m_db.transaction();
+    QSqlQuery del(m_db);
+    del.prepare("DELETE FROM aa_channel_order WHERE network_key = ?");
+    del.addBindValue(networkKey.trimmed());
+    del.exec();
+    QSqlQuery ins(m_db);
+    ins.prepare("INSERT OR REPLACE INTO aa_channel_order (network_key, channel_key, sort_order) VALUES (?, ?, ?)");
+    for (int i = 0; i < orderedChannelKeys.size(); ++i) {
+        ins.addBindValue(networkKey.trimmed());
+        ins.addBindValue(orderedChannelKeys.at(i));
+        ins.addBindValue(i);
+        ins.exec();
+    }
+    m_db.commit();
+}
+
+QHash<QString, QString> FollowedChannelsDb::loadAaSelectedCategories() const
+{
+    QHash<QString, QString> out;
+    if (!m_db.isOpen()) return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT network_key, category_id FROM aa_selected_category")) {
+        while (q.next()) {
+            const QString nk = q.value(0).toString().trimmed();
+            const QString cid = q.value(1).toString().trimmed();
+            if (!nk.isEmpty() && !cid.isEmpty()) out.insert(nk, cid);
+        }
+    }
+    return out;
+}
+
+void FollowedChannelsDb::saveAaSelectedCategory(const QString &networkKey, const QString &categoryId)
+{
+    if (!m_db.isOpen() || networkKey.trimmed().isEmpty()) return;
+    QSqlQuery q(m_db);
+    q.prepare("INSERT OR REPLACE INTO aa_selected_category (network_key, category_id) VALUES (?, ?)");
+    q.addBindValue(networkKey.trimmed());
+    q.addBindValue(categoryId.trimmed().isEmpty() ? QStringLiteral("__all__") : categoryId.trimmed());
+    q.exec();
 }
