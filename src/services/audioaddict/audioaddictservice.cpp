@@ -640,8 +640,12 @@ void AudioAddictService::selectNetwork(const QString &networkKey)
     const auto *n = findNetwork(networkKey);
     if (!n) return;
     if (m_activeNetworkKey == n->key) {
-        if (!m_listenKey.isEmpty() && (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty())) {
-            refreshChannels();
+        if (!m_listenKey.isEmpty()) {
+            if (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty()) {
+                refreshChannels();
+            } else if (!m_categoriesByNetwork.contains(m_activeNetworkKey) || m_categoriesByNetwork.value(m_activeNetworkKey).isEmpty()) {
+                fetchCategories(n->key, n->shortName);
+            }
         }
         return;
     }
@@ -675,6 +679,8 @@ void AudioAddictService::selectNetwork(const QString &networkKey)
     }
     if (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty()) {
         refreshChannels();
+    } else if (!m_categoriesByNetwork.contains(m_activeNetworkKey) || m_categoriesByNetwork.value(m_activeNetworkKey).isEmpty()) {
+        fetchCategories(n->key, n->shortName);
     }
 }
 
