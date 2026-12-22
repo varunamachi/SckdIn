@@ -1,3 +1,4 @@
+#include "core/mprisservice.h"
 #include "core/serviceregistry.h"
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
@@ -206,7 +207,8 @@ QString resolveDifmIconPath()
 int main(int argc, char *argv[])
 {
     if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
-        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --autoplay-policy=no-user-gesture-required");
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
+                "--no-sandbox --autoplay-policy=no-user-gesture-required --disable-features=ThirdPartyStoragePartitioning");
     }
 
     QtWebEngineQuick::initialize();
@@ -279,7 +281,72 @@ int main(int argc, char *argv[])
     serviceRegistry.setConfigStore(configGetter, configSetter);
     serviceRegistry.registerService(&controller, true);
     serviceRegistry.registerService(&audioAddictService, false);
+
+    // ServiceGroup: YouTube (single exported service)
+    serviceRegistry.registerServiceGroup(
+        ServiceGroupInfo{
+            QStringLiteral("youtube"),
+            QStringLiteral("YouTube"),
+            QStringLiteral("DIAL cast receiver, local followed channels, favourites, and optional account sync"),
+            QStringLiteral("▶"),
+            QStringLiteral("#ef4444"),
+            {}
+        },
+        {
+            ExportedServiceInfo{
+                QStringLiteral("youtube"),
+                QStringLiteral("youtube"),
+                QStringLiteral("youtube"),
+                QStringLiteral("YouTube"),
+                QStringLiteral("YouTube videos, followed channels, and DIAL cast receiver"),
+                controller.appIconUrl(),
+                true,
+                true
+            }
+        });
+
+    // ServiceGroup: AudioAddict (exports each station as a high-level service)
+    QList<ExportedServiceInfo> aaServices;
+    const QVariantList aaNets = audioAddictService.networks();
+    for (const QVariant &v : aaNets) {
+        const QVariantMap nm = v.toMap();
+        const QString key = nm.value("key").toString();
+        const QString name = nm.value("name").toString();
+        aaServices.append(ExportedServiceInfo{
+            QStringLiteral("aa:") + key,
+            QStringLiteral("audioaddict"),
+            key,
+            name,
+            name + QStringLiteral(" live radio streams"),
+            nm.value("logoUrl").toString(),
+            false,
+            false
+        });
+    }
+    serviceRegistry.registerServiceGroup(
+        ServiceGroupInfo{
+            QStringLiteral("audioaddict"),
+            QStringLiteral("AudioAddict"),
+            QStringLiteral("Group configuration for DI.fm, Classical Radio, RadioTunes, ROCKRADIO.COM, JazzRadio, and Zen Radio"),
+            QStringLiteral("♪"),
+            QStringLiteral("#38bdf8"),
+            {}
+        },
+        aaServices);
+
     serviceRegistry.loadEnabledStates();
+
+    // Keep legacy controller.difmEnabled/youtubeEnabled in sync with ServiceRegistry without overwriting enabled_services
+    auto syncControllerServiceStates = [&]() {
+        controller.applyServiceStatesFromRegistry(
+            serviceRegistry.isExportedServiceEnabled(QStringLiteral("youtube")),
+            serviceRegistry.isGroupEnabled(QStringLiteral("audioaddict")));
+    };
+    QObject::connect(&serviceRegistry, &ServiceRegistry::serviceGroupsChanged, &controller, syncControllerServiceStates);
+    syncControllerServiceStates();
+
+    MprisService mprisService(&controller, &audioAddictService);
+    mprisService.registerOnSessionBus();
     DialServer dialServer(friendlyName, port, localIp, deviceUuid, screenId);
     LoungeService loungeService(dialServer.screenId(), friendlyName);
 

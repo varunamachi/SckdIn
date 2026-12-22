@@ -515,6 +515,9 @@ void AudioAddictService::selectNetwork(const QString &networkKey)
         emit viewModeChanged(m_viewMode);
     }
     if (m_activeNetworkKey == n->key && !modeWasNotStation) {
+        if (!m_listenKey.isEmpty() && (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty())) {
+            refreshChannels();
+        }
         return;
     }
     m_activeNetworkKey = n->key;

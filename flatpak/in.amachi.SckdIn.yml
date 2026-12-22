@@ -13,7 +13,8 @@ finish-args:
   - --socket=fallback-x11
   - --socket=pulseaudio
   - --device=dri
-  - --env=QTWEBENGINE_CHROMIUM_FLAGS=--autoplay-policy=no-user-gesture-required
+  - --own-name=org.mpris.MediaPlayer2.SckdIn
+  - --env=QTWEBENGINE_CHROMIUM_FLAGS=--autoplay-policy=no-user-gesture-required --disable-features=ThirdPartyStoragePartitioning
 
 cleanup:
   - /include

@@ -17,8 +17,12 @@ find_package(Qt6 REQUIRED COMPONENTS
     Widgets
 )
 
+find_package(Qt6 OPTIONAL_COMPONENTS DBus)
+
 set(CPP_SOURCES
     src/main.cpp
+    src/core/mprisservice.h
+    src/core/mprisservice.cpp
     src/core/serviceinterface.h
     src/core/serviceregistry.h
     src/core/serviceregistry.cpp
@@ -39,6 +43,7 @@ set(CPP_SOURCES
 set(QML_SOURCES
     qml/Main.qml
     qml/DebugView.qml
+    qml/FavouritesView.qml
     qml/GlobalPlayerBar.qml
     qml/SettingsView.qml
     qml/services/youtube/AddChannelDialog.qml
@@ -103,6 +108,11 @@ target_link_libraries(SckdIn PRIVATE
     Qt6::Network
     Qt6::Widgets
 )
+
+if(Qt6DBus_FOUND)
+    target_link_libraries(SckdIn PRIVATE Qt6::DBus)
+    target_compile_definitions(SckdIn PRIVATE HAVE_QT_DBUS)
+endif()
 
 # Install rules (used by Flatpak and system installs)
 include(GNUInstallDirs)

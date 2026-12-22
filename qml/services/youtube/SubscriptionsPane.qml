@@ -167,6 +167,84 @@ RowLayout {
         }
     }
 
+    // Hidden muted WebEngineView sharing root.webProfile to let YouTube's real player
+    // record watch history & resume progress when user clicks push (⇡).
+    WebEngineView {
+        id: historySyncWebView
+        visible: false
+        width: 1
+        height: 1
+        audioMuted: true
+        settings.playbackRequiresUserGesture: false
+        url: "about:blank"
+
+        property string pendingVideoId: ""
+        property real pendingSeconds: 0
+
+        Binding on profile {
+            value: root.webProfile
+            when: root.webProfile !== null
+        }
+
+        Timer {
+            id: historySyncFinishTimer
+            interval: 4000
+            repeat: false
+            onTriggered: {
+                historySyncTimeoutTimer.stop();
+                var vid = historySyncWebView.pendingVideoId;
+                var secs = historySyncWebView.pendingSeconds;
+                historySyncWebView.pendingVideoId = "";
+                historySyncWebView.url = "about:blank";
+                if (vid.length > 0) {
+                    playerController.onWatchHistoryPushFinished(vid, true, secs);
+                }
+            }
+        }
+
+        Timer {
+            id: historySyncTimeoutTimer
+            interval: 15000
+            repeat: false
+            onTriggered: {
+                historySyncFinishTimer.stop();
+                var vid = historySyncWebView.pendingVideoId;
+                var secs = historySyncWebView.pendingSeconds;
+                historySyncWebView.pendingVideoId = "";
+                historySyncWebView.url = "about:blank";
+                if (vid.length > 0) {
+                    playerController.onWatchHistoryPushFinished(vid, false, secs);
+                }
+            }
+        }
+
+        Connections {
+            target: playerController
+            function onPushWatchHistoryRequested(videoId, startSeconds) {
+                historySyncFinishTimer.stop();
+                historySyncTimeoutTimer.stop();
+                historySyncWebView.pendingVideoId = videoId;
+                historySyncWebView.pendingSeconds = startSeconds;
+                historySyncWebView.url = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId)
+                                         + "&t=" + Math.max(0, Math.floor(startSeconds)) + "s";
+                historySyncTimeoutTimer.start();
+            }
+        }
+
+        onLoadingChanged: function(info) {
+            if (info.status === WebEngineView.LoadSucceededStatus && historySyncWebView.pendingVideoId.length > 0) {
+                var targetSec = Math.max(0, historySyncWebView.pendingSeconds);
+                historySyncWebView.runJavaScript(
+                    "(function() {" +
+                    "  var v = document.querySelector('video');" +
+                    "  if (v) { v.muted = true; if (" + targetSec + " > 0) v.currentTime = " + targetSec + "; v.play().catch(function(){}); }" +
+                    "})()"
+                );
+                historySyncFinishTimer.restart();
+            }
+        }
+    }
+
     // Hidden WebEngineView sharing root.webProfile to extract authenticated ytInitialData
     WebEngineView {
         id: subScraperWebView
@@ -810,14 +888,50 @@ RowLayout {
         }
     }
 
-    // Middle Pane: Selected Channel Videos (or Aggregated Latest from Followed)
+    // Middle Pane: Selected Channel Videos (horizontally resizable)
     Rectangle {
+        id: videosPane
         Layout.preferredWidth: 340
+        Layout.minimumWidth: 240
+        Layout.maximumWidth: 640
         Layout.fillHeight: true
         radius: 12
         color: "#0f172a"
         border.color: "#1e293b"
         border.width: 1
+
+        // Horizontal resize handle along the right edge
+        Rectangle {
+            id: videosResizeHandle
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            anchors.rightMargin: -9
+            width: 8
+            z: 10
+            color: resizeMouse.containsMouse || resizeMouse.pressed ? "#38bdf8" : "transparent"
+            opacity: resizeMouse.containsMouse || resizeMouse.pressed ? 0.45 : 0.0
+            radius: 4
+
+            MouseArea {
+                id: resizeMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.SplitHCursor
+                property real startX: 0
+                property real startW: 0
+                onPressed: function(mouse) {
+                    startX = mapToItem(root, mouse.x, mouse.y).x;
+                    startW = videosPane.Layout.preferredWidth;
+                }
+                onPositionChanged: function(mouse) {
+                    if (!pressed) return;
+                    var curX = mapToItem(root, mouse.x, mouse.y).x;
+                    var nextW = startW + (curX - startX);
+                    videosPane.Layout.preferredWidth = Math.max(240, Math.min(640, nextW));
+                }
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -1159,47 +1273,72 @@ RowLayout {
                             }
                         }
 
-                        // Right-side action buttons: Sync progress (fixed top slot) + Favourite toggle below
+                        // Right-side action buttons: Sync from account (top), Push to account (below), Favourite toggle
                         ColumnLayout {
                             Layout.alignment: Qt.AlignTop
                             spacing: 4
 
-                            Item {
-                                Layout.preferredWidth: 26
-                                Layout.preferredHeight: 26
+                            Button {
+                                id: vidSyncBtn
+                                implicitWidth: 26
+                                implicitHeight: 26
+                                visible: playerController.isSignedIn && remoteWatchedPct > 0
+                                text: "⇣"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Sync progress from account (" + remoteWatchedPct + "%)"
+                                background: Rectangle {
+                                    color: parent.hovered ? "#1e3a8a" : "#0f172a"
+                                    border.color: remoteWatchedPct > watchedPct ? "#3b82f6" : "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: remoteWatchedPct > watchedPct ? "#93c5fd" : "#cbd5e1"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    videosListView.savedContentY = videosListView.contentY;
+                                    videosListView.preserveScrollOnNextUpdate = true;
+                                    playerController.syncVideoProgressFromAccount(modelData.videoId || "");
+                                }
+                            }
 
-                                Button {
-                                    id: vidSyncBtn
-                                    anchors.fill: parent
-                                    visible: playerController.isSignedIn && remoteWatchedPct > 0
-                                    text: "⇣"
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: "Sync progress from account (" + remoteWatchedPct + "%)"
-                                    background: Rectangle {
-                                        color: parent.hovered ? "#1e3a8a" : "#0f172a"
-                                        border.color: remoteWatchedPct > watchedPct ? "#3b82f6" : "#475569"
-                                        border.width: 1
-                                        radius: 6
-                                    }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: remoteWatchedPct > watchedPct ? "#93c5fd" : "#cbd5e1"
-                                        font.pixelSize: 14
-                                        font.bold: true
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    onClicked: {
-                                        videosListView.savedContentY = videosListView.contentY;
-                                        videosListView.preserveScrollOnNextUpdate = true;
-                                        playerController.syncVideoProgressFromAccount(modelData.videoId || "");
-                                    }
+                            Button {
+                                id: vidPushBtn
+                                implicitWidth: 26
+                                implicitHeight: 26
+                                visible: playerController.isSignedIn && watchedPct > 0
+                                text: "⇡"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Push local progress to account (" + watchedPct + "%)"
+                                background: Rectangle {
+                                    color: parent.hovered ? "#065f46" : "#0f172a"
+                                    border.color: watchedPct > remoteWatchedPct ? "#10b981" : "#475569"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: watchedPct > remoteWatchedPct ? "#6ee7b7" : "#cbd5e1"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    videosListView.savedContentY = videosListView.contentY;
+                                    videosListView.preserveScrollOnNextUpdate = true;
+                                    playerController.syncVideoProgressToAccount(modelData.videoId || "");
                                 }
                             }
 
                             Button {
                                 id: vidFavBtn
-                                visible: isFavVideo || vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered
+                                visible: isFavVideo || vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered || vidPushBtn.hovered
                                 text: isFavVideo ? "★" : "☆"
                                 implicitWidth: 26
                                 implicitHeight: 26

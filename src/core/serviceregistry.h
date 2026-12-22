@@ -2,15 +2,41 @@
 
 #include "serviceinterface.h"
 
+#include <QHash>
 #include <QObject>
 #include <QStringList>
 #include <QVariantList>
 #include <functional>
 
+struct ExportedServiceInfo
+{
+    QString id;          // e.g. "youtube", "aa:di"
+    QString groupId;     // e.g. "youtube", "audioaddict"
+    QString key;         // e.g. "youtube", "di"
+    QString displayName;
+    QString description;
+    QString iconUrl;
+    bool defaultEnabled = false;
+    bool enabled = false;
+};
+
+struct ServiceGroupInfo
+{
+    QString id;          // e.g. "youtube", "audioaddict"
+    QString displayName; // e.g. "YouTube", "AudioAddict"
+    QString description;
+    QString iconText;    // e.g. "▶", "♪"
+    QString accentColor; // e.g. "#ef4444", "#38bdf8"
+    QStringList serviceIds;
+};
+
 class ServiceRegistry : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList services READ services NOTIFY servicesChanged)
+    Q_PROPERTY(QVariantList serviceGroups READ serviceGroups NOTIFY serviceGroupsChanged)
+    Q_PROPERTY(QVariantList audioAddictServices READ audioAddictServices NOTIFY serviceGroupsChanged)
+    Q_PROPERTY(QVariantList enabledExportedServices READ enabledExportedServices NOTIFY serviceGroupsChanged)
     Q_PROPERTY(QStringList allLogs READ allLogs NOTIFY logsChanged)
     Q_PROPERTY(QString fullLogsText READ fullLogsText NOTIFY logsChanged)
 
@@ -23,9 +49,18 @@ public:
     void setConfigStore(ConfigGetter getter, ConfigSetter setter);
 
     void registerService(ServiceInterface *service, bool defaultEnabled = false);
+    void registerServiceGroup(const ServiceGroupInfo &group, const QList<ExportedServiceInfo> &exportedServices);
+
     ServiceInterface *serviceById(const QString &serviceId) const;
     QList<ServiceInterface *> serviceList() const { return m_services; }
     QVariantList services() const;
+    QVariantList serviceGroups() const;
+    QVariantList audioAddictServices() const { return servicesInGroup(QStringLiteral("audioaddict")); }
+    QVariantList enabledExportedServices() const;
+
+    Q_INVOKABLE bool isExportedServiceEnabled(const QString &serviceId) const;
+    Q_INVOKABLE bool isGroupEnabled(const QString &groupId) const;
+    Q_INVOKABLE QVariantList servicesInGroup(const QString &groupId) const;
 
     QStringList allLogs() const { return m_logs; }
     QString fullLogsText() const { return m_logs.join('\n'); }
@@ -35,17 +70,25 @@ public:
 
 public slots:
     void setServiceEnabled(const QString &serviceId, bool enabled);
+    void setExportedServiceEnabled(const QString &serviceId, bool enabled);
+    void setGroupEnabled(const QString &groupId, bool enabled);
     void appendLog(const QString &serviceTag, const QString &message);
 
 signals:
     void servicesChanged();
+    void serviceGroupsChanged();
+    void exportedServiceEnabledChanged(const QString &serviceId, bool enabled);
     void logsChanged();
 
 private:
     static QString configPath();
+    void syncLegacyServiceEnabled(const QString &groupId);
 
     QList<ServiceInterface *> m_services;
     QHash<QString, bool> m_defaults;
+    QList<ServiceGroupInfo> m_groups;
+    QHash<QString, ExportedServiceInfo> m_exportedServices;
+    QStringList m_exportedOrder;
     QStringList m_logs;
     ConfigGetter m_getConfig;
     ConfigSetter m_setConfig;

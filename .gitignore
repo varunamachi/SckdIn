@@ -31,3 +31,5 @@ new_plan.txt
 .DS_Store
 *~
 *.swp
+
+_local/

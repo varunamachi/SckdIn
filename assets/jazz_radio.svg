@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
-  <rect width="200" height="200" rx="28" fill="#1A2332"/>
-  <text x="100" y="132" font-family="Impact, 'Arial Narrow', sans-serif" font-size="96" text-anchor="middle" letter-spacing="3">
-    <tspan fill="#E87A24">J</tspan><tspan fill="#FFFFFF">R</tspan>
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#3d1e07"/>
+  <!-- Bold geometric "J" + "R" -->
+  <path d="M21 20h7v16c0 4.8-3.4 8-8.5 8H11v-7h7.5c1.5 0 2.5-.9 2.5-2.5V20z" fill="#fb923c"/>
+  <path d="M33 20h13c4.4 0 8 3.1 8 7.5 0 3.2-1.8 5.6-4.5 6.7L55 44h-8.5l-4.6-8.5H40V44h-7V20zm7 6.5v3.5h5c1.3 0 2.2-.7 2.2-1.75S46.3 26.5 45 26.5h-5z" fill="#ffffff"/>
 </svg>

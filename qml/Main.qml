@@ -175,7 +175,7 @@ ApplicationWindow {
                         text: "▶"
                         ToolTip.visible: hovered
                         ToolTip.text: "YouTube"
-                        ToolTip.delay: 250
+                        ToolTip.delay: 900
                         background: Rectangle {
                             color: window.activeService === "youtube"
                                    ? "#450a0a"
@@ -195,46 +195,67 @@ ApplicationWindow {
                     }
                 }
 
-                // Service: AudioAddict (DI.fm, RadioTunes, JazzRadio, ROCKRADIO, Classical Radio, Zen Radio)
-                Item {
-                    visible: playerController.difmEnabled
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
+                // Service Group: AudioAddict (each enabled station exported as a high-level service)
+                Repeater {
+                    model: serviceRegistry.audioAddictServices
+                    delegate: Item {
+                        visible: modelData.enabled === true
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 38
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#38bdf8"
-                        visible: window.activeService === "difm"
-                    }
+                        property bool isStationActive: window.activeService === "difm"
+                                                       && audioAddictService.viewMode === "station"
+                                                       && audioAddictService.activeNetworkKey === modelData.key
 
-                    Button {
-                        anchors.fill: parent
-                        ToolTip.visible: hovered
-                        ToolTip.text: "AudioAddict"
-                        ToolTip.delay: 250
-                        background: Rectangle {
-                            color: window.activeService === "difm"
-                                   ? "#0c4a6e"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "difm" ? "#38bdf8" : "transparent"
-                            border.width: 1
-                            radius: 9
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: -6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 2
+                            color: "#38bdf8"
+                            visible: isStationActive
                         }
-                        contentItem: Text {
-                            text: "♪"
-                            color: window.activeService === "difm" ? "#7dd3fc" : "#94a3b8"
-                            font.pixelSize: 18
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+
+                        Button {
+                            anchors.fill: parent
+                            ToolTip.visible: hovered
+                            ToolTip.text: modelData.name || "AudioAddict"
+                            ToolTip.delay: 900
+                            background: Rectangle {
+                                color: isStationActive
+                                       ? "#0c4a6e"
+                                       : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: isStationActive ? "#38bdf8" : "transparent"
+                                border.width: 1
+                                radius: 9
+                            }
+                            contentItem: Item {
+                                Image {
+                                    id: railAaIcon
+                                    anchors.centerIn: parent
+                                    width: 24
+                                    height: 24
+                                    source: modelData.iconUrl || ""
+                                    fillMode: Image.PreserveAspectFit
+                                    visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: railAaIcon.status !== Image.Ready
+                                    text: "♪"
+                                    color: isStationActive ? "#7dd3fc" : "#94a3b8"
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                }
+                            }
+                            onClicked: {
+                                audioAddictService.selectNetwork(modelData.key);
+                                window.activeService = "difm";
+                            }
                         }
-                        onClicked: window.activeService = "difm"
                     }
                 }
 
@@ -280,7 +301,7 @@ ApplicationWindow {
                         text: "🛠"
                         ToolTip.visible: hovered
                         ToolTip.text: "Debug"
-                        ToolTip.delay: 250
+                        ToolTip.delay: 900
                         background: Rectangle {
                             color: window.activeService === "debug"
                                    ? "#0c4a6e"
@@ -322,7 +343,7 @@ ApplicationWindow {
                         text: "⚙"
                         ToolTip.visible: hovered
                         ToolTip.text: "Settings"
-                        ToolTip.delay: 250
+                        ToolTip.delay: 900
                         background: Rectangle {
                             color: window.activeService === "settings"
                                    ? "#1e3a8a"
@@ -395,6 +416,7 @@ ApplicationWindow {
 
         // Settings Screen
         SettingsView {
+            id: settingsView
             visible: window.activeService === "settings"
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -419,6 +441,62 @@ ApplicationWindow {
                 window.activeService = serviceId;
             }
             onToggleFullscreenRequested: window.toggleFullscreen()
+        }
+    }
+
+    // Floating Toast Notification (used for YouTube progress sync feedback, etc.)
+    Rectangle {
+        id: globalToast
+        property bool isError: false
+        property string message: ""
+        z: 100
+        anchors.top: parent.top
+        anchors.topMargin: 18
+        anchors.horizontalCenter: parent.horizontalCenter
+        implicitWidth: Math.min(parent.width - 48, globalToastRow.implicitWidth + 28)
+        implicitHeight: 38
+        radius: 19
+        color: globalToast.isError ? "#e6450a0a" : "#e6064e3b"
+        border.color: globalToast.isError ? "#ef4444" : "#10b981"
+        border.width: 1
+        opacity: visible ? 1.0 : 0.0
+        visible: false
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        RowLayout {
+            id: globalToastRow
+            anchors.centerIn: parent
+            spacing: 8
+            Text {
+                text: globalToast.isError ? "⚠" : "✓"
+                color: globalToast.isError ? "#fca5a5" : "#6ee7b7"
+                font.pixelSize: 13
+                font.bold: true
+            }
+            Text {
+                text: globalToast.message
+                color: "#f8fafc"
+                font.pixelSize: 12
+                font.bold: true
+                elide: Text.ElideRight
+            }
+        }
+
+        Timer {
+            id: globalToastTimer
+            interval: 3500
+            repeat: false
+            onTriggered: globalToast.visible = false
+        }
+
+        Connections {
+            target: playerController
+            function onToastRequested(msg, isErr) {
+                globalToast.message = msg;
+                globalToast.isError = isErr;
+                globalToast.visible = true;
+                globalToastTimer.restart();
+            }
         }
     }
 }

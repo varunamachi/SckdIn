@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
-  <rect width="200" height="200" rx="28" fill="#1A2332"/>
-  <path d="M 65 42 C 25 65, 25 135, 65 158 C 38 132, 38 68, 65 42 Z" fill="#22A89C"/>
-  <path d="M 75 56 C 48 76, 48 124, 75 144 C 58 122, 58 78, 75 56 Z" fill="#22A89C" opacity="0.7"/>
-  <text x="115" y="120" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="64" font-weight="bold" fill="#22A89C" text-anchor="middle" letter-spacing="-2">ZR</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#0b3b39"/>
+  <!-- Bold geometric "Z" + "R" -->
+  <path d="M10 20h19v6.5L19.5 37H29v7H10v-6.5L19.5 27H10v-7z" fill="#2dd4bf"/>
+  <path d="M33 20h13c4.4 0 8 3.1 8 7.5 0 3.2-1.8 5.6-4.5 6.7L55 44h-8.5l-4.6-8.5H40V44h-7V20zm7 6.5v3.5h5c1.3 0 2.2-.7 2.2-1.75S46.3 26.5 45 26.5h-5z" fill="#ffffff"/>
 </svg>

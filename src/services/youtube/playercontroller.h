@@ -56,6 +56,7 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
     Q_PROPERTY(int favoriteVideosCount READ favoriteVideosCount NOTIFY favoritesChanged)
+    Q_PROPERTY(QVariantList favoriteVideos READ favoriteVideos NOTIFY favoritesChanged)
     Q_PROPERTY(bool currentVideoIsFavorite READ currentVideoIsFavorite NOTIFY favoritesChanged)
     Q_PROPERTY(QVariantList channelSearchResults READ channelSearchResults NOTIFY channelSearchResultsChanged)
     Q_PROPERTY(bool channelSearchLoading READ channelSearchLoading NOTIFY channelSearchLoadingChanged)
@@ -141,6 +142,7 @@ public:
     QString allLatestChannelId() const;
     QString favoritesChannelId() const;
     int favoriteVideosCount() const { return m_favoriteVideoIds.size(); }
+    QVariantList favoriteVideos() const;
     bool currentVideoIsFavorite() const { return !m_videoId.isEmpty() && m_favoriteVideoIds.contains(m_videoId); }
     QVariantList channelSearchResults() const { return m_channelSearchResults; }
     bool channelSearchLoading() const { return m_channelSearchLoading; }
@@ -193,6 +195,8 @@ public slots:
     void syncAccountSubscriptions();
     void syncProgressFromLocalToAccount();
     Q_INVOKABLE void syncVideoProgressFromAccount(const QString &videoId);
+    Q_INVOKABLE void syncVideoProgressToAccount(const QString &videoId);
+    Q_INVOKABLE void onWatchHistoryPushFinished(const QString &videoId, bool success, double seconds);
     void refreshCurrentChannelVideos();
     void loadMoreVideos();
     void selectChannel(const QString &channelId);
@@ -219,6 +223,7 @@ public slots:
     Q_INVOKABLE QString changeDatabasePath(const QString &newPathOrUrl, bool moveExisting);
     Q_INVOKABLE QString setTestMode(bool enabled);
     Q_INVOKABLE void setServiceEnabled(const QString &serviceId, bool enabled);
+    void applyServiceStatesFromRegistry(bool youtubeEnabled, bool difmEnabled);
     Q_INVOKABLE void scanBrowserHistory(const QString &browser = QStringLiteral("all"), int days = 30);
     Q_INVOKABLE void clearBrowserHistoryResults();
     Q_INVOKABLE QString exportConfigJson(const QString &filePathOrUrl);
@@ -252,6 +257,7 @@ signals:
     void isCastingChanged(bool isCasting);
     void isRemoteCastChanged(bool isRemoteCast);
     void logsChanged();
+    void toastRequested(const QString &message, bool isError);
     void lastVideoIdChanged(const QString &lastVideoId);
     void senderConnectedChanged(bool senderConnected);
     void senderNameChanged(const QString &senderName);
@@ -285,6 +291,7 @@ signals:
     void channelVideosLoadingChanged(bool loading);
     void subscriptionsFallbackRequested();
     void channelVideosFallbackRequested(const QString &channelId, const QString &url);
+    void pushWatchHistoryRequested(const QString &videoId, double startSeconds);
 
     void loadVideoRequested(const QString &videoId, double startTime);
     void launchTvCastRequested(const QString &url);

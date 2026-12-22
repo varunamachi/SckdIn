@@ -154,21 +154,28 @@ Rectangle {
         z: 0
         anchors.fill: parent
         radius: parent.radius
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#1c2a44" }
-            GradientStop { position: 1.0; color: "#11192b" }
-        }
-        border.color: root.showYouTube ? "#44ef4444" : "#4438bdf8"
-        border.width: 1
+        color: "transparent"
+        clip: true
 
         Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: parent.radius
-            anchors.rightMargin: parent.radius
-            height: 1
-            color: root.showYouTube ? "#55f87171" : "#557dd3fc"
+            anchors.fill: parent
+            radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#1c2a44" }
+                GradientStop { position: 1.0; color: "#11192b" }
+            }
+            border.color: root.showYouTube ? "#44ef4444" : "#4438bdf8"
+            border.width: 1
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: parent.radius
+                anchors.rightMargin: parent.radius
+                height: 1
+                color: root.showYouTube ? "#55f87171" : "#557dd3fc"
+            }
         }
     }
 
@@ -266,19 +273,30 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 10
 
-            // Far-left: Service indicator icon (AudioAddict)
+            // Far-left: Active station service icon (falls back to ♪)
             Rectangle {
                 Layout.preferredWidth: 34
                 Layout.preferredHeight: 34
                 radius: 8
-                color: "#0c4a6e"
+                color: "#0b3a66"
                 border.color: "#38bdf8"
                 border.width: 1
+                clip: true
                 ToolTip.visible: aaSvcHover.containsMouse
-                ToolTip.text: "AudioAddict"
+                ToolTip.text: audioAddictService.currentChannelNetworkName || "AudioAddict"
+
+                Image {
+                    id: aaBarSvcLogo
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    source: audioAddictService.currentChannelNetworkLogoUrl
+                    fillMode: Image.PreserveAspectFit
+                    visible: source.toString().length > 0 && status === Image.Ready
+                }
 
                 Text {
                     anchors.centerIn: parent
+                    visible: aaBarSvcLogo.status !== Image.Ready
                     text: "♪"
                     color: "#7dd3fc"
                     font.pixelSize: 16
@@ -375,29 +393,6 @@ Rectangle {
                                 color: "#38bdf8"
                                 font.pixelSize: 18
                                 visible: audioAddictService.currentChannelArt.length === 0
-                            }
-                        }
-
-                        // Small station/network logo badge in corner
-                        Rectangle {
-                            width: 18
-                            height: 18
-                            radius: 4
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.rightMargin: -3
-                            anchors.bottomMargin: -3
-                            color: "#0f172a"
-                            border.color: "#38bdf8"
-                            border.width: 1
-                            clip: true
-
-                            Image {
-                                anchors.fill: parent
-                                anchors.margins: 1
-                                source: audioAddictService.currentChannelNetworkLogoUrl
-                                fillMode: Image.PreserveAspectFit
-                                visible: source.toString().length > 0 && status === Image.Ready
                             }
                         }
                     }

@@ -6,6 +6,8 @@ This document provides a comprehensive technical overview of the **SckdIn** Qt/Q
 
 ## 1. High-Level System Architecture
 
+> **Update**: SckdIn organizes services via `ServiceGroup` entries in `ServiceRegistry` (`src/core/serviceregistry.h` / `.cpp`): the **YouTube** group exports a single service (`youtube`), and the **AudioAddict** group exports each station (`aa:di`, `aa:classicalradio`, `aa:radiotunes`, `aa:rockradio`, `aa:jazzradio`, `aa:zenradio`) as an individually toggleable high-level service in Settings and the main rail with shared group-level configuration. Favourites live at the service level inside YouTube and AudioAddict. The app also provides a unified `GlobalPlayerBar` (`qml/GlobalPlayerBar.qml`), dedicated AudioAddict SQLite tables, disk-backed `ThumbnailCache`, and an optional Linux **MPRIS2** D-Bus service (`src/core/mprisservice.h` / `.cpp`, `org.mpris.MediaPlayer2.SckdIn`) for global media keyboard shortcuts.
+
 `linyt` allows mobile devices (Android and iOS running the official YouTube app) to discover and cast YouTube videos to a desktop or embedded Linux host using two interoperable protocols:
 1. **DIAL (Discovery and Launch)**: Local network discovery via SSDP (UDP 1900) and REST API (TCP 8080).
 2. **YouTube Lounge (Cobalt/Leanback)**: Cloud-mediated long-polling command channel (`https://www.youtube.com/api/lounge/...`) for remote playback control and "Link with TV Code" pairing.

@@ -257,12 +257,34 @@ void PlayerController::setFcCompactMode(bool compact)
     }
 }
 
+void PlayerController::applyServiceStatesFromRegistry(bool youtubeEnabled, bool difmEnabled)
+{
+    bool changed = false;
+    if (m_youtubeEnabled != youtubeEnabled) {
+        m_youtubeEnabled = youtubeEnabled;
+        changed = true;
+    }
+    if (m_difmEnabled != difmEnabled) {
+        m_difmEnabled = difmEnabled;
+        changed = true;
+    }
+    if (changed) {
+        emit serviceSettingsChanged();
+    }
+}
+
 void PlayerController::saveServiceSettings() const
 {
-    const QJsonObject services{
-        {"youtube", m_youtubeEnabled},
-        {"difm", m_difmEnabled},
-    };
+    QJsonObject services;
+    const QString existing = getConfigValue(QStringLiteral("enabled_services"), QString());
+    if (!existing.isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(existing.toUtf8());
+        if (doc.isObject()) {
+            services = doc.object();
+        }
+    }
+    services["youtube"] = m_youtubeEnabled;
+    services["difm"] = m_difmEnabled;
     if (m_followedDb) {
         m_followedDb->setConfigValue(QStringLiteral("enabled_services"),
                                      QString::fromUtf8(QJsonDocument(services).toJson(QJsonDocument::Compact)));
@@ -563,7 +585,6 @@ void PlayerController::play()
     emit isPlayingChanged(true);
     emit playRequested();
     emit playbackStarted();
-    reportLoungeState(true);
 }
 
 void PlayerController::pause()
@@ -571,7 +592,6 @@ void PlayerController::pause()
     m_isPlaying = false;
     emit isPlayingChanged(false);
     emit pauseRequested();
-    reportLoungeState(true);
 }
 
 void PlayerController::pausePlayback()
@@ -595,7 +615,6 @@ void PlayerController::seek(double seconds)
     m_currentTime = seconds;
     emit currentTimeChanged(m_currentTime);
     emit seekRequested(seconds);
-    reportLoungeState(true);
 }
 
 void PlayerController::setVolume(int vol)
@@ -683,10 +702,6 @@ QVariantList PlayerController::buildQualityOptions(const QStringList &availableL
 
 void PlayerController::stopCast()
 {
-    // Push final watched position to YouTube account before clearing state
-    if (m_isSignedIn && m_isCasting && !m_videoId.isEmpty() && m_currentTime > 1.0) {
-        reportLoungeState(true);
-    }
     if (m_tvCastMode) {
         m_tvCastMode = false;
         m_tvCastUrl.clear();
@@ -723,7 +738,7 @@ void PlayerController::manualCast(const QString &inputStr)
         const double savedTime = m_localProgressTimeMap.value(vid, 0.0);
         if (savedTime > 5.0 && savedPct < 95) {
             resumeAt = savedTime;
-        } else if (savedPct >= 5 && savedPct < 95) {
+        } else if (savedPct >= 1 && savedPct < 95) {
             // We have a saved percentage (e.g. synced from account) without exact seconds;
             // seek once duration is known in updatePlaybackState().
             m_pendingResumePercent = savedPct;
@@ -764,7 +779,7 @@ void PlayerController::updatePlaybackState(bool isPlaying, double curTime, doubl
         emit durationChanged(dur);
     }
     if (dur > 1.0 && !m_videoId.isEmpty()) {
-        if (m_pendingResumePercent >= 5 && m_pendingResumePercent < 95) {
+        if (m_pendingResumePercent >= 1 && m_pendingResumePercent < 95) {
             const double targetSec = (m_pendingResumePercent / 100.0) * dur;
             m_pendingResumePercent = 0;
             addLog(QString("Resuming %1 at %2s from saved progress.").arg(m_videoId).arg(qRound(targetSec)));
@@ -811,8 +826,6 @@ void PlayerController::updatePlaybackState(bool isPlaying, double curTime, doubl
                 m_localProgressSaveTimer.restart();
                 m_followedDb->saveVideoProgress(m_videoId, curTime, dur, m_currentVideoWatchedPercent);
             }
-            // Automatically push progress to YouTube account when signed in (pulling from account stays manual)
-            reportLoungeState(stateChanged);
         }
     }
 }
@@ -841,10 +854,7 @@ void PlayerController::setSignedIn(bool signedIn)
         m_isSignedIn = signedIn;
         emit isSignedInChanged(signedIn);
         addLog(signedIn ? "YouTube account signed in." : "YouTube account signed out.");
-        if (signedIn && m_isCasting && !m_videoId.isEmpty()) {
-            reportLoungeState(true);
-        }
-        // Account subscriptions are synced only on demand from Settings -> YouTube
+        // Account subscriptions & progress sync are manual (on-demand) from Settings -> YouTube
     }
 }
 
@@ -935,11 +945,26 @@ void PlayerController::attachWebProfile(QObject *profileObj)
                 if (db.open()) {
                     QSqlQuery q(db);
                     q.prepare(QStringLiteral(
-                        "SELECT COUNT(1) FROM cookies "
-                        "WHERE host_key LIKE '%youtube.com%' "
-                        "AND name IN ('LOGIN_INFO', 'SID', 'SAPISID', '__Secure-1PSID', '__Secure-3PSID')"));
-                    if (q.exec() && q.next()) {
-                        hasYtAuthCookie = (q.value(0).toInt() > 0);
+                        "SELECT name, value, host_key FROM cookies "
+                        "WHERE (host_key LIKE '%youtube.com%' OR host_key LIKE '%google.com%') "
+                        "AND value IS NOT NULL AND value != ''"));
+                    if (q.exec()) {
+                        static const QSet<QByteArray> authNames = {
+                            "LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"
+                        };
+                        while (q.next()) {
+                            const QByteArray name = q.value(0).toString().toUtf8();
+                            const QByteArray val = q.value(1).toString().toUtf8();
+                            const QString host = q.value(2).toString();
+                            if (host.contains(QStringLiteral("youtube.com"))) {
+                                m_ytCookies.insert(name, val);
+                                if (authNames.contains(name)) {
+                                    hasYtAuthCookie = true;
+                                }
+                            } else if (authNames.contains(name) && !m_ytCookies.contains(name)) {
+                                m_ytCookies.insert(name, val);
+                            }
+                        }
                     }
                     db.close();
                 }
@@ -1887,6 +1912,11 @@ bool PlayerController::isFavoriteVideo(const QString &videoId) const
     return !videoId.isEmpty() && m_favoriteVideoIds.contains(videoId);
 }
 
+QVariantList PlayerController::favoriteVideos() const
+{
+    return m_followedDb ? m_followedDb->loadFavoriteVideos() : QVariantList{};
+}
+
 void PlayerController::toggleFavoriteVideo(const QVariantMap &video)
 {
     if (!m_followedDb) {
@@ -2161,6 +2191,7 @@ void PlayerController::syncVideoProgressFromAccount(const QString &videoId)
 {
     if (!m_isSignedIn) {
         addLog(QStringLiteral("Cannot sync video progress from account: not signed in."));
+        emit toastRequested(QStringLiteral("Sign in to YouTube to sync progress."), true);
         return;
     }
     const QString vid = videoId.trimmed();
@@ -2179,10 +2210,12 @@ void PlayerController::syncVideoProgressFromAccount(const QString &videoId)
     }
     if (allIdx < 0) {
         addLog(QString("Cannot sync progress for %1: video not found in current list.").arg(vid));
+        emit toastRequested(QStringLiteral("Video not found in current list."), true);
         return;
     }
     if (remotePct <= 0) {
         addLog(QString("No account watch progress available for %1.").arg(vid));
+        emit toastRequested(QStringLiteral("No saved progress found on YouTube account."), true);
         return;
     }
 
@@ -2190,8 +2223,10 @@ void PlayerController::syncVideoProgressFromAccount(const QString &videoId)
     vm["percentWatched"] = remotePct;
     m_allChannelVideos[allIdx] = vm;
     m_localProgressMap.insert(vid, remotePct);
+    // Clear stale local timestamp so playback resumes from the synced percentage rather than an old second offset
+    m_localProgressTimeMap.remove(vid);
     if (m_followedDb) {
-        m_followedDb->saveVideoProgress(vid, m_localProgressTimeMap.value(vid, 0.0), 0.0, remotePct);
+        m_followedDb->saveVideoProgress(vid, 0.0, 0.0, remotePct);
     }
 
     for (int i = 0; i < m_channelVideos.size(); ++i) {
@@ -2207,8 +2242,58 @@ void PlayerController::syncVideoProgressFromAccount(const QString &videoId)
     if (m_videoId == vid) {
         m_currentVideoWatchedPercent = remotePct;
         emit currentVideoWatchedPercentChanged(remotePct);
+        if (m_duration > 1.0 && remotePct >= 1 && remotePct < 95) {
+            seek((remotePct / 100.0) * m_duration);
+        }
     }
     addLog(QString("Synced progress for %1 from YouTube account to local (%2%).").arg(vid).arg(remotePct));
+    emit toastRequested(QString("Synced progress from YouTube (%1%)").arg(remotePct), false);
+}
+
+void PlayerController::syncVideoProgressToAccount(const QString &videoId)
+{
+    if (!m_isSignedIn) {
+        addLog(QStringLiteral("Cannot push video progress: not signed in."));
+        emit toastRequested(QStringLiteral("Sign in to YouTube to push progress."), true);
+        return;
+    }
+    const QString vid = videoId.trimmed();
+    if (vid.isEmpty()) {
+        return;
+    }
+    const int localPct = m_localProgressMap.value(vid, 0);
+    const double localTime = m_localProgressTimeMap.value(vid, 0.0);
+    if (localPct <= 0 && localTime <= 0.0) {
+        addLog(QString("No local progress to push for %1.").arg(vid));
+        emit toastRequested(QStringLiteral("No local progress to push for this video."), true);
+        return;
+    }
+    const double estDur = (localTime > 0.0 && localPct > 0)
+        ? (localTime * 100.0 / localPct)
+        : (m_videoId == vid ? m_duration : 0.0);
+    const double sendTime = (localTime > 0.0) ? localTime : ((estDur > 0.0) ? (estDur * localPct / 100.0) : 0.0);
+
+    // 1. Report state to Lounge session
+    if (m_loungeService) {
+        m_loungeService->reportState(vid, sendTime, estDur, m_videoId == vid && m_isPlaying);
+    }
+
+    // 2. Load the watch page briefly in a hidden muted WebEngineView sharing the
+    //    real logged-in profile so YouTube's own player sends authentic playback/watchtime pings.
+    addLog(QString("Syncing %1 (%2s) to YouTube account via hidden player...").arg(vid).arg(qRound(sendTime)));
+    emit toastRequested(QString("Syncing %1s to YouTube history...").arg(qRound(sendTime)), false);
+    emit pushWatchHistoryRequested(vid, sendTime);
+}
+
+void PlayerController::onWatchHistoryPushFinished(const QString &videoId, bool success, double seconds)
+{
+    if (success) {
+        addLog(QString("Synced %1 (%2s) to YouTube account history.").arg(videoId).arg(qRound(seconds)));
+        emit toastRequested(QString("Synced to YouTube history (%1s)").arg(qRound(seconds)), false);
+    } else {
+        addLog(QString("Timed out syncing %1 to YouTube account history.").arg(videoId));
+        emit toastRequested(QStringLiteral("Failed to sync to YouTube history (timed out)."), true);
+    }
 }
 
 void PlayerController::syncProgressFromLocalToAccount()

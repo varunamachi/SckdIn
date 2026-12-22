@@ -239,9 +239,10 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 0
 
-            // ---- Networks Sidebar (6 AudioAddict radio services) ----
+            // ---- Stations sidebar removed (each station is now a high-level service in Main.qml's rail) ----
             Rectangle {
-                Layout.preferredWidth: 165
+                visible: false
+                Layout.preferredWidth: 0
                 Layout.fillHeight: true
                 color: "#090f1d"
 
@@ -510,11 +511,10 @@ Rectangle {
                 }
             }
 
-            Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#1e293b"; visible: audioAddictService.viewMode === "station" }
+            Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#1e293b"; visible: false }
 
-            // ---- Categories Sidebar (shown for individual station view) ----
+            // ---- Categories Sidebar (includes service-level Followed & Liked Tracks) ----
             Rectangle {
-                visible: audioAddictService.viewMode === "station"
                 Layout.preferredWidth: 205
                 Layout.fillHeight: true
                 color: "#0b1220"
@@ -523,6 +523,96 @@ Rectangle {
                     anchors.fill: parent
                     anchors.margins: 8
                     spacing: 4
+
+                    // Service-level Followed entry
+                    Rectangle {
+                        id: catFavItem
+                        Layout.fillWidth: true
+                        height: 34
+                        radius: 6
+                        property bool isActive: audioAddictService.viewMode === "favorites"
+                        color: catFavItem.isActive ? "#422006" : (catFavMouse.containsMouse ? "#1e293b" : "transparent")
+                        border.color: catFavItem.isActive ? "#eab308" : "transparent"
+                        border.width: catFavItem.isActive ? 1 : 0
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 6
+                            Text { text: "★"; color: "#facc15"; font.pixelSize: 12 }
+                            Text {
+                                text: "Followed"
+                                color: catFavItem.isActive ? "#fef08a" : "#e2e8f0"
+                                font.pixelSize: 12
+                                font.bold: catFavItem.isActive
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: audioAddictService.totalFavoritesCount
+                                color: catFavItem.isActive ? "#fde047" : "#94a3b8"
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        MouseArea {
+                            id: catFavMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: audioAddictService.selectViewMode("favorites")
+                        }
+                    }
+
+                    // Service-level Liked Tracks entry
+                    Rectangle {
+                        id: catLikedItem
+                        Layout.fillWidth: true
+                        height: 34
+                        radius: 6
+                        property bool isActive: audioAddictService.viewMode === "liked_tracks"
+                        color: catLikedItem.isActive ? "#4c0519" : (catLikedMouse.containsMouse ? "#1e293b" : "transparent")
+                        border.color: catLikedItem.isActive ? "#fb7185" : "transparent"
+                        border.width: catLikedItem.isActive ? 1 : 0
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 6
+                            Text { text: "♥"; color: "#fb7185"; font.pixelSize: 12 }
+                            Text {
+                                text: "Liked Tracks"
+                                color: catLikedItem.isActive ? "#fecdd3" : "#e2e8f0"
+                                font.pixelSize: 12
+                                font.bold: catLikedItem.isActive
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: audioAddictService.likedTracksCount
+                                color: catLikedItem.isActive ? "#fda4af" : "#94a3b8"
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        MouseArea {
+                            id: catLikedMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: audioAddictService.selectViewMode("liked_tracks")
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: "#1e293b"
+                        Layout.topMargin: 2
+                        Layout.bottomMargin: 2
+                    }
 
                     Text {
                         text: "CATEGORIES"
@@ -601,7 +691,10 @@ Rectangle {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: audioAddictService.selectCategory(modelData.id)
+                                onClicked: {
+                                    audioAddictService.selectViewMode("station");
+                                    audioAddictService.selectCategory(modelData.id);
+                                }
                             }
                         }
                     }

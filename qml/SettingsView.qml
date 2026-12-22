@@ -610,7 +610,7 @@ RowLayout {
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                                onClicked: playerController.setServiceEnabled("youtube", !playerController.youtubeEnabled)
+                                onClicked: serviceRegistry.setExportedServiceEnabled("youtube", !playerController.youtubeEnabled)
                             }
 
                             Button {
@@ -636,115 +636,131 @@ RowLayout {
                         }
                     }
 
-                    // AudioAddict service card (disabled by default)
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 82
-                        radius: 10
-                        color: "#111827"
-                        border.color: "#1e293b"
-                        border.width: 1
+                    // AudioAddict exported services (one entry per station; config is shared at group level)
+                    Repeater {
+                        model: serviceRegistry.audioAddictServices
+                        delegate: Rectangle {
+                            id: aaSvcCard
+                            Layout.fillWidth: true
+                            implicitHeight: 74
+                            radius: 10
+                            color: "#111827"
+                            border.color: "#1e293b"
+                            border.width: 1
+                            property bool stEnabled: modelData.enabled === true
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 14
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 14
 
-                            Rectangle {
-                                width: 42
-                                height: 42
-                                radius: 10
-                                color: "#0c4a6e"
-                                border.color: "#38bdf8"
-                                border.width: 1
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "♪"
-                                    color: "#7dd3fc"
-                                    font.pixelSize: 18
-                                    font.bold: true
+                                Rectangle {
+                                    Layout.preferredWidth: 42
+                                    Layout.preferredHeight: 42
+                                    radius: 10
+                                    color: "#0b3a66"
+                                    border.color: aaSvcCard.stEnabled ? "#38bdf8" : "#334155"
+                                    border.width: 1
+                                    clip: true
+
+                                    Image {
+                                        id: aaCardLogo
+                                        anchors.fill: parent
+                                        anchors.margins: 3
+                                        source: modelData.iconUrl || ""
+                                        fillMode: Image.PreserveAspectFit
+                                        visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: aaCardLogo.status !== Image.Ready
+                                        text: "♪"
+                                        color: "#7dd3fc"
+                                        font.pixelSize: 18
+                                        font.bold: true
+                                    }
                                 }
-                            }
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Text {
-                                    text: "AudioAddict (AA)"
-                                    color: "#f8fafc"
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-                                Text {
-                                    text: "DI.fm, RadioTunes, JazzRadio, ROCKRADIO.COM, Classical Radio & Zen Radio"
-                                    color: "#94a3b8"
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
+                                ColumnLayout {
                                     Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        text: modelData.name || ""
+                                        color: "#f8fafc"
+                                        font.pixelSize: 15
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        text: "AudioAddict • " + (modelData.description || "Live radio streams")
+                                        color: "#94a3b8"
+                                        font.pixelSize: 12
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
-                            }
 
-                            Rectangle {
-                                height: 24
-                                radius: 12
-                                color: playerController.difmEnabled ? "#064e3b" : "#1e293b"
-                                border.color: playerController.difmEnabled ? "#10b981" : "#475569"
-                                border.width: 1
-                                implicitWidth: difmStTxt.implicitWidth + 16
-                                Text {
-                                    id: difmStTxt
-                                    anchors.centerIn: parent
-                                    text: playerController.difmEnabled ? "Enabled" : "Disabled"
-                                    color: playerController.difmEnabled ? "#6ee7b7" : "#94a3b8"
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-                            }
-
-                            Button {
-                                text: playerController.difmEnabled ? "Disable" : "Enable"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: playerController.difmEnabled
-                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
-                                           : (parent.hovered ? "#047857" : "#065f46")
-                                    border.color: playerController.difmEnabled ? "#7f1d1d" : "#10b981"
+                                Rectangle {
+                                    height: 24
+                                    radius: 12
+                                    color: aaSvcCard.stEnabled ? "#064e3b" : "#1e293b"
+                                    border.color: aaSvcCard.stEnabled ? "#10b981" : "#475569"
                                     border.width: 1
-                                    radius: 6
+                                    implicitWidth: aaStTxt.implicitWidth + 16
+                                    Text {
+                                        id: aaStTxt
+                                        anchors.centerIn: parent
+                                        text: aaSvcCard.stEnabled ? "Enabled" : "Disabled"
+                                        color: aaSvcCard.stEnabled ? "#6ee7b7" : "#94a3b8"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
                                 }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: playerController.difmEnabled ? "#fca5a5" : "#ecfdf5"
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: playerController.setServiceEnabled("difm", !playerController.difmEnabled)
-                            }
 
-                            Button {
-                                visible: playerController.difmEnabled
-                                text: "Configure →"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: parent.hovered ? "#334155" : "#1e293b"
-                                    border.color: "#475569"
-                                    border.width: 1
-                                    radius: 6
+                                Button {
+                                    text: aaSvcCard.stEnabled ? "Disable" : "Enable"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: aaSvcCard.stEnabled
+                                               ? (parent.hovered ? "#7f1d1d" : "#1e293b")
+                                               : (parent.hovered ? "#047857" : "#065f46")
+                                        border.color: aaSvcCard.stEnabled ? "#7f1d1d" : "#10b981"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: aaSvcCard.stEnabled ? "#fca5a5" : "#ecfdf5"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: serviceRegistry.setExportedServiceEnabled(modelData.id, !aaSvcCard.stEnabled)
                                 }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: "#e2e8f0"
-                                    font.pixelSize: 12
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
+
+                                Button {
+                                    text: "Configure →"
+                                    implicitHeight: 32
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: root.activeSection = "difm"
                                 }
-                                onClicked: root.activeSection = "difm"
                             }
                         }
                     }
