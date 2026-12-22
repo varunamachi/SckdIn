@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtWebEngine
+import SckdIn.Media 1.0
 
 Item {
     id: root
@@ -17,8 +17,6 @@ Item {
     property bool qualityMenuOpen: false
     property bool captionMenuOpen: false
     property bool isFullscreen: false
-    property var webProfile: null
-    property var tvWebProfile: null
 
     signal toggleFullscreenRequested()
 
@@ -79,132 +77,73 @@ Item {
         color: "#000000"
     }
 
-    // WebEngine View running YouTube Iframe Player (for Subscriptions & Test Video)
-    WebEngineView {
-        id: webView
+    // Native libmpv + yt-dlp Video Player
+    MpvVideoItem {
+        id: mpvPlayer
         anchors.fill: parent
-        visible: !playerController.tvCastMode
-        url: playerController.playerUrl
+        visible: !playerController.tvCastMode && mpvAvailable
+        audioFilter: equalizerController.filterString
 
-        Binding on profile {
-            value: root.webProfile
-            when: root.webProfile !== null
-        }
-        settings.localContentCanAccessRemoteUrls: true
-        settings.localContentCanAccessFileUrls: true
-        settings.playbackRequiresUserGesture: false
-        settings.javascriptCanOpenWindows: false
-
-        onLoadingChanged: function(loadingInfo) {
-            if (loadingInfo.status === WebEngineView.LoadSucceededStatus) {
-                if (playerController.videoId && playerController.isCasting) {
-                    webView.runJavaScript("loadVideo('" + playerController.videoId + "', " + playerController.currentTime + ");");
-                }
+        onPlaybackStateChanged: function(isPlay, cur, dur) {
+            if (!root.isSeeking) {
+                playerController.updatePlaybackState(isPlay, cur, dur);
             }
         }
+        onQualityInfoChanged: function(current, available) {
+            playerController.updateQualityInfo(current || "auto", available || []);
+        }
+        onCaptionInfoChanged: function(current, available) {
+            playerController.updateCaptionInfo(current || "off", available || []);
+        }
+        onErrorOccurred: function(msg) {
+            playerController.logFromQml("mpv: " + msg);
+            playerController.setStatus(msg);
+            root.errorMessage = msg;
+            root.hasPlaybackError = true;
+        }
+    }
 
-        onJavaScriptConsoleMessage: function(level, message, lineNumber, sourceID) {
-            if (message.indexOf("YT_TICK:") === 0) {
-                var parts = message.split(":");
-                if (parts.length >= 4) {
-                    var isPlay = (parts[1] === "true");
-                    var cur = parseFloat(parts[2]) || 0;
-                    var dur = parseFloat(parts[3]) || 0;
-                    if (!root.isSeeking) {
-                        playerController.updatePlaybackState(isPlay, cur, dur);
-                    }
-                }
-            } else if (message.indexOf("YT_EVENT:STATE:") === 0) {
-                var stateParts = message.split(":");
-                if (stateParts.length >= 4) {
-                    var st = stateParts[2];
-                    var isPlaying = (st === "PLAYING");
-                    var curTime = parseFloat(stateParts[3]) || 0;
-                    var durTime = parseFloat(stateParts[4]) || 0;
-                    playerController.updatePlaybackState(isPlaying, curTime, durTime);
-                }
-            } else if (message.indexOf("YT_EVENT:READY") === 0 || message.indexOf("YT_API_READY") === 0) {
-                if (playerController.videoId && playerController.isCasting) {
-                    webView.runJavaScript("loadVideo('" + playerController.videoId + "', " + playerController.currentTime + ");");
-                }
-            } else if (message.indexOf("YT_EVENT:QUALITIES:") === 0) {
-                try {
-                    var qPayload = JSON.parse(message.substring("YT_EVENT:QUALITIES:".length));
-                    playerController.updateQualityInfo(qPayload.current || "auto", qPayload.available || []);
-                } catch (e) {}
-            } else if (message.indexOf("YT_EVENT:CAPTIONS:") === 0) {
-                try {
-                    var cPayload = JSON.parse(message.substring("YT_EVENT:CAPTIONS:".length));
-                    playerController.updateCaptionInfo(cPayload.current || "off", cPayload.available || []);
-                } catch (e) {}
-            } else if (message.indexOf("YT_EVENT:ERROR:") === 0) {
-                var errCode = message.substring("YT_EVENT:ERROR:".length);
-                var errText = "Error " + errCode;
-                if (errCode === "2") errText = "Invalid video parameter";
-                else if (errCode === "5") errText = "HTML5 player error";
-                else if (errCode === "100") errText = "Video not found or removed";
-                else if (errCode === "101" || errCode === "150") errText = "Video embedding disallowed by owner";
-                else if (errCode === "153") errText = "Video player configuration error (153)";
-                playerController.logFromQml("YouTube Player Error " + errCode + ": " + errText);
-                playerController.setStatus("Playback Error: " + errText);
-                root.errorMessage = errText;
-                root.hasPlaybackError = true;
-            } else {
-                // Forward all other browser console messages for debugging
-                playerController.logFromQml("Web: " + message);
+    // Notice shown when libmpv isn't compiled in on the host
+    Rectangle {
+        anchors.fill: parent
+        color: "#020617"
+        visible: !mpvPlayer.mpvAvailable || playerController.tvCastMode
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 64, 520)
+            spacing: 10
+            Text {
+                text: playerController.tvCastMode
+                      ? "Waiting for video ID from YouTube cast..."
+                      : "libmpv playback backend not compiled in"
+                color: "#f8fafc"
+                font.pixelSize: 18
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+            Text {
+                text: playerController.tvCastMode
+                      ? "TV Leanback browser UI is disabled without WebView. Cast a video directly or link via TV Code."
+                      : "Install libmpv development headers (Fedora: sudo dnf install mpv-devel, Debian/Ubuntu: sudo apt install libmpv-dev) and rebuild SckdIn."
+                color: "#94a3b8"
+                font.pixelSize: 13
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
             }
         }
     }
 
-    // YouTube TV Leanback WebEngineView (used only during pairingCode-only DIAL launches before a video ID arrives)
-    WebEngineView {
-        id: tvWebView
-        anchors.fill: parent
-        visible: playerController.tvCastMode
-        url: "about:blank"
-
-        Binding on profile {
-            value: root.tvWebProfile
-            when: root.tvWebProfile !== null
-        }
-        settings.playbackRequiresUserGesture: false
-        settings.javascriptCanOpenWindows: false
-
-        // When Leanback opens a video, hand off to the single shared webView player;
-        // otherwise keep OSD playback state synced with its <video> element.
-        Timer {
-            interval: 700
-            repeat: true
-            running: playerController.tvCastMode
-            onTriggered: {
-                tvWebView.runJavaScript(
-                    "(function(){" +
-                    "  var href = window.location.href || '';" +
-                    "  var m = href.match(/[?&#]v=([a-zA-Z0-9_-]{11})/);" +
-                    "  var v = document.querySelector('video');" +
-                    "  return JSON.stringify({" +
-                    "    vid: m ? m[1] : ''," +
-                    "    hasVideo: !!v," +
-                    "    playing: v ? !v.paused : false," +
-                    "    cur: v ? (v.currentTime || 0) : 0," +
-                    "    dur: v ? (v.duration || 0) : 0" +
-                    "  });" +
-                    "})()",
-                    function(res) {
-                        if (!res || !playerController.tvCastMode) return;
-                        try {
-                            var info = JSON.parse(res);
-                            if (info.vid && info.vid.length === 11) {
-                                playerController.onLoungeVideo(info.vid, info.cur || 0, "");
-                                return;
-                            }
-                            if (info.hasVideo && !root.isSeeking) {
-                                playerController.updatePlaybackState(info.playing, info.cur, info.dur);
-                            }
-                        } catch (e) {}
-                    }
-                );
-            }
+    // Delay single-click play/pause slightly so double-click fullscreen cancels it
+    Timer {
+        id: singleClickTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            playerController.togglePlay();
+            root.showOsdTemporarily();
         }
     }
 
@@ -216,16 +155,17 @@ Item {
         onPositionChanged: root.showOsdTemporarily()
         onClicked: {
             if (root.chapterMenuOpen || root.qualityMenuOpen || root.captionMenuOpen) {
+                singleClickTimer.stop();
                 root.chapterMenuOpen = false;
                 root.qualityMenuOpen = false;
                 root.captionMenuOpen = false;
                 root.showOsdTemporarily();
                 return;
             }
-            playerController.togglePlay();
-            root.showOsdTemporarily();
+            singleClickTimer.restart();
         }
         onDoubleClicked: {
+            singleClickTimer.stop();
             root.toggleFullscreenRequested();
             root.showOsdTemporarily();
         }
@@ -243,61 +183,46 @@ Item {
             root.captionMenuOpen = false;
             root.castToastVisible = playerController.isRemoteCast;
             if (root.castToastVisible) castToastTimer.restart();
-            tvWebView.url = "about:blank";
-            webView.runJavaScript("loadVideo('" + videoId + "', " + startTime + ");");
+            mpvPlayer.loadVideo(
+                videoId,
+                startTime,
+                playerController.selectedQuality,
+                playerController.selectedCaption,
+                playerController.cookiesFilePath
+            );
             root.showOsdTemporarily();
         }
 
         function onPlayRequested() {
-            if (playerController.tvCastMode) {
-                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.play();");
-            } else {
-                webView.runJavaScript("play();");
-            }
+            mpvPlayer.play();
             root.showOsdTemporarily();
         }
 
         function onPauseRequested() {
-            if (playerController.tvCastMode) {
-                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.pause();");
-            } else {
-                webView.runJavaScript("pause();");
-            }
+            mpvPlayer.pause();
             root.showOsdTemporarily();
         }
 
         function onSeekRequested(seconds) {
-            if (playerController.tvCastMode) {
-                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.currentTime=" + seconds + ";");
-            } else {
-                webView.runJavaScript("seekTo(" + seconds + ");");
-            }
+            mpvPlayer.seekTo(seconds);
             root.showOsdTemporarily();
         }
 
         function onSetVolumeRequested(vol) {
-            if (playerController.tvCastMode) {
-                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.volume=" + (vol / 100.0) + ";");
-            } else {
-                webView.runJavaScript("setVolume(" + vol + ");");
-            }
+            mpvPlayer.setVolume(vol);
         }
 
         function onSetPlaybackSpeedRequested(rate) {
-            if (playerController.tvCastMode) {
-                tvWebView.runJavaScript("var v=document.querySelector('video'); if(v) v.playbackRate=" + rate + ";");
-            } else {
-                webView.runJavaScript("setPlaybackSpeed(" + rate + ");");
-            }
+            mpvPlayer.setPlaybackSpeed(rate);
         }
 
         function onSetQualityRequested(quality) {
-            webView.runJavaScript("setQuality('" + quality + "');");
+            mpvPlayer.setQuality(quality);
             root.showOsdTemporarily();
         }
 
         function onSetCaptionRequested(captionId) {
-            webView.runJavaScript("setCaption('" + captionId + "');");
+            mpvPlayer.setCaption(captionId);
             root.showOsdTemporarily();
         }
 
@@ -309,14 +234,13 @@ Item {
             root.captionMenuOpen = false;
             root.castToastVisible = playerController.isRemoteCast;
             if (root.castToastVisible) castToastTimer.restart();
-            webView.runJavaScript("pause();");
-            tvWebView.url = url;
+            mpvPlayer.pause();
+            playerController.logFromQml("TV Leanback launch ignored (WebView removed): " + url);
             root.showOsdTemporarily();
         }
 
         function onStopRequested() {
-            webView.runJavaScript("pause();");
-            tvWebView.url = "about:blank";
+            mpvPlayer.stop();
         }
     }
 

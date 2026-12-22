@@ -211,6 +211,23 @@ bool FollowedChannelsDb::ensureSchema()
         return false;
     }
 
+    const QString createHistory = QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS video_history ("
+        "  video_id TEXT PRIMARY KEY,"
+        "  title TEXT NOT NULL DEFAULT '',"
+        "  channel_id TEXT DEFAULT '',"
+        "  channel_title TEXT DEFAULT '',"
+        "  thumbnail TEXT DEFAULT '',"
+        "  duration TEXT DEFAULT '',"
+        "  published_label TEXT DEFAULT '',"
+        "  played_at INTEGER NOT NULL DEFAULT 0"
+        ")"
+    );
+    if (!q.exec(createHistory)) {
+        qWarning() << "FollowedChannelsDb: create video_history failed:" << q.lastError().text();
+        return false;
+    }
+
     const QString createAppConfig = QStringLiteral(
         "CREATE TABLE IF NOT EXISTS app_config ("
         "  key TEXT PRIMARY KEY,"
@@ -270,6 +287,22 @@ bool FollowedChannelsDb::ensureSchema()
     for (const QString &ddl : aaTables) {
         if (!q.exec(ddl)) {
             qWarning() << "FollowedChannelsDb: create AA table failed:" << q.lastError().text();
+            return false;
+        }
+    }
+
+    const QStringList eqTables = {
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS eq_presets ("
+            "  name TEXT PRIMARY KEY,"
+            "  gains_json TEXT NOT NULL DEFAULT '[]',"
+            "  preamp_db REAL NOT NULL DEFAULT 0.0,"
+            "  updated_at INTEGER NOT NULL DEFAULT 0"
+            ")"),
+    };
+    for (const QString &ddl : eqTables) {
+        if (!q.exec(ddl)) {
+            qWarning() << "FollowedChannelsDb: create EQ table failed:" << q.lastError().text();
             return false;
         }
     }
@@ -669,6 +702,88 @@ void FollowedChannelsDb::saveVideoProgress(const QString &videoId, double curren
                "SELECT video_id FROM video_progress ORDER BY updated_at DESC LIMIT 1000)");
 }
 
+bool FollowedChannelsDb::deleteVideoProgress(const QString &videoId)
+{
+    const QString vid = videoId.trimmed();
+    if (!m_db.isOpen() || vid.isEmpty()) {
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("DELETE FROM video_progress WHERE video_id = ?");
+    q.addBindValue(vid);
+    return q.exec();
+}
+
+QVariantList FollowedChannelsDb::loadVideoHistory() const
+{
+    QVariantList list;
+    if (!m_db.isOpen()) {
+        return list;
+    }
+    QSqlQuery q(m_db);
+    if (!q.exec("SELECT video_id, title, channel_id, channel_title, thumbnail, duration, published_label, played_at "
+                "FROM video_history ORDER BY played_at DESC LIMIT 20")) {
+        return list;
+    }
+    while (q.next()) {
+        const QString vid = q.value(0).toString();
+        list.append(QVariantMap{
+            {"videoId", vid},
+            {"title", q.value(1).toString()},
+            {"channelId", q.value(2).toString()},
+            {"channelTitle", q.value(3).toString()},
+            {"thumbnail", q.value(4).toString().isEmpty() ? QString("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(vid) : q.value(4).toString()},
+            {"duration", q.value(5).toString()},
+            {"publishedLabel", q.value(6).toString()},
+            {"playedAt", q.value(7).toLongLong()},
+            {"percentWatched", 0},
+        });
+    }
+    return list;
+}
+
+bool FollowedChannelsDb::addVideoHistoryEntry(const QVariantMap &video)
+{
+    const QString vid = video.value(QStringLiteral("videoId")).toString().trimmed();
+    if (!m_db.isOpen() || vid.isEmpty()) {
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("INSERT OR REPLACE INTO video_history "
+              "(video_id, title, channel_id, channel_title, thumbnail, duration, published_label, played_at) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    q.addBindValue(vid);
+    q.addBindValue(video.value(QStringLiteral("title")).toString());
+    q.addBindValue(video.value(QStringLiteral("channelId")).toString());
+    q.addBindValue(video.value(QStringLiteral("channelTitle")).toString());
+    const QString thumb = video.value(QStringLiteral("thumbnail")).toString();
+    q.addBindValue(thumb.isEmpty() ? QString("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(vid) : thumb);
+    q.addBindValue(video.value(QStringLiteral("duration")).toString());
+    q.addBindValue(video.value(QStringLiteral("publishedLabel")).toString());
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    if (!q.exec()) {
+        qWarning() << "FollowedChannelsDb: addVideoHistoryEntry failed:" << q.lastError().text();
+        return false;
+    }
+    // Cap history at the 20 most recently played entries
+    QSqlQuery prune(m_db);
+    prune.exec("DELETE FROM video_history WHERE video_id NOT IN ("
+               "SELECT video_id FROM video_history ORDER BY played_at DESC LIMIT 20)");
+    return true;
+}
+
+bool FollowedChannelsDb::removeVideoHistoryEntry(const QString &videoId)
+{
+    const QString vid = videoId.trimmed();
+    if (!m_db.isOpen() || vid.isEmpty()) {
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("DELETE FROM video_history WHERE video_id = ?");
+    q.addBindValue(vid);
+    return q.exec();
+}
+
 QHash<QString, int> FollowedChannelsDb::loadAllVideoProgress() const
 {
     QHash<QString, int> map;
@@ -745,7 +860,7 @@ void FollowedChannelsDb::setConfigValue(const QString &key, const QString &value
 QJsonObject FollowedChannelsDb::exportToJson() const
 {
     QJsonObject root;
-    root["version"] = 1;
+    root["version"] = 2;
     root["exported_at"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     root["db_path"] = databasePath();
 
@@ -788,6 +903,152 @@ QJsonObject FollowedChannelsDb::exportToJson() const
         favArr.append(o);
     }
     root["favorite_videos"] = favArr;
+
+    if (m_db.isOpen()) {
+        // video_progress
+        QJsonArray progArr;
+        QSqlQuery qp(m_db);
+        if (qp.exec("SELECT video_id, current_time, duration, percent_watched, updated_at FROM video_progress")) {
+            while (qp.next()) {
+                progArr.append(QJsonObject{
+                    {"video_id", qp.value(0).toString()},
+                    {"current_time", qp.value(1).toDouble()},
+                    {"duration", qp.value(2).toDouble()},
+                    {"percent_watched", qp.value(3).toInt()},
+                    {"updated_at", qp.value(4).toLongLong()},
+                });
+            }
+        }
+        root["video_progress"] = progArr;
+
+        // video_history
+        QJsonArray histArr;
+        QSqlQuery qh(m_db);
+        if (qh.exec("SELECT video_id, title, channel_id, channel_title, thumbnail, duration, published_label, played_at FROM video_history ORDER BY played_at DESC")) {
+            while (qh.next()) {
+                histArr.append(QJsonObject{
+                    {"video_id", qh.value(0).toString()},
+                    {"title", qh.value(1).toString()},
+                    {"channel_id", qh.value(2).toString()},
+                    {"channel_title", qh.value(3).toString()},
+                    {"thumbnail", qh.value(4).toString()},
+                    {"duration", qh.value(5).toString()},
+                    {"published_label", qh.value(6).toString()},
+                    {"played_at", qh.value(7).toLongLong()},
+                });
+            }
+        }
+        root["video_history"] = histArr;
+
+        // app_config
+        QJsonObject cfgObj;
+        QSqlQuery qc(m_db);
+        if (qc.exec("SELECT key, value FROM app_config")) {
+            while (qc.next()) {
+                cfgObj.insert(qc.value(0).toString(), qc.value(1).toString());
+            }
+        }
+        root["app_config"] = cfgObj;
+
+        // aa_followed_channels
+        QJsonArray aaFollowedArr;
+        QSqlQuery qaf(m_db);
+        if (qaf.exec("SELECT network_key, channel_id, added_at FROM aa_followed_channels")) {
+            while (qaf.next()) {
+                aaFollowedArr.append(QJsonObject{
+                    {"network_key", qaf.value(0).toString()},
+                    {"channel_id", qaf.value(1).toInt()},
+                    {"added_at", qaf.value(2).toLongLong()},
+                });
+            }
+        }
+        root["aa_followed_channels"] = aaFollowedArr;
+
+        // aa_liked_tracks
+        QJsonArray aaLikedArr;
+        QSqlQuery qal(m_db);
+        if (qal.exec("SELECT track_key, track_id, title, artist, network_key, network_name, channel_id, channel_key, channel_name, art, liked_at FROM aa_liked_tracks")) {
+            while (qal.next()) {
+                aaLikedArr.append(QJsonObject{
+                    {"track_key", qal.value(0).toString()},
+                    {"track_id", qal.value(1).toInt()},
+                    {"title", qal.value(2).toString()},
+                    {"artist", qal.value(3).toString()},
+                    {"network_key", qal.value(4).toString()},
+                    {"network_name", qal.value(5).toString()},
+                    {"channel_id", qal.value(6).toInt()},
+                    {"channel_key", qal.value(7).toString()},
+                    {"channel_name", qal.value(8).toString()},
+                    {"art", qal.value(9).toString()},
+                    {"liked_at", qal.value(10).toLongLong()},
+                });
+            }
+        }
+        root["aa_liked_tracks"] = aaLikedArr;
+
+        // aa_disliked_tracks
+        QJsonArray aaDislikedArr;
+        QSqlQuery qad(m_db);
+        if (qad.exec("SELECT track_key FROM aa_disliked_tracks")) {
+            while (qad.next()) {
+                aaDislikedArr.append(qad.value(0).toString());
+            }
+        }
+        root["aa_disliked_tracks"] = aaDislikedArr;
+
+        // aa_station_order
+        QJsonArray aaStOrderArr;
+        QSqlQuery qas(m_db);
+        if (qas.exec("SELECT network_key, sort_order FROM aa_station_order ORDER BY sort_order ASC")) {
+            while (qas.next()) {
+                aaStOrderArr.append(QJsonObject{
+                    {"network_key", qas.value(0).toString()},
+                    {"sort_order", qas.value(1).toInt()},
+                });
+            }
+        }
+        root["aa_station_order"] = aaStOrderArr;
+
+        // aa_channel_order
+        QJsonArray aaChOrderArr;
+        QSqlQuery qaco(m_db);
+        if (qaco.exec("SELECT network_key, channel_key, sort_order FROM aa_channel_order ORDER BY network_key ASC, sort_order ASC")) {
+            while (qaco.next()) {
+                aaChOrderArr.append(QJsonObject{
+                    {"network_key", qaco.value(0).toString()},
+                    {"channel_key", qaco.value(1).toString()},
+                    {"sort_order", qaco.value(2).toInt()},
+                });
+            }
+        }
+        root["aa_channel_order"] = aaChOrderArr;
+
+        // aa_selected_category
+        QJsonObject aaSelCatObj;
+        QSqlQuery qasc(m_db);
+        if (qasc.exec("SELECT network_key, category_id FROM aa_selected_category")) {
+            while (qasc.next()) {
+                aaSelCatObj.insert(qasc.value(0).toString(), qasc.value(1).toString());
+            }
+        }
+        root["aa_selected_category"] = aaSelCatObj;
+
+        // eq_presets
+        QJsonArray eqArr;
+        QSqlQuery qeq(m_db);
+        if (qeq.exec("SELECT name, gains_json, preamp_db, updated_at FROM eq_presets ORDER BY LOWER(name) ASC, name ASC")) {
+            while (qeq.next()) {
+                eqArr.append(QJsonObject{
+                    {"name", qeq.value(0).toString()},
+                    {"gains_json", qeq.value(1).toString()},
+                    {"preamp_db", qeq.value(2).toDouble()},
+                    {"updated_at", qeq.value(3).toLongLong()},
+                });
+            }
+        }
+        root["eq_presets"] = eqArr;
+    }
+
     return root;
 }
 
@@ -800,79 +1061,249 @@ bool FollowedChannelsDb::importFromJson(const QJsonObject &root, int *importedCh
     int favCount = 0;
 
     m_db.transaction();
-    const QJsonArray chArr = root.value("followed_channels").toArray();
-    for (const QJsonValue &val : chArr) {
-        if (!val.isObject()) continue;
-        const QJsonObject o = val.toObject();
-        const QString id = o.value("id").toString().trimmed();
-        const QString title = o.value("title").toString().trimmed();
-        if (id.isEmpty() || title.isEmpty()) continue;
+    // Missing sections and unknown/extra keys are intentionally ignored.
+    if (root.contains("followed_channels") && root.value("followed_channels").isArray()) {
+        const QJsonArray chArr = root.value("followed_channels").toArray();
+        for (const QJsonValue &val : chArr) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString id = o.value("id").toString().trimmed();
+            const QString title = o.value("title").toString().trimmed();
+            if (id.isEmpty() || title.isEmpty()) continue;
 
-        QSqlQuery q(m_db);
-        q.prepare("INSERT INTO followed_channels "
-                  "(id, title, url, avatar, subscribers, sort_order, last_published_secs, last_published_label, added_at, exclude_from_latest) "
-                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                  "ON CONFLICT(id) DO UPDATE SET "
-                  "title = excluded.title, "
-                  "url = CASE WHEN excluded.url != '' THEN excluded.url ELSE followed_channels.url END, "
-                  "avatar = CASE WHEN excluded.avatar != '' THEN excluded.avatar ELSE followed_channels.avatar END, "
-                  "subscribers = CASE WHEN excluded.subscribers != '' THEN excluded.subscribers ELSE followed_channels.subscribers END, "
-                  "sort_order = excluded.sort_order, "
-                  "exclude_from_latest = excluded.exclude_from_latest");
-        q.addBindValue(id);
-        q.addBindValue(title);
-        q.addBindValue(o.value("url").toString().trimmed());
-        q.addBindValue(o.value("avatar").toString().trimmed());
-        q.addBindValue(o.value("subscribers").toString().trimmed());
-        q.addBindValue(o.value("sort_order").toInt());
-        q.addBindValue(o.value("last_published_secs").toVariant().toLongLong());
-        q.addBindValue(o.value("last_published_label").toString().trimmed());
-        q.addBindValue(QDateTime::currentSecsSinceEpoch());
-        q.addBindValue(o.value("exclude_from_latest").toBool() ? 1 : 0);
-        if (q.exec()) {
-            ++chCount;
-            if (o.contains("tags") && o.value("tags").isArray()) {
-                QSqlQuery del(m_db);
-                del.prepare("DELETE FROM channel_tags WHERE channel_id = ?");
-                del.addBindValue(id);
-                del.exec();
-                QSqlQuery ins(m_db);
-                ins.prepare("INSERT OR IGNORE INTO channel_tags (channel_id, tag) VALUES (?, ?)");
-                for (const QJsonValue &tv : o.value("tags").toArray()) {
-                    const QString t = tv.toString().trimmed();
-                    if (!t.isEmpty()) {
-                        ins.addBindValue(id);
-                        ins.addBindValue(t);
-                        ins.exec();
+            QSqlQuery q(m_db);
+            q.prepare("INSERT INTO followed_channels "
+                      "(id, title, url, avatar, subscribers, sort_order, last_published_secs, last_published_label, added_at, exclude_from_latest) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                      "ON CONFLICT(id) DO UPDATE SET "
+                      "title = excluded.title, "
+                      "url = CASE WHEN excluded.url != '' THEN excluded.url ELSE followed_channels.url END, "
+                      "avatar = CASE WHEN excluded.avatar != '' THEN excluded.avatar ELSE followed_channels.avatar END, "
+                      "subscribers = CASE WHEN excluded.subscribers != '' THEN excluded.subscribers ELSE followed_channels.subscribers END, "
+                      "sort_order = excluded.sort_order, "
+                      "exclude_from_latest = excluded.exclude_from_latest");
+            q.addBindValue(id);
+            q.addBindValue(title);
+            q.addBindValue(o.value("url").toString().trimmed());
+            q.addBindValue(o.value("avatar").toString().trimmed());
+            q.addBindValue(o.value("subscribers").toString().trimmed());
+            q.addBindValue(o.value("sort_order").toInt());
+            q.addBindValue(o.value("last_published_secs").toVariant().toLongLong());
+            q.addBindValue(o.value("last_published_label").toString().trimmed());
+            q.addBindValue(QDateTime::currentSecsSinceEpoch());
+            q.addBindValue(o.value("exclude_from_latest").toBool() ? 1 : 0);
+            if (q.exec()) {
+                ++chCount;
+                if (o.contains("tags") && o.value("tags").isArray()) {
+                    QSqlQuery del(m_db);
+                    del.prepare("DELETE FROM channel_tags WHERE channel_id = ?");
+                    del.addBindValue(id);
+                    del.exec();
+                    QSqlQuery ins(m_db);
+                    ins.prepare("INSERT OR IGNORE INTO channel_tags (channel_id, tag) VALUES (?, ?)");
+                    for (const QJsonValue &tv : o.value("tags").toArray()) {
+                        const QString t = tv.toString().trimmed();
+                        if (!t.isEmpty()) {
+                            ins.addBindValue(id);
+                            ins.addBindValue(t);
+                            ins.exec();
+                        }
                     }
                 }
             }
         }
     }
 
-    const QJsonArray favArr = root.value("favorite_videos").toArray();
-    for (const QJsonValue &val : favArr) {
-        if (!val.isObject()) continue;
-        const QJsonObject o = val.toObject();
-        const QString vid = o.value("video_id").toString().trimmed();
-        if (vid.isEmpty()) continue;
-        QSqlQuery q(m_db);
-        q.prepare("INSERT OR REPLACE INTO favorite_videos "
-                  "(video_id, title, channel_id, channel_title, thumbnail, duration, published, added_at) "
-                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        q.addBindValue(vid);
-        q.addBindValue(o.value("title").toString().trimmed());
-        q.addBindValue(o.value("channel_id").toString().trimmed());
-        q.addBindValue(o.value("channel_title").toString().trimmed());
-        q.addBindValue(o.value("thumbnail").toString().trimmed());
-        q.addBindValue(o.value("duration").toString().trimmed());
-        q.addBindValue(o.value("published").toString().trimmed());
-        const qint64 addedAt = o.value("added_at").toVariant().toLongLong();
-        q.addBindValue(addedAt > 0 ? addedAt : QDateTime::currentSecsSinceEpoch());
-        if (q.exec()) {
-            ++favCount;
+    if (root.contains("favorite_videos") && root.value("favorite_videos").isArray()) {
+        const QJsonArray favArr = root.value("favorite_videos").toArray();
+        for (const QJsonValue &val : favArr) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString vid = o.value("video_id").toString().trimmed();
+            if (vid.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO favorite_videos "
+                      "(video_id, title, channel_id, channel_title, thumbnail, duration, published, added_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            q.addBindValue(vid);
+            q.addBindValue(o.value("title").toString().trimmed());
+            q.addBindValue(o.value("channel_id").toString().trimmed());
+            q.addBindValue(o.value("channel_title").toString().trimmed());
+            q.addBindValue(o.value("thumbnail").toString().trimmed());
+            q.addBindValue(o.value("duration").toString().trimmed());
+            q.addBindValue(o.value("published").toString().trimmed());
+            const qint64 addedAt = o.value("added_at").toVariant().toLongLong();
+            q.addBindValue(addedAt > 0 ? addedAt : QDateTime::currentSecsSinceEpoch());
+            if (q.exec()) {
+                ++favCount;
+            }
         }
     }
+
+    if (root.contains("video_progress") && root.value("video_progress").isArray()) {
+        for (const QJsonValue &val : root.value("video_progress").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString vid = o.value("video_id").toString().trimmed();
+            if (vid.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO video_progress (video_id, current_time, duration, percent_watched, updated_at) VALUES (?, ?, ?, ?, ?)");
+            q.addBindValue(vid);
+            q.addBindValue(qMax(0.0, o.value("current_time").toDouble()));
+            q.addBindValue(qMax(0.0, o.value("duration").toDouble()));
+            q.addBindValue(qBound(0, o.value("percent_watched").toInt(), 100));
+            const qint64 ts = o.value("updated_at").toVariant().toLongLong();
+            q.addBindValue(ts > 0 ? ts : QDateTime::currentSecsSinceEpoch());
+            q.exec();
+        }
+    }
+
+    if (root.contains("video_history") && root.value("video_history").isArray()) {
+        for (const QJsonValue &val : root.value("video_history").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString vid = o.value("video_id").toString().trimmed();
+            if (vid.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO video_history (video_id, title, channel_id, channel_title, thumbnail, duration, published_label, played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            q.addBindValue(vid);
+            q.addBindValue(o.value("title").toString().trimmed());
+            q.addBindValue(o.value("channel_id").toString().trimmed());
+            q.addBindValue(o.value("channel_title").toString().trimmed());
+            q.addBindValue(o.value("thumbnail").toString().trimmed());
+            q.addBindValue(o.value("duration").toString().trimmed());
+            q.addBindValue(o.value("published_label").toString().trimmed());
+            const qint64 ts = o.value("played_at").toVariant().toLongLong();
+            q.addBindValue(ts > 0 ? ts : QDateTime::currentSecsSinceEpoch());
+            q.exec();
+        }
+    }
+
+    if (root.contains("app_config") && root.value("app_config").isObject()) {
+        const QJsonObject cfg = root.value("app_config").toObject();
+        for (auto it = cfg.constBegin(); it != cfg.constEnd(); ++it) {
+            const QString k = it.key().trimmed();
+            if (k.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO app_config (key, value) VALUES (?, ?)");
+            q.addBindValue(k);
+            q.addBindValue(it.value().toString());
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_followed_channels") && root.value("aa_followed_channels").isArray()) {
+        for (const QJsonValue &val : root.value("aa_followed_channels").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString net = o.value("network_key").toString().trimmed();
+            const int cid = o.value("channel_id").toInt();
+            if (net.isEmpty() || cid <= 0) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO aa_followed_channels (network_key, channel_id, added_at) VALUES (?, ?, ?)");
+            q.addBindValue(net);
+            q.addBindValue(cid);
+            const qint64 ts = o.value("added_at").toVariant().toLongLong();
+            q.addBindValue(ts > 0 ? ts : QDateTime::currentSecsSinceEpoch());
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_liked_tracks") && root.value("aa_liked_tracks").isArray()) {
+        for (const QJsonValue &val : root.value("aa_liked_tracks").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString tk = o.value("track_key").toString().trimmed();
+            if (tk.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO aa_liked_tracks (track_key, track_id, title, artist, network_key, network_name, channel_id, channel_key, channel_name, art, liked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            q.addBindValue(tk);
+            q.addBindValue(o.value("track_id").toInt());
+            q.addBindValue(o.value("title").toString().trimmed());
+            q.addBindValue(o.value("artist").toString().trimmed());
+            q.addBindValue(o.value("network_key").toString().trimmed());
+            q.addBindValue(o.value("network_name").toString().trimmed());
+            q.addBindValue(o.value("channel_id").toInt());
+            q.addBindValue(o.value("channel_key").toString().trimmed());
+            q.addBindValue(o.value("channel_name").toString().trimmed());
+            q.addBindValue(o.value("art").toString().trimmed());
+            const qint64 ts = o.value("liked_at").toVariant().toLongLong();
+            q.addBindValue(ts > 0 ? ts : QDateTime::currentSecsSinceEpoch());
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_disliked_tracks") && root.value("aa_disliked_tracks").isArray()) {
+        for (const QJsonValue &val : root.value("aa_disliked_tracks").toArray()) {
+            const QString tk = val.toString().trimmed();
+            if (tk.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR IGNORE INTO aa_disliked_tracks (track_key) VALUES (?)");
+            q.addBindValue(tk);
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_station_order") && root.value("aa_station_order").isArray()) {
+        for (const QJsonValue &val : root.value("aa_station_order").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString net = o.value("network_key").toString().trimmed();
+            if (net.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO aa_station_order (network_key, sort_order) VALUES (?, ?)");
+            q.addBindValue(net);
+            q.addBindValue(o.value("sort_order").toInt());
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_channel_order") && root.value("aa_channel_order").isArray()) {
+        for (const QJsonValue &val : root.value("aa_channel_order").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString net = o.value("network_key").toString().trimmed();
+            const QString ck = o.value("channel_key").toString().trimmed();
+            if (net.isEmpty() || ck.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO aa_channel_order (network_key, channel_key, sort_order) VALUES (?, ?, ?)");
+            q.addBindValue(net);
+            q.addBindValue(ck);
+            q.addBindValue(o.value("sort_order").toInt());
+            q.exec();
+        }
+    }
+
+    if (root.contains("aa_selected_category") && root.value("aa_selected_category").isObject()) {
+        const QJsonObject cats = root.value("aa_selected_category").toObject();
+        for (auto it = cats.constBegin(); it != cats.constEnd(); ++it) {
+            const QString net = it.key().trimmed();
+            if (net.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO aa_selected_category (network_key, category_id) VALUES (?, ?)");
+            q.addBindValue(net);
+            q.addBindValue(it.value().toString().trimmed());
+            q.exec();
+        }
+    }
+
+    if (root.contains("eq_presets") && root.value("eq_presets").isArray()) {
+        for (const QJsonValue &val : root.value("eq_presets").toArray()) {
+            if (!val.isObject()) continue;
+            const QJsonObject o = val.toObject();
+            const QString name = o.value("name").toString().trimmed();
+            if (name.isEmpty()) continue;
+            QSqlQuery q(m_db);
+            q.prepare("INSERT OR REPLACE INTO eq_presets (name, gains_json, preamp_db, updated_at) VALUES (?, ?, ?, ?)");
+            q.addBindValue(name);
+            q.addBindValue(o.value("gains_json").toString(QStringLiteral("[]")));
+            q.addBindValue(o.value("preamp_db").toDouble(0.0));
+            const qint64 ts = o.value("updated_at").toVariant().toLongLong();
+            q.addBindValue(ts > 0 ? ts : QDateTime::currentSecsSinceEpoch());
+            q.exec();
+        }
+    }
+
     m_db.commit();
 
     if (importedChannels) *importedChannels = chCount;
@@ -1089,4 +1520,50 @@ void FollowedChannelsDb::saveAaSelectedCategory(const QString &networkKey, const
     q.addBindValue(networkKey.trimmed());
     q.addBindValue(categoryId.trimmed().isEmpty() ? QStringLiteral("__all__") : categoryId.trimmed());
     q.exec();
+}
+
+QVariantList FollowedChannelsDb::loadEqPresets() const
+{
+    QVariantList list;
+    if (!m_db.isOpen()) {
+        return list;
+    }
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT name, gains_json, preamp_db FROM eq_presets ORDER BY LOWER(name) ASC, name ASC")) {
+        while (q.next()) {
+            list.append(QVariantMap{
+                {"name", q.value(0).toString()},
+                {"gainsJson", q.value(1).toString()},
+                {"preampDb", q.value(2).toDouble()},
+            });
+        }
+    }
+    return list;
+}
+
+bool FollowedChannelsDb::upsertEqPreset(const QString &name, const QString &gainsJson, double preampDb)
+{
+    const QString clean = name.trimmed();
+    if (!m_db.isOpen() || clean.isEmpty()) {
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("INSERT OR REPLACE INTO eq_presets (name, gains_json, preamp_db, updated_at) VALUES (?, ?, ?, ?)");
+    q.addBindValue(clean);
+    q.addBindValue(gainsJson);
+    q.addBindValue(preampDb);
+    q.addBindValue(QDateTime::currentSecsSinceEpoch());
+    return q.exec();
+}
+
+bool FollowedChannelsDb::deleteEqPreset(const QString &name)
+{
+    const QString clean = name.trimmed();
+    if (!m_db.isOpen() || clean.isEmpty()) {
+        return false;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("DELETE FROM eq_presets WHERE name = ?");
+    q.addBindValue(clean);
+    return q.exec();
 }

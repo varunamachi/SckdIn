@@ -1,13 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtWebEngine
 
 RowLayout {
     id: root
     spacing: 12
 
-    property var webProfile: null
     readonly property bool compactMode: playerController.fcCompactMode
 
     AddChannelDialog {
@@ -55,235 +53,6 @@ RowLayout {
                         fcChannelContextMenu.targetChannel.tags || [],
                         fcChannelContextMenu.targetChannel.excludeFromLatest === true);
                 }
-            }
-        }
-    }
-
-    Menu {
-        id: latestVideoContextMenu
-        property string targetChannelId: ""
-        property string targetChannelTitle: ""
-        property var targetVideo: null
-        property bool isFavorite: false
-
-        background: Rectangle {
-            implicitWidth: 225
-            color: "#0f172a"
-            border.color: "#334155"
-            border.width: 1
-            radius: 8
-        }
-
-        MenuItem {
-            text: latestVideoContextMenu.isFavorite ? "Remove from Favourites" : "Add to Favourites"
-            contentItem: Text {
-                text: parent.text
-                color: parent.highlighted ? "#ffffff" : (latestVideoContextMenu.isFavorite ? "#fde68a" : "#facc15")
-                font.pixelSize: 12
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-            background: Rectangle {
-                color: parent.highlighted ? "#1e3a8a" : "transparent"
-                radius: 6
-            }
-            onTriggered: {
-                if (latestVideoContextMenu.targetVideo) {
-                    playerController.toggleFavoriteVideo(latestVideoContextMenu.targetVideo);
-                }
-            }
-        }
-
-        MenuItem {
-            visible: playerController.isSignedIn
-                     && latestVideoContextMenu.targetVideo !== null
-                     && ((latestVideoContextMenu.targetVideo.remotePercentWatched || 0) > 0)
-            height: visible ? implicitHeight : 0
-            text: "Sync progress from account (" + ((latestVideoContextMenu.targetVideo && latestVideoContextMenu.targetVideo.remotePercentWatched) || 0) + "%)"
-            contentItem: Text {
-                text: parent.text
-                color: parent.highlighted ? "#ffffff" : "#93c5fd"
-                font.pixelSize: 12
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-            background: Rectangle {
-                color: parent.highlighted ? "#1e3a8a" : "transparent"
-                radius: 6
-            }
-            onTriggered: {
-                if (latestVideoContextMenu.targetVideo && latestVideoContextMenu.targetVideo.videoId) {
-                    videosListView.savedContentY = videosListView.contentY;
-                    videosListView.preserveScrollOnNextUpdate = true;
-                    playerController.syncVideoProgressFromAccount(latestVideoContextMenu.targetVideo.videoId);
-                }
-            }
-        }
-
-        MenuItem {
-            visible: playerController.selectedChannelId === playerController.allLatestChannelId
-                     && latestVideoContextMenu.targetChannelId.length > 0
-            height: visible ? implicitHeight : 0
-            text: "Go to " + latestVideoContextMenu.targetChannelTitle
-            contentItem: Text {
-                text: parent.text
-                color: parent.highlighted ? "#ffffff" : "#e2e8f0"
-                font.pixelSize: 12
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-            background: Rectangle {
-                color: parent.highlighted ? "#1e3a8a" : "transparent"
-                radius: 6
-            }
-            onTriggered: {
-                if (latestVideoContextMenu.targetChannelId.length > 0) {
-                    playerController.selectChannel(latestVideoContextMenu.targetChannelId);
-                }
-            }
-        }
-
-        MenuItem {
-            visible: playerController.selectedChannelId === playerController.allLatestChannelId
-                     && latestVideoContextMenu.targetChannelId.length > 0
-            height: visible ? implicitHeight : 0
-            text: "Exclude from Latest videos"
-            contentItem: Text {
-                text: parent.text
-                color: parent.highlighted ? "#ffffff" : "#fca5a5"
-                font.pixelSize: 12
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-            background: Rectangle {
-                color: parent.highlighted ? "#7f1d1d" : "transparent"
-                radius: 6
-            }
-            onTriggered: {
-                if (latestVideoContextMenu.targetChannelId.length > 0) {
-                    playerController.setChannelExcludeFromLatest(latestVideoContextMenu.targetChannelId, true);
-                }
-            }
-        }
-    }
-
-    // Hidden muted WebEngineView sharing root.webProfile to let YouTube's real player
-    // record watch history & resume progress when user clicks push (⇡).
-    WebEngineView {
-        id: historySyncWebView
-        visible: false
-        width: 1
-        height: 1
-        audioMuted: true
-        settings.playbackRequiresUserGesture: false
-        url: "about:blank"
-
-        property string pendingVideoId: ""
-        property real pendingSeconds: 0
-
-        Binding on profile {
-            value: root.webProfile
-            when: root.webProfile !== null
-        }
-
-        Timer {
-            id: historySyncFinishTimer
-            interval: 4000
-            repeat: false
-            onTriggered: {
-                historySyncTimeoutTimer.stop();
-                var vid = historySyncWebView.pendingVideoId;
-                var secs = historySyncWebView.pendingSeconds;
-                historySyncWebView.pendingVideoId = "";
-                historySyncWebView.url = "about:blank";
-                if (vid.length > 0) {
-                    playerController.onWatchHistoryPushFinished(vid, true, secs);
-                }
-            }
-        }
-
-        Timer {
-            id: historySyncTimeoutTimer
-            interval: 15000
-            repeat: false
-            onTriggered: {
-                historySyncFinishTimer.stop();
-                var vid = historySyncWebView.pendingVideoId;
-                var secs = historySyncWebView.pendingSeconds;
-                historySyncWebView.pendingVideoId = "";
-                historySyncWebView.url = "about:blank";
-                if (vid.length > 0) {
-                    playerController.onWatchHistoryPushFinished(vid, false, secs);
-                }
-            }
-        }
-
-        Connections {
-            target: playerController
-            function onPushWatchHistoryRequested(videoId, startSeconds) {
-                historySyncFinishTimer.stop();
-                historySyncTimeoutTimer.stop();
-                historySyncWebView.pendingVideoId = videoId;
-                historySyncWebView.pendingSeconds = startSeconds;
-                historySyncWebView.url = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId)
-                                         + "&t=" + Math.max(0, Math.floor(startSeconds)) + "s";
-                historySyncTimeoutTimer.start();
-            }
-        }
-
-        onLoadingChanged: function(info) {
-            if (info.status === WebEngineView.LoadSucceededStatus && historySyncWebView.pendingVideoId.length > 0) {
-                var targetSec = Math.max(0, historySyncWebView.pendingSeconds);
-                historySyncWebView.runJavaScript(
-                    "(function() {" +
-                    "  var v = document.querySelector('video');" +
-                    "  if (v) { v.muted = true; if (" + targetSec + " > 0) v.currentTime = " + targetSec + "; v.play().catch(function(){}); }" +
-                    "})()"
-                );
-                historySyncFinishTimer.restart();
-            }
-        }
-    }
-
-    // Hidden WebEngineView sharing root.webProfile to extract authenticated ytInitialData
-    WebEngineView {
-        id: subScraperWebView
-        visible: false
-        width: 1
-        height: 1
-        property string scrapeMode: "channels"
-        property string scrapeChannelId: ""
-
-        Binding on profile {
-            value: root.webProfile
-            when: root.webProfile !== null
-        }
-
-        Connections {
-            target: playerController
-            function onSubscriptionsFallbackRequested() {
-                subScraperWebView.scrapeMode = "channels";
-                subScraperWebView.url = "https://www.youtube.com/feed/channels?t=" + Date.now();
-            }
-            function onChannelVideosFallbackRequested(channelId, url) {
-                subScraperWebView.scrapeMode = "videos";
-                subScraperWebView.scrapeChannelId = channelId;
-                subScraperWebView.url = url;
-            }
-        }
-
-        onLoadingChanged: function(info) {
-            if (info.status === WebEngineView.LoadSucceededStatus && playerController.isSignedIn) {
-                var mode = subScraperWebView.scrapeMode;
-                var chId = subScraperWebView.scrapeChannelId;
-                subScraperWebView.runJavaScript("JSON.stringify(window.ytInitialData || {})", function(res) {
-                    if (!res || res.length <= 10) return;
-                    if (mode === "videos" && chId.length > 0) {
-                        playerController.parseChannelVideosJson(chId, res);
-                    } else {
-                        playerController.parseSubscriptionsJson(res);
-                    }
-                });
             }
         }
     }
@@ -339,53 +108,82 @@ RowLayout {
                 }
 
                 Button {
-                    text: "+"
+                    id: fcMoreBtn
+                    text: "⋮"
                     implicitWidth: 28
                     implicitHeight: 28
                     ToolTip.visible: hovered
-                    ToolTip.text: "Search & Add Channel"
+                    ToolTip.text: "Channel list actions"
                     background: Rectangle {
-                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
-                        border.color: "#3b82f6"
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        border.color: "#475569"
                         border.width: 1
                         radius: 6
                     }
                     contentItem: Text {
                         text: parent.text
-                        color: "#ffffff"
+                        color: "#f8fafc"
                         font.pixelSize: 15
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: addChannelDialog.open()
-                }
-
-                Button {
-                    text: playerController.subscriptionsLoading ? "..." : "↻"
-                    enabled: !playerController.subscriptionsLoading
-                    implicitWidth: 28
-                    implicitHeight: 28
-                    ToolTip.visible: hovered
-                    ToolTip.text: playerController.isSignedIn
-                                  ? "Import new subscriptions & refresh timestamps"
-                                  : "Refresh channel timestamps"
-                    background: Rectangle {
-                        color: parent.hovered ? "#334155" : "#1e293b"
-                        radius: 6
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: "#e2e8f0"
-                        font.pixelSize: 14
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    onClicked: playerController.refreshSubscriptions()
+                    onClicked: fcActionMenu.popup(fcMoreBtn, 0, fcMoreBtn.height + 2)
                 }
             }
 
-            // Compact header (Expand + Add Channel side-by-side)
+            // Shared 3-dot Menu for channel list operations (normal & compact header)
+            Menu {
+                id: fcActionMenu
+                MenuItem {
+                    text: "Add Channel"
+                    onTriggered: addChannelDialog.open()
+                }
+                MenuItem {
+                    text: playerController.subscriptionsLoading ? "Refreshing..." : "Refresh"
+                    enabled: !playerController.subscriptionsLoading
+                    onTriggered: playerController.refreshSubscriptions()
+                }
+                MenuItem {
+                    visible: playerController.isSignedIn
+                    height: visible ? implicitHeight : 0
+                    enabled: !playerController.subscriptionsLoading
+                    text: playerController.subscriptionsLoading ? "Syncing..." : "Sync Subscriptions"
+                    onTriggered: playerController.syncAccountSubscriptions()
+                }
+                MenuSeparator {}
+                Menu {
+                    id: tagFilterSubMenu
+                    title: playerController.selectedTag.length > 0
+                           ? ("Tag: " + playerController.selectedTag)
+                           : "Tag: All"
+
+                    MenuItem {
+                        text: "All"
+                        checkable: true
+                        checked: playerController.selectedTag.length === 0
+                        onTriggered: playerController.setSelectedTag("")
+                    }
+
+                    Instantiator {
+                        model: playerController.allTags
+                        delegate: MenuItem {
+                            text: modelData
+                            checkable: true
+                            checked: playerController.selectedTag.toLowerCase() === (modelData || "").toLowerCase()
+                            onTriggered: playerController.setSelectedTag(modelData)
+                        }
+                        onObjectAdded: function(index, object) {
+                            tagFilterSubMenu.insertItem(index + 1, object);
+                        }
+                        onObjectRemoved: function(index, object) {
+                            tagFilterSubMenu.removeItem(object);
+                        }
+                    }
+                }
+            }
+
+            // Compact header (Expand + 3-dot menu side-by-side)
             RowLayout {
                 visible: root.compactMode
                 Layout.fillWidth: true
@@ -414,104 +212,28 @@ RowLayout {
                 }
 
                 Button {
+                    id: fcCompactMoreBtn
                     Layout.fillWidth: true
-                    text: "+"
+                    text: "⋮"
                     implicitWidth: 32
                     implicitHeight: 28
                     ToolTip.visible: hovered
-                    ToolTip.text: "Search & Add Channel"
+                    ToolTip.text: "Channel list actions"
                     background: Rectangle {
-                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
-                        border.color: "#3b82f6"
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        border.color: "#475569"
                         border.width: 1
                         radius: 6
                     }
                     contentItem: Text {
                         text: parent.text
-                        color: "#ffffff"
+                        color: "#f8fafc"
                         font.pixelSize: 15
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: addChannelDialog.open()
-                }
-            }
-
-            // Tag filter dropdown ("All" by default)
-            ComboBox {
-                id: tagFilterCombo
-                visible: !root.compactMode
-                Layout.fillWidth: true
-                implicitHeight: 30
-                model: ["All"].concat(playerController.allTags)
-                currentIndex: {
-                    var sel = playerController.selectedTag;
-                    if (!sel || sel.length === 0) return 0;
-                    for (var i = 0; i < playerController.allTags.length; i++) {
-                        if (playerController.allTags[i].toLowerCase() === sel.toLowerCase()) {
-                            return i + 1;
-                        }
-                    }
-                    return 0;
-                }
-                onActivated: function(index) {
-                    var val = (index <= 0) ? "" : model[index];
-                    playerController.setSelectedTag(val);
-                }
-
-                background: Rectangle {
-                    color: "#1e293b"
-                    border.color: tagFilterCombo.activeFocus ? "#3b82f6" : "#334155"
-                    border.width: 1
-                    radius: 6
-                }
-
-                contentItem: Text {
-                    leftPadding: 10
-                    rightPadding: 24
-                    text: tagFilterCombo.currentIndex === 0
-                          ? "Tag: All"
-                          : ("Tag: " + tagFilterCombo.displayText)
-                    color: "#e2e8f0"
-                    font.pixelSize: 12
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                }
-
-                popup: Popup {
-                    y: tagFilterCombo.height + 2
-                    width: tagFilterCombo.width
-                    implicitHeight: Math.min(contentItem.implicitHeight + 8, 260)
-                    padding: 4
-                    background: Rectangle {
-                        color: "#0f172a"
-                        border.color: "#334155"
-                        border.width: 1
-                        radius: 8
-                    }
-                    contentItem: ListView {
-                        clip: true
-                        implicitHeight: contentHeight
-                        model: tagFilterCombo.popup.visible ? tagFilterCombo.delegateModel : null
-                        currentIndex: tagFilterCombo.highlightedIndex
-                    }
-                }
-
-                delegate: ItemDelegate {
-                    width: tagFilterCombo.width - 8
-                    height: 28
-                    contentItem: Text {
-                        text: modelData
-                        color: highlighted ? "#ffffff" : "#e2e8f0"
-                        font.pixelSize: 12
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                    }
-                    background: Rectangle {
-                        color: highlighted ? "#1e3a8a" : "transparent"
-                        radius: 5
-                    }
+                    onClicked: fcActionMenu.popup(fcCompactMoreBtn, 0, fcCompactMoreBtn.height + 2)
                 }
             }
 
@@ -658,12 +380,20 @@ RowLayout {
                     id: chScrollBar
                     visible: !root.compactMode
                     policy: root.compactMode ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
-                    active: !root.compactMode
-                    width: root.compactMode ? 0 : 8
+                    active: hovered || pressed || channelsListView.moving
+                    width: root.compactMode ? 0 : 7
+                    padding: 1
+                    background: Rectangle {
+                        color: "#1a1e293b"
+                        radius: 4
+                    }
                     contentItem: Rectangle {
-                        implicitWidth: 6
+                        implicitWidth: 5
                         radius: 3
-                        color: chScrollBar.pressed ? "#60a5fa" : "#475569"
+                        color: chScrollBar.pressed ? "#60a5fa" : (chScrollBar.hovered ? "#94a3b8" : "#475569")
+                        opacity: chScrollBar.active ? 0.95 : 0.45
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on color { ColorAnimation { duration: 120 } }
                     }
                 }
 
@@ -679,6 +409,7 @@ RowLayout {
                                                 && channelsListView.dragFromIndex !== index
                     property bool isExcluded: modelData.excludeFromLatest === true
                     property var chTags: modelData.tags || []
+                    property bool compactTooltipShown: false
                     height: root.compactMode ? 46 : (isPseudo ? 48 : (chTags.length > 0 ? 64 : 52))
                     radius: 8
                     opacity: isDraggingThis ? 0.35 : 1.0
@@ -707,12 +438,42 @@ RowLayout {
                         color: "#3b82f6"
                     }
 
+                    Timer {
+                        id: compactHoverTimer
+                        interval: 30000
+                        repeat: false
+                        onTriggered: {
+                            if (root.compactMode && chRowMouse.containsMouse) {
+                                chDelegate.compactTooltipShown = true;
+                            }
+                        }
+                    }
+
+                    ToolTip.visible: root.compactMode && chDelegate.compactTooltipShown
+                    ToolTip.text: modelData.title || ""
+
                     MouseArea {
                         id: chRowMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
+                        onEntered: {
+                            chDelegate.compactTooltipShown = false;
+                            if (root.compactMode) {
+                                compactHoverTimer.restart();
+                            }
+                        }
+                        onPositionChanged: {
+                            chDelegate.compactTooltipShown = false;
+                            if (root.compactMode) {
+                                compactHoverTimer.restart();
+                            }
+                        }
+                        onExited: {
+                            compactHoverTimer.stop();
+                            chDelegate.compactTooltipShown = false;
+                        }
                         onClicked: function(mouse) {
                             if (mouse.button === Qt.RightButton && !isPseudo) {
                                 fcChannelContextMenu.targetChannel = modelData;
@@ -774,16 +535,17 @@ RowLayout {
                         // Avatar or Pseudo-channel icon
                         Rectangle {
                             property bool isFavPseudo: modelData.id === playerController.favoritesChannelId
+                            property bool isHistPseudo: modelData.id === playerController.historyChannelId
                             Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
                             width: 34
                             height: 34
                             radius: isPseudo ? 8 : 17
-                            color: isFavPseudo ? "#854d0e" : (isPseudo ? "#4f46e5" : "#334155")
+                            color: isFavPseudo ? "#854d0e" : (isHistPseudo ? "#0f766e" : (isPseudo ? "#4f46e5" : "#334155"))
                             clip: true
 
                             Text {
                                 anchors.centerIn: parent
-                                text: parent.isFavPseudo ? "★" : (isPseudo ? "⚡" : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?"))
+                                text: parent.isFavPseudo ? "★" : (parent.isHistPseudo ? "↺" : (isPseudo ? "⚡" : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?")))
                                 color: parent.isFavPseudo ? "#facc15" : "#f8fafc"
                                 font.bold: true
                                 font.pixelSize: isPseudo ? 16 : 13
@@ -900,8 +662,8 @@ RowLayout {
         border.color: "#1e293b"
         border.width: 1
 
-        // Horizontal resize handle along the right edge
-        Rectangle {
+        // Horizontal resize handle along the right edge (8px grab area, 2px thin visual line)
+        Item {
             id: videosResizeHandle
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -909,9 +671,19 @@ RowLayout {
             anchors.rightMargin: -9
             width: 8
             z: 10
-            color: resizeMouse.containsMouse || resizeMouse.pressed ? "#38bdf8" : "transparent"
-            opacity: resizeMouse.containsMouse || resizeMouse.pressed ? 0.45 : 0.0
-            radius: 4
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.topMargin: 12
+                anchors.bottomMargin: 12
+                width: 2
+                radius: 1
+                color: resizeMouse.containsMouse || resizeMouse.pressed ? "#38bdf8" : "#1e293b"
+                opacity: resizeMouse.containsMouse || resizeMouse.pressed ? 0.85 : 0.0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+            }
 
             MouseArea {
                 id: resizeMouse
@@ -935,11 +707,15 @@ RowLayout {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 10
+            anchors.leftMargin: 10
+            anchors.topMargin: 10
+            anchors.bottomMargin: 10
+            anchors.rightMargin: 0
             spacing: 8
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.rightMargin: 10
                 property string selectedTitle: {
                     var list = playerController.followedChannels;
                     for (var i = 0; i < list.length; i++) {
@@ -1104,17 +880,25 @@ RowLayout {
                 ScrollBar.vertical: ScrollBar {
                     id: vidScrollBar
                     policy: ScrollBar.AsNeeded
-                    active: true
-                    width: 8
+                    active: hovered || pressed || videosListView.moving
+                    width: 7
+                    padding: 1
+                    background: Rectangle {
+                        color: "#1a1e293b"
+                        radius: 4
+                    }
                     contentItem: Rectangle {
-                        implicitWidth: 6
+                        implicitWidth: 5
                         radius: 3
-                        color: vidScrollBar.pressed ? "#60a5fa" : "#475569"
+                        color: vidScrollBar.pressed ? "#60a5fa" : (vidScrollBar.hovered ? "#94a3b8" : "#475569")
+                        opacity: vidScrollBar.active ? 0.95 : 0.45
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on color { ColorAnimation { duration: 120 } }
                     }
                 }
 
                 delegate: Rectangle {
-                    width: Math.max(0, videosListView.width - 12)
+                    width: Math.max(0, videosListView.width - 9)
                     height: 92
                     radius: 8
                     property bool isCurrentPlaying: playerController.isCasting && playerController.videoId === modelData.videoId
@@ -1124,27 +908,80 @@ RowLayout {
                         var _dep = playerController.favoriteVideosCount;
                         return playerController.isFavoriteVideo(modelData.videoId || "");
                     }
-                    color: isCurrentPlaying ? "#1e3a8a" : (vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered ? "#1e293b" : "#111827")
-                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered ? "#3b82f6" : "#1e293b")
+                    color: isCurrentPlaying ? "#1e3a8a" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#1e293b" : "#111827")
+                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#3b82f6" : "#1e293b")
                     border.width: 1
 
                     MouseArea {
                         id: vidMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        acceptedButtons: Qt.LeftButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: function(mouse) {
-                            if (mouse.button === Qt.RightButton) {
-                                latestVideoContextMenu.targetVideo = modelData;
-                                latestVideoContextMenu.isFavorite = playerController.isFavoriteVideo(modelData.videoId || "");
-                                latestVideoContextMenu.targetChannelId = modelData.channelId || "";
-                                latestVideoContextMenu.targetChannelTitle = modelData.channelTitle || "Channel";
-                                latestVideoContextMenu.popup();
-                                return;
-                            }
+                        onClicked: {
                             videosListView.forceActiveFocus();
                             playerController.manualCast(modelData.videoId);
+                        }
+                    }
+
+                    // 3-dot action menu at upper-right corner of the video item
+                    Button {
+                        id: vidMoreBtn
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 5
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        z: 10
+                        visible: true
+                        text: "⋮"
+                        background: Rectangle {
+                            color: parent.hovered ? "#334155" : "#0f172a"
+                            border.color: parent.hovered ? "#64748b" : "#334155"
+                            border.width: 1
+                            radius: 6
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: "#f8fafc"
+                            font.pixelSize: 14
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: vidActionMenu.popup(vidMoreBtn, -140, vidMoreBtn.height + 2)
+
+                        Menu {
+                            id: vidActionMenu
+                            MenuItem {
+                                text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
+                                onTriggered: playerController.toggleFavoriteVideo(modelData)
+                            }
+                            MenuItem {
+                                text: "Sync to local (" + remoteWatchedPct + "%)"
+                                enabled: playerController.isSignedIn && remoteWatchedPct > 0
+                                onTriggered: {
+                                    videosListView.savedContentY = videosListView.contentY;
+                                    videosListView.preserveScrollOnNextUpdate = true;
+                                    playerController.syncVideoProgressFromAccount(modelData.videoId || "");
+                                }
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                text: "Erase progress"
+                                enabled: watchedPct > 0
+                                onTriggered: {
+                                    videosListView.savedContentY = videosListView.contentY;
+                                    videosListView.preserveScrollOnNextUpdate = true;
+                                    playerController.eraseVideoProgress(modelData.videoId || "");
+                                }
+                            }
+                            MenuItem {
+                                visible: playerController.selectedChannelId === playerController.historyChannelId
+                                height: visible ? implicitHeight : 0
+                                text: "Remove from history"
+                                onTriggered: playerController.removeFromHistory(modelData.videoId || "")
+                            }
                         }
                     }
 
@@ -1152,9 +989,11 @@ RowLayout {
                         anchors.fill: parent
                         anchors.margins: 7
                         spacing: 10
+                        z: 1
 
                         // Thumbnail with Duration Badge & Watched Progress Bar
                         Rectangle {
+                            id: thumbBox
                             width: 124
                             height: 72
                             radius: 6
@@ -1166,6 +1005,10 @@ RowLayout {
                                 source: thumbnailCache.url(modelData.thumbnail || "")
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                            }
+
+                            HoverHandler {
+                                id: thumbHover
                             }
 
                             // Duration Badge
@@ -1212,6 +1055,7 @@ RowLayout {
                         ColumnLayout {
                             spacing: 3
                             Layout.fillWidth: true
+                            Layout.rightMargin: 28
 
                             Text {
                                 id: vidTitleText
@@ -1270,96 +1114,6 @@ RowLayout {
                                 color: isCurrentPlaying ? "#60a5fa" : (watchedPct >= 90 ? "#10b981" : "#f87171")
                                 font.pixelSize: 10
                                 font.bold: true
-                            }
-                        }
-
-                        // Right-side action buttons: Sync from account (top), Push to account (below), Favourite toggle
-                        ColumnLayout {
-                            Layout.alignment: Qt.AlignTop
-                            spacing: 4
-
-                            Button {
-                                id: vidSyncBtn
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                visible: playerController.isSignedIn && remoteWatchedPct > 0
-                                text: "⇣"
-                                ToolTip.visible: hovered
-                                ToolTip.text: "Sync progress from account (" + remoteWatchedPct + "%)"
-                                background: Rectangle {
-                                    color: parent.hovered ? "#1e3a8a" : "#0f172a"
-                                    border.color: remoteWatchedPct > watchedPct ? "#3b82f6" : "#475569"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: remoteWatchedPct > watchedPct ? "#93c5fd" : "#cbd5e1"
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: {
-                                    videosListView.savedContentY = videosListView.contentY;
-                                    videosListView.preserveScrollOnNextUpdate = true;
-                                    playerController.syncVideoProgressFromAccount(modelData.videoId || "");
-                                }
-                            }
-
-                            Button {
-                                id: vidPushBtn
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                visible: playerController.isSignedIn && watchedPct > 0
-                                text: "⇡"
-                                ToolTip.visible: hovered
-                                ToolTip.text: "Push local progress to account (" + watchedPct + "%)"
-                                background: Rectangle {
-                                    color: parent.hovered ? "#065f46" : "#0f172a"
-                                    border.color: watchedPct > remoteWatchedPct ? "#10b981" : "#475569"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: watchedPct > remoteWatchedPct ? "#6ee7b7" : "#cbd5e1"
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: {
-                                    videosListView.savedContentY = videosListView.contentY;
-                                    videosListView.preserveScrollOnNextUpdate = true;
-                                    playerController.syncVideoProgressToAccount(modelData.videoId || "");
-                                }
-                            }
-
-                            Button {
-                                id: vidFavBtn
-                                visible: isFavVideo || vidMouse.containsMouse || vidFavBtn.hovered || vidSyncBtn.hovered || vidPushBtn.hovered
-                                text: isFavVideo ? "★" : "☆"
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                ToolTip.visible: hovered
-                                ToolTip.text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
-                                background: Rectangle {
-                                    color: isFavVideo
-                                           ? (parent.hovered ? "#78350f" : "#451a03")
-                                           : (parent.hovered ? "#334155" : "#1e293b")
-                                    border.color: isFavVideo ? "#f59e0b" : "#475569"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: isFavVideo ? "#facc15" : "#cbd5e1"
-                                    font.pixelSize: 13
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: playerController.toggleFavoriteVideo(modelData)
                             }
                         }
                     }

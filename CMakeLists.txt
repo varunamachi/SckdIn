@@ -9,18 +9,27 @@ find_package(Qt6 REQUIRED COMPONENTS
     Core
     Qml
     Quick
-    Multimedia
     Sql
-    WebEngineCore
-    WebEngineQuick
     Network
     Widgets
 )
 
 find_package(Qt6 OPTIONAL_COMPONENTS DBus)
 
+find_package(PkgConfig)
+if(PkgConfig_FOUND)
+    pkg_check_modules(MPV mpv)
+endif()
+if(MPV_FOUND)
+    message(STATUS "libmpv found (${MPV_VERSION}) — native YouTube playback enabled")
+else()
+    message(WARNING "libmpv not found — building without native mpv renderer. Install mpv-devel (Fedora) or libmpv-dev (Debian/Ubuntu) for YouTube playback.")
+endif()
+
 set(CPP_SOURCES
     src/main.cpp
+    src/core/equalizercontroller.h
+    src/core/equalizercontroller.cpp
     src/core/mprisservice.h
     src/core/mprisservice.cpp
     src/core/serviceinterface.h
@@ -34,6 +43,8 @@ set(CPP_SOURCES
     src/services/youtube/followedchannelsdb.cpp
     src/services/youtube/loungeservice.h
     src/services/youtube/loungeservice.cpp
+    src/services/youtube/mpvvideoitem.h
+    src/services/youtube/mpvvideoitem.cpp
     src/services/youtube/playercontroller.h
     src/services/youtube/playercontroller.cpp
     src/services/audioaddict/audioaddictservice.h
@@ -56,28 +67,26 @@ set(QML_SOURCES
     qml/services/audioaddict/AudioAddictView.qml
 )
 
-set(WEB_ASSETS
-    web/player.html
-)
-
 set(DOC_FILES
     README.md
     ARCHITECTURE.md
     AGENTS.md
     new_plan.txt
-    flatpak/build-flatpak.sh
-    flatpak/in.amachi.SckdIn.desktop
-    flatpak/in.amachi.SckdIn.metainfo.xml
-    flatpak/in.amachi.SckdIn.svg
-    flatpak/in.amachi.SckdIn.yml
-    flatpak/README.md
+    packaging/appimage/AppRun
+    packaging/appimage/build-appimage.sh
+    packaging/appimage/README.md
+    packaging/flatpak/build-flatpak.sh
+    packaging/flatpak/in.amachi.SckdIn.desktop
+    packaging/flatpak/in.amachi.SckdIn.metainfo.xml
+    packaging/flatpak/in.amachi.SckdIn.svg
+    packaging/flatpak/in.amachi.SckdIn.yml
+    packaging/flatpak/README.md
 
 )
 
 qt_add_executable(SckdIn
     ${CPP_SOURCES}
     ${QML_SOURCES}
-    ${WEB_ASSETS}
     ${DOC_FILES}
     assets/audio-addict.svg
     assets/audio-addict-wtxt.svg
@@ -101,13 +110,17 @@ target_link_libraries(SckdIn PRIVATE
     Qt6::Core
     Qt6::Qml
     Qt6::Quick
-    Qt6::Multimedia
     Qt6::Sql
-    Qt6::WebEngineCore
-    Qt6::WebEngineQuick
     Qt6::Network
     Qt6::Widgets
 )
+
+if(MPV_FOUND)
+    target_include_directories(SckdIn PRIVATE ${MPV_INCLUDE_DIRS})
+    target_link_directories(SckdIn PRIVATE ${MPV_LIBRARY_DIRS})
+    target_link_libraries(SckdIn PRIVATE ${MPV_LIBRARIES})
+    target_compile_definitions(SckdIn PRIVATE HAVE_LIBMPV)
+endif()
 
 if(Qt6DBus_FOUND)
     target_link_libraries(SckdIn PRIVATE Qt6::DBus)
@@ -117,10 +130,10 @@ endif()
 # Install rules (used by Flatpak and system installs)
 include(GNUInstallDirs)
 install(TARGETS SckdIn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(DIRECTORY qml web assets DESTINATION ${CMAKE_INSTALL_DATADIR}/SckdIn)
-install(FILES flatpak/in.amachi.SckdIn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES flatpak/in.amachi.SckdIn.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
-install(FILES flatpak/in.amachi.SckdIn.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(DIRECTORY qml assets DESTINATION ${CMAKE_INSTALL_DATADIR}/SckdIn)
+install(FILES packaging/flatpak/in.amachi.SckdIn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/flatpak/in.amachi.SckdIn.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES packaging/flatpak/in.amachi.SckdIn.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 # QML import path for Qt Creator's QML language server
 set(QML_IMPORT_PATH "${CMAKE_SOURCE_DIR}/qml" CACHE STRING "QML import path" FORCE)

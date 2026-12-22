@@ -13,7 +13,7 @@ Right now this is heavily vibe coded, I intend to make it much more robust once 
 
 ## Building & Running
 
-You'll need **CMake (3.16+)**, a C++17 compiler, and **Qt 6** (Core, Qml, Quick, Multimedia, Sql, Network, Widgets, WebEngineCore, WebEngineQuick).
+You'll need **CMake (3.16+)**, a C++17 compiler, **Qt 6** (Core, Qml, Quick, Multimedia, Sql, Network, Widgets, optional DBus), **`libmpv`** (`mpv-devel` / `libmpv-dev`), and **`yt-dlp`**.
 
 ```bash
 cmake -B build
@@ -28,7 +28,7 @@ A few useful flags:
 
 Run `./build/SckdIn --help` to see all options. If you're using a firewall, allow UDP `1900` and TCP `8080` (or your custom port) for automatic discovery.
 
-For Flatpak packaging, see the `flatpak/` directory.
+For Flatpak and AppImage packaging, see the `packaging/` directory.
 
 ## How to Use
 

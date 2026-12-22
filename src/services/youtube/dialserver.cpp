@@ -436,18 +436,7 @@ void DialServer::handleHttpRequest(QTcpSocket *socket,
         }
 
         if (path == "/player.html" || path == "/web/player.html" || path == "/") {
-            const QString playerPath = resolvePlayerHtmlPath();
-            QFile f(playerPath);
-            if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
-                sendHttpResponse(socket, 404, "Not Found", "player.html not found", "text/plain");
-                return;
-            }
-            sendHttpResponse(socket,
-                             200,
-                             "OK",
-                             f.readAll(),
-                             "text/html; charset=utf-8",
-                             {{"Referrer-Policy", "strict-origin-when-cross-origin"}});
+            sendHttpResponse(socket, 200, "OK", "SckdIn DIAL receiver (native libmpv playback)", "text/plain; charset=utf-8");
             return;
         }
     } else if (method == "POST" && (path == "/apps/YouTube" || path == "/apps/YouTube/run")) {

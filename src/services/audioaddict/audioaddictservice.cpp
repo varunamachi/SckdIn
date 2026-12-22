@@ -8,10 +8,23 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QUrl>
+
+#ifdef HAVE_LIBMPV
+#include <clocale>
+
+namespace {
+void onAaMpvWakeup(void *ctx)
+{
+    auto *svc = static_cast<AudioAddictService *>(ctx);
+    QMetaObject::invokeMethod(svc, "onMpvEvents", Qt::QueuedConnection);
+}
+} // namespace
+#endif
 
 namespace {
 constexpr const char *kAllCategoryId = "__all__";
@@ -22,8 +35,6 @@ constexpr const char *kLikedTracksCategoryId = "__liked_tracks__";
 AudioAddictService::AudioAddictService(QObject *parent)
     : ServiceInterface(parent)
     , m_nam(new QNetworkAccessManager(this))
-    , m_player(new QMediaPlayer(this))
-    , m_audioOutput(new QAudioOutput(this))
     , m_trackPollTimer(new QTimer(this))
     , m_progressTimer(new QTimer(this))
 {
@@ -37,37 +48,29 @@ AudioAddictService::AudioAddictService(QObject *parent)
     };
     rebuildNetworksList();
 
-    m_player->setAudioOutput(m_audioOutput);
-    m_audioOutput->setVolume(m_volume / 100.0f);
-
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState st) {
-        const bool playing = (st == QMediaPlayer::PlayingState);
-        if (m_isPlaying != playing) {
-            m_isPlaying = playing;
-            emit isPlayingChanged(playing);
-            emit diagnosticsChanged();
+#ifdef HAVE_LIBMPV
+    std::setlocale(LC_NUMERIC, "C");
+    m_mpv = mpv_create();
+    if (m_mpv) {
+        mpv_set_option_string(m_mpv, "terminal", "no");
+        mpv_set_option_string(m_mpv, "msg-level", "all=warn");
+        mpv_set_option_string(m_mpv, "vid", "no");
+        mpv_set_option_string(m_mpv, "vo", "null");
+        mpv_set_option_string(m_mpv, "audio-buffer", "0.1");
+        mpv_set_option_string(m_mpv, "pulse-buffer", "50");
+        mpv_set_option_string(m_mpv, "network-timeout", "15");
+        mpv_set_option_string(m_mpv, "demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
+        double vol = static_cast<double>(m_volume);
+        mpv_set_option(m_mpv, "volume", MPV_FORMAT_DOUBLE, &vol);
+        mpv_observe_property(m_mpv, 0, "idle-active", MPV_FORMAT_FLAG);
+        mpv_observe_property(m_mpv, 0, "pause", MPV_FORMAT_FLAG);
+        mpv_set_wakeup_callback(m_mpv, onAaMpvWakeup, this);
+        if (mpv_initialize(m_mpv) < 0) {
+            mpv_terminate_destroy(m_mpv);
+            m_mpv = nullptr;
         }
-        if (playing) {
-            setError({});
-            setStatus(QString("Playing %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
-            emit playbackStarted();
-            if (!m_trackPollTimer->isActive()) {
-                m_trackPollTimer->start();
-            }
-            if (!m_progressTimer->isActive()) {
-                m_progressTimer->start();
-            }
-        } else if (st == QMediaPlayer::StoppedState) {
-            m_trackPollTimer->stop();
-            m_progressTimer->stop();
-        }
-    });
-
-    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &errStr) {
-        if (!errStr.isEmpty()) {
-            setError(QString("Stream error: %1").arg(errStr));
-        }
-    });
+    }
+#endif
 
     m_trackPollTimer->setInterval(20000);
     connect(m_trackPollTimer, &QTimer::timeout, this, &AudioAddictService::fetchCurrentTrack);
@@ -94,8 +97,126 @@ AudioAddictService::~AudioAddictService()
 {
     m_trackPollTimer->stop();
     m_progressTimer->stop();
-    m_player->stop();
+#ifdef HAVE_LIBMPV
+    if (m_mpv) {
+        mpv_terminate_destroy(m_mpv);
+        m_mpv = nullptr;
+    }
+#endif
 }
+
+void AudioAddictService::onMpvEvents()
+{
+#ifdef HAVE_LIBMPV
+    if (!m_mpv) {
+        return;
+    }
+    while (m_mpv) {
+        mpv_event *event = mpv_wait_event(m_mpv, 0);
+        if (!event || event->event_id == MPV_EVENT_NONE) {
+            break;
+        }
+        handleMpvEvent(event);
+    }
+#endif
+}
+
+#ifdef HAVE_LIBMPV
+void AudioAddictService::handleMpvEvent(mpv_event *event)
+{
+    if (!event) {
+        return;
+    }
+    if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
+        auto *prop = static_cast<mpv_event_property *>(event->data);
+        if (!prop || !prop->name || prop->format != MPV_FORMAT_FLAG) {
+            return;
+        }
+        const QByteArray name(prop->name);
+        if (name == "idle-active") {
+            const bool idle = (*static_cast<int *>(prop->data) != 0);
+            if (idle && m_isPlaying) {
+                m_isPlaying = false;
+                m_trackPollTimer->stop();
+                m_progressTimer->stop();
+                emit isPlayingChanged(false);
+                emit diagnosticsChanged();
+            }
+        }
+    } else if (event->event_id == MPV_EVENT_START_FILE) {
+        if (!m_isPlaying) {
+            m_isPlaying = true;
+            emit isPlayingChanged(true);
+            emit diagnosticsChanged();
+        }
+        setError({});
+        setStatus(QString("Playing %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
+        emit playbackStarted();
+        if (!m_trackPollTimer->isActive()) {
+            m_trackPollTimer->start();
+        }
+        if (!m_progressTimer->isActive()) {
+            m_progressTimer->start();
+        }
+    } else if (event->event_id == MPV_EVENT_END_FILE) {
+        auto *ef = static_cast<mpv_event_end_file *>(event->data);
+        if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
+            setError(QStringLiteral("Stream error: %1").arg(QString::fromUtf8(mpv_error_string(ef->error))));
+        }
+    }
+}
+
+void AudioAddictService::playStreamUrl(const QUrl &url)
+{
+    if (!m_mpv) {
+        setError(QStringLiteral("libmpv failed to initialize for AudioAddict playback."));
+        return;
+    }
+    if (!m_audioFilter.isEmpty()) {
+        const QByteArray af = m_audioFilter.toUtf8();
+        const char *afPtr = af.constData();
+        mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &afPtr);
+    } else {
+        const char *empty = "";
+        mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &empty);
+    }
+    const QByteArray urlUtf8 = url.toString().toUtf8();
+    const char *cmd[] = {"loadfile", urlUtf8.constData(), "replace", nullptr};
+    mpv_command_async(m_mpv, 0, cmd);
+    int pauseFlag = 0;
+    mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
+
+    if (!m_isPlaying) {
+        m_isPlaying = true;
+        emit isPlayingChanged(true);
+        emit diagnosticsChanged();
+    }
+    setError({});
+    setStatus(QString("Playing %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
+    emit playbackStarted();
+    if (!m_trackPollTimer->isActive()) {
+        m_trackPollTimer->start();
+    }
+    if (!m_progressTimer->isActive()) {
+        m_progressTimer->start();
+    }
+}
+
+void AudioAddictService::stopMpv()
+{
+    if (m_mpv) {
+        const char *cmd[] = {"stop", nullptr};
+        mpv_command_async(m_mpv, 0, cmd);
+    }
+    if (m_isPlaying) {
+        m_isPlaying = false;
+        emit isPlayingChanged(false);
+        emit diagnosticsChanged();
+    }
+    m_trackPollTimer->stop();
+    m_progressTimer->stop();
+}
+#endif
 
 void AudioAddictService::setAssetsBaseDir(const QString &assetsDir)
 {
@@ -1107,8 +1228,11 @@ void AudioAddictService::resolveAndPlayStream(const QString &networkKey, const Q
         if (ctype.startsWith("audio/") || ctype.contains("mpeg") || ctype.contains("aac") || ctype.contains("ogg")) {
             const QUrl finalUrl = reply->url();
             reply->abort();
-            m_player->setSource(finalUrl);
-            m_player->play();
+#ifdef HAVE_LIBMPV
+            playStreamUrl(finalUrl);
+#else
+            setError(QStringLiteral("libmpv is not compiled into this build."));
+#endif
         }
     });
 
@@ -1138,8 +1262,11 @@ void AudioAddictService::resolveAndPlayStream(const QString &networkKey, const Q
         }
 
         const QUrl finalPlayUrl = resolvedUrl.isEmpty() ? reply->url() : QUrl(resolvedUrl);
-        m_player->setSource(finalPlayUrl);
-        m_player->play();
+#ifdef HAVE_LIBMPV
+        playStreamUrl(finalPlayUrl);
+#else
+        setError(QStringLiteral("libmpv is not compiled into this build."));
+#endif
     });
 }
 
@@ -1201,9 +1328,14 @@ void AudioAddictService::togglePlayPause()
 {
     if (m_isPlaying) {
         // Stop (not pause) so live radio closes the PipeWire/PulseAudio sink and clears the taskbar audio indicator
+#ifdef HAVE_LIBMPV
+        stopMpv();
+#else
         m_trackPollTimer->stop();
-        m_player->stop();
-        m_player->setSource(QUrl());
+        m_progressTimer->stop();
+        m_isPlaying = false;
+        emit isPlayingChanged(false);
+#endif
         setStatus(QString("Paused %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
     } else if (!m_currentChannelKey.isEmpty() && !m_currentChannelNetworkKey.isEmpty()) {
         emit playbackStarted();
@@ -1215,18 +1347,28 @@ void AudioAddictService::togglePlayPause()
 void AudioAddictService::pausePlayback()
 {
     if (m_isPlaying) {
+#ifdef HAVE_LIBMPV
+        stopMpv();
+#else
         m_trackPollTimer->stop();
-        m_player->stop();
-        m_player->setSource(QUrl());
+        m_progressTimer->stop();
+        m_isPlaying = false;
+        emit isPlayingChanged(false);
+#endif
         setStatus(QString("Paused %1 (%2)").arg(m_currentChannelName, currentChannelNetworkName()));
     }
 }
 
 void AudioAddictService::stop()
 {
+#ifdef HAVE_LIBMPV
+    stopMpv();
+#else
     m_trackPollTimer->stop();
-    m_player->stop();
-    m_player->setSource(QUrl());
+    m_progressTimer->stop();
+    m_isPlaying = false;
+    emit isPlayingChanged(false);
+#endif
     setStatus(QStringLiteral("Stopped."));
 }
 
@@ -1235,7 +1377,24 @@ void AudioAddictService::setVolume(int vol)
     const int clamped = qBound(0, vol, 100);
     if (m_volume != clamped) {
         m_volume = clamped;
-        m_audioOutput->setVolume(m_volume / 100.0f);
+#ifdef HAVE_LIBMPV
+        if (m_mpv) {
+            double d = static_cast<double>(m_volume);
+            mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &d);
+        }
+#endif
         emit volumeChanged(m_volume);
     }
+}
+
+void AudioAddictService::setAudioFilter(const QString &af)
+{
+    m_audioFilter = af;
+#ifdef HAVE_LIBMPV
+    if (m_mpv) {
+        const QByteArray utf8 = m_audioFilter.toUtf8();
+        const char *str = utf8.constData();
+        mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &str);
+    }
+#endif
 }

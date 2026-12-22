@@ -2,13 +2,11 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import QtWebEngine
 
 RowLayout {
     id: root
     spacing: 12
 
-    property var webProfile: null
     property string activeSection: "general" // "general" | "services" | "youtube"
     property string statusText: ""
     property bool statusIsError: false
@@ -52,77 +50,12 @@ RowLayout {
         onAccepted: root.setFeedback(playerController.importConfigJson(selectedFile.toString()))
     }
 
-    // Embedded YouTube Sign-In Window sharing the app's persistent WebEngineProfile
-    Window {
-        id: signInWindow
-        width: 520
-        height: 700
-        title: "Sign in to YouTube - " + playerController.deviceName
-        color: "#0f172a"
-        visible: false
-
-        onVisibleChanged: {
-            if (visible) {
-                // Force fresh Google sign-in page instead of redirecting to cached YouTube history
-                signInWebView.url = "https://accounts.google.com/ServiceLogin?service=youtube&passive=false&uilel=3&hl=en&continue="
-                                    + encodeURIComponent("https://www.youtube.com/");
-            }
-        }
-
-        Connections {
-            target: playerController
-            function onIsSignedInChanged(signedIn) {
-                if (signedIn && signInWindow.visible) {
-                    signInWindow.close();
-                }
-            }
-        }
-
-        function checkYouTubeLogin() {
-            var s = signInWebView.url.toString();
-            if (s.indexOf("https://www.youtube.com") !== 0) {
-                return;
-            }
-            playerController.recheckCookies();
-            if (playerController.isSignedIn) {
-                signInWindow.close();
-                return;
-            }
-            signInWebView.runJavaScript(
-                "(function() {" +
-                "  try {" +
-                "    if (window.ytcfg && typeof window.ytcfg.get === 'function' && window.ytcfg.get('LOGGED_IN') === true) return true;" +
-                "    if (document.cookie && document.cookie.indexOf('LOGIN_INFO=') !== -1) return true;" +
-                "    if (document.querySelector('#avatar-btn, button#avatar-btn, ytd-topbar-menu-button-renderer img#img')) return true;" +
-                "  } catch (e) {}" +
-                "  return false;" +
-                "})()",
-                function(loggedIn) {
-                    if (loggedIn) {
-                        playerController.confirmSignedInFromWebView();
-                        signInWindow.close();
-                    }
-                }
-            );
-        }
-
-        WebEngineView {
-            id: signInWebView
-            anchors.fill: parent
-            url: "about:blank"
-            Binding on profile {
-                value: root.webProfile
-                when: root.webProfile !== null
-            }
-            onUrlChanged: function(url) {
-                signInWindow.checkYouTubeLogin();
-            }
-            onLoadingChanged: function(info) {
-                if (info.status === WebEngineView.LoadSucceededStatus) {
-                    signInWindow.checkYouTubeLogin();
-                }
-            }
-        }
+    FileDialog {
+        id: importCookiesDialog
+        title: "Import YouTube cookies.txt (Netscape format)"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Cookie files (*.txt)", "All files (*)"]
+        onAccepted: root.setFeedback(playerController.importCookiesFromFile(selectedFile.toString()))
     }
 
     // Left Sub-Navigation Panel inside Settings
@@ -811,19 +744,20 @@ RowLayout {
 
                             Text {
                                 text: playerController.isSignedIn
-                                      ? "Signed in. Video progress is synced with your YouTube account and also stored locally (last 1000 videos). New account subscriptions are added to your local Followed Channels list."
-                                      : "Signed out. Local video progress is still saved for the last 1000 videos. Sign in to also sync progress with your YouTube account (saved sessions sign in automatically on startup)."
+                                      ? "Signed in via imported YouTube cookies. Saved locally for subscriptions, progress checks, and yt-dlp."
+                                      : "Sign in using your system default browser, then click \"Import from Browser\" (uses yt-dlp) or import a Netscape cookies.txt file."
                                 color: "#94a3b8"
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
                             }
 
-                            RowLayout {
+                            Flow {
+                                Layout.fillWidth: true
                                 spacing: 10
                                 Button {
                                     visible: !playerController.isSignedIn
-                                    text: "Sign in to YouTube"
+                                    text: "Sign in in Browser"
                                     implicitHeight: 34
                                     leftPadding: 14
                                     rightPadding: 14
@@ -842,9 +776,54 @@ RowLayout {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                     onClicked: {
-                                        signInWindow.show();
-                                        signInWindow.raise();
+                                        playerController.openBrowserLogin();
+                                        root.setFeedback("Opened YouTube login in your default browser. After signing in, click \"Import from Browser\".");
                                     }
+                                }
+
+                                Button {
+                                    visible: !playerController.isSignedIn
+                                    text: "Import from Browser"
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#047857" : "#065f46"
+                                        border.color: "#10b981"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#ecfdf5"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: root.setFeedback(playerController.importCookiesFromBrowser(""))
+                                }
+
+                                Button {
+                                    visible: !playerController.isSignedIn
+                                    text: "Import cookies.txt"
+                                    implicitHeight: 34
+                                    leftPadding: 12
+                                    rightPadding: 12
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: importCookiesDialog.open()
                                 }
 
                                 Rectangle {
@@ -861,35 +840,6 @@ RowLayout {
                                         spacing: 6
                                         Text { text: "✓"; color: "#6ee7b7"; font.bold: true }
                                         Text { text: "Signed In"; color: "#6ee7b7"; font.pixelSize: 12; font.bold: true }
-                                    }
-                                }
-
-                                Button {
-                                    visible: playerController.isSignedIn
-                                    enabled: !playerController.subscriptionsLoading
-                                    text: playerController.subscriptionsLoading ? "Syncing..." : "Sync Subscriptions to FC"
-                                    implicitHeight: 32
-                                    leftPadding: 12
-                                    rightPadding: 12
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: "One-way import: adds new YouTube subscriptions to local Followed Channels without removing existing ones"
-                                    background: Rectangle {
-                                        color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
-                                        border.color: parent.enabled ? "#3b82f6" : "#334155"
-                                        border.width: 1
-                                        radius: 6
-                                    }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: parent.enabled ? "#ffffff" : "#64748b"
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    onClicked: {
-                                        playerController.syncAccountSubscriptions();
-                                        root.setFeedback("Syncing new subscriptions from your YouTube account...");
                                     }
                                 }
 
@@ -913,6 +863,112 @@ RowLayout {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                     onClicked: playerController.signOut()
+                                }
+                            }
+                        }
+                    }
+
+                    // yt-dlp Updater Card (works in dev, Flatpak, and AppImage via writable AppDataLocation)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: ytdlpCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: ytdlpCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "yt-dlp Engine"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: "Active version: " + (playerController.ytdlpVersion || "checking...")
+                                      + (playerController.ytdlpPath.length > 0 ? "  (" + playerController.ytdlpPath + ")" : "")
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WrapAnywhere
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: "Updates download to your writable app data directory so it works reliably on dev builds, Flatpak, and AppImage."
+                                color: "#64748b"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Button {
+                                enabled: !playerController.ytdlpUpdating
+                                text: playerController.ytdlpUpdating ? "Updating yt-dlp..." : "Check / Update yt-dlp"
+                                implicitHeight: 34
+                                leftPadding: 14
+                                rightPadding: 14
+                                background: Rectangle {
+                                    color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
+                                    border.color: parent.enabled ? "#3b82f6" : "#334155"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.enabled ? "#ffffff" : "#64748b"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    playerController.checkAndUpdateYtdlp(false);
+                                    root.setFeedback("Checking GitHub for the latest yt-dlp release...");
+                                }
+                            }
+                        }
+                    }
+
+                    // Playback Jump Step Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: seekCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: seekCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "Player Seek Step"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            RowLayout {
+                                spacing: 10
+                                Text {
+                                    text: "Jump forward / backward step (seconds):"
+                                    color: "#cbd5e1"
+                                    font.pixelSize: 12
+                                }
+                                SpinBox {
+                                    from: 1
+                                    to: 300
+                                    value: playerController.seekStepSeconds
+                                    onValueModified: playerController.setSeekStepSeconds(value)
                                 }
                             }
                         }
@@ -1315,6 +1371,63 @@ RowLayout {
                                         settingsDifmKeyField.text = "";
                                         root.setFeedback("AudioAddict Listen Key removed.");
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // AudioAddict Thumbnail Cache Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: aaCacheCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: aaCacheCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "Thumbnail Cache"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            Text {
+                                text: "AudioAddict channel thumbnails are cached permanently in memory and on disk so they don't need to be re-downloaded. Clear the cache to force fresh downloads."
+                                color: "#94a3b8"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Button {
+                                text: "Invalidate AA Thumbnail Cache"
+                                implicitHeight: 34
+                                leftPadding: 14
+                                rightPadding: 14
+                                background: Rectangle {
+                                    color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                    border.color: "#7f1d1d"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#fca5a5"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    var removed = thumbnailCache.clearAudioAddictCache();
+                                    root.setFeedback("Cleared AudioAddict thumbnail cache (" + removed + " disk file(s) removed).");
                                 }
                             }
                         }
