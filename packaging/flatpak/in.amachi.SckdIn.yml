@@ -1,0 +1,133 @@
+app-id: in.amachi.SckdIn
+runtime: org.kde.Platform
+runtime-version: '6.8'
+sdk: org.kde.Sdk
+command: SckdIn
+
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --own-name=org.mpris.MediaPlayer2.SckdIn
+  - --filesystem=~/.mozilla/firefox:ro
+  - --filesystem=~/.config/google-chrome:ro
+  - --filesystem=~/.config/chromium:ro
+  - --filesystem=~/.config/BraveSoftware/Brave-Browser:ro
+  - --filesystem=~/.config/microsoft-edge:ro
+  - --filesystem=~/.config/vivaldi:ro
+  - --filesystem=~/.var/app/org.mozilla.firefox/.mozilla/firefox:ro
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+
+modules:
+  - name: libass
+    buildsystem: autotools
+    config-opts:
+      - --disable-static
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.3/libass-0.17.3.tar.xz
+        sha256: eae425da50f0015c21f7b3a9c7262a910f0218af469e22e2931462fed3c50959
+
+  - name: python3-jinja2
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/python3.12/site-packages
+      - cp -r src/jinja2 /app/lib/python3.12/site-packages/jinja2
+    sources:
+      - type: archive
+        url: https://files.pythonhosted.org/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz
+        sha256: 0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+      - -Ddemos=false
+      - -Dvulkan=disabled
+      - -Dopengl=disabled
+      - -Dshaderc=disabled
+      - -Dglslang=disabled
+      - -Dlcms=disabled
+      - -Ddovi=disabled
+    sources:
+      - type: archive
+        url: https://code.videolan.org/videolan/libplacebo/-/archive/v7.349.0/libplacebo-v7.349.0.tar.gz
+        sha256: 79120e685a1836344b51b13b6a5661622486a84e4d4a35f6c8d01679a20fbc86
+
+  - name: lua52
+    buildsystem: simple
+    build-commands:
+      - make MYCFLAGS="-fPIC" linux -j$(nproc)
+      - make INSTALL_TOP=/app install
+      - mkdir -p /app/lib/pkgconfig
+      - |
+        cat > /app/lib/pkgconfig/lua52.pc <<'EOF'
+        prefix=/app
+        exec_prefix=${prefix}
+        libdir=${exec_prefix}/lib
+        includedir=${prefix}/include
+        Name: Lua
+        Description: An Extensible Extension Language
+        Version: 5.2.4
+        Libs: -L${libdir} -llua -lm -ldl
+        Cflags: -I${includedir}
+        EOF
+    sources:
+      - type: archive
+        url: https://www.lua.org/ftp/lua-5.2.4.tar.gz
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+
+  - name: libmpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dmanpage-build=disabled
+      - -Dbuild-date=false
+      - -Dalsa=disabled
+      - -Dpipewire=enabled
+      - -Dpulse=enabled
+      - -Dwayland=disabled
+      - -Dx11=disabled
+      - -Dgl=enabled
+      - -Dlua=lua52
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.39.0.tar.gz
+        sha256: 2ca92437affb62c2b559b4419ea4785c70d023590500e8a52e95ea3ab4554683
+
+  - name: yt-dlp
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 yt-dlp /app/bin/yt-dlp
+    sources:
+      - type: file
+        url: https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp
+        dest-filename: yt-dlp
+        sha256: 64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf
+
+  - name: SckdIn
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSCKDIN_SOURCE_DIR=/app/share/SckdIn
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - build
+          - build-*
+          - .git
+          - .qtcreator
+          - packaging/flatpak/build-dir
+          - packaging/flatpak/repo
+          - packaging/flatpak/.flatpak-builder
+          - packaging/appimage/AppDir
+          - packaging/appimage/build

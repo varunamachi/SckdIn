@@ -4,7 +4,6 @@ import QtQuick.Layouts
 
 Item {
     id: root
-    property var webProfile: null
 
     Rectangle {
         anchors.fill: parent

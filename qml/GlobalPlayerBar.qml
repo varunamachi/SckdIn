@@ -47,7 +47,8 @@ Rectangle {
     property bool captionMenuOpen: false
     property bool speedMenuOpen: false
     property bool aaQualityMenuOpen: false
-    readonly property bool anyMenuOpen: chapterMenuOpen || qualityMenuOpen || captionMenuOpen || speedMenuOpen || aaQualityMenuOpen
+    property bool eqMenuOpen: false
+    readonly property bool anyMenuOpen: chapterMenuOpen || qualityMenuOpen || captionMenuOpen || speedMenuOpen || aaQualityMenuOpen || eqMenuOpen
 
     function closeAllMenus() {
         chapterMenuOpen = false;
@@ -55,6 +56,7 @@ Rectangle {
         captionMenuOpen = false;
         speedMenuOpen = false;
         aaQualityMenuOpen = false;
+        eqMenuOpen = false;
     }
 
     // Dismiss any open player-bar popup when the window loses focus
@@ -89,11 +91,13 @@ Rectangle {
                                 || inside(qualityDrawer)
                                 || inside(captionDrawer)
                                 || inside(chapterDrawer)
+                                || inside(eqDrawer)
                                 || (root.aaQualityMenuOpen && inside(aaQualityBtn))
                                 || (root.speedMenuOpen && inside(speedBtn))
                                 || (root.qualityMenuOpen && inside(qualityBtn))
                                 || (root.captionMenuOpen && inside(captionBtn))
-                                || (root.chapterMenuOpen && inside(chapterBtn));
+                                || (root.chapterMenuOpen && inside(chapterBtn))
+                                || (root.eqMenuOpen && (inside(aaEqBtn) || inside(ytEqBtn)));
                 if (!insideAny) {
                     root.closeAllMenus();
                 }
@@ -481,6 +485,36 @@ Rectangle {
                 onClicked: root.aaQualityMenuOpen = !root.aaQualityMenuOpen
             }
 
+            Button {
+                id: aaEqBtn
+                text: "EQ"
+                implicitHeight: 28
+                implicitWidth: 36
+                ToolTip.visible: hovered
+                ToolTip.text: "10-band Audio Equalizer"
+                background: Rectangle {
+                    color: (root.eqMenuOpen || equalizerController.enabled)
+                           ? "#0c4a6e"
+                           : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: (root.eqMenuOpen || equalizerController.enabled) ? "#38bdf8" : "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: equalizerController.enabled ? "#7dd3fc" : "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.eqMenuOpen;
+                    root.closeAllMenus();
+                    root.eqMenuOpen = next;
+                }
+            }
+
             Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
 
             Slider {
@@ -688,15 +722,17 @@ Rectangle {
                 }
             }
 
-            // Rewind 10s
+            // Rewind
             Button {
-                text: "⟲ 10s"
-                font.pixelSize: 12
-                implicitWidth: 56
+                text: "⟲"
+                font.pixelSize: 16
+                implicitWidth: 34
                 implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: "Jump back " + playerController.seekStepSeconds + "s"
                 background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
                 contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                onClicked: playerController.seek(Math.max(0, playerController.currentTime - 10))
+                onClicked: playerController.seek(Math.max(0, playerController.currentTime - playerController.seekStepSeconds))
             }
 
             // Play / Pause
@@ -711,15 +747,17 @@ Rectangle {
                 onClicked: playerController.togglePlay()
             }
 
-            // Forward 10s
+            // Forward
             Button {
-                text: "10s ⟳"
-                font.pixelSize: 12
-                implicitWidth: 56
+                text: "⟳"
+                font.pixelSize: 16
+                implicitWidth: 34
                 implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: "Jump forward " + playerController.seekStepSeconds + "s"
                 background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
                 contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                onClicked: playerController.seek(Math.min(playerController.duration, playerController.currentTime + 10))
+                onClicked: playerController.seek(Math.min(playerController.duration, playerController.currentTime + playerController.seekStepSeconds))
             }
 
             // Thumbnail + Title / Subtitle (takes remaining middle space with padding, click to jump to YouTube view)
@@ -960,6 +998,37 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: playerController.toggleCurrentVideoFavorite()
+            }
+
+            // Equalizer Toggle
+            Button {
+                id: ytEqBtn
+                text: "EQ"
+                font.pixelSize: 11
+                implicitWidth: 36
+                implicitHeight: 32
+                ToolTip.visible: hovered
+                ToolTip.text: "10-band Audio Equalizer"
+                background: Rectangle {
+                    color: (root.eqMenuOpen || equalizerController.enabled)
+                           ? "#7f1d1d"
+                           : (parent.hovered ? "#1e293b" : "#0f172a")
+                    radius: 8
+                    border.color: (root.eqMenuOpen || equalizerController.enabled) ? "#ef4444" : "#334155"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: equalizerController.enabled ? "#fca5a5" : "#e2e8f0"
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.eqMenuOpen;
+                    root.closeAllMenus();
+                    root.eqMenuOpen = next;
+                }
             }
 
             // Open in Browser
@@ -1402,6 +1471,228 @@ Rectangle {
                         onClicked: {
                             playerController.seek(modelData.startTime);
                             root.chapterMenuOpen = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== Shared 10-Band Audio Equalizer Popup ========
+    Rectangle {
+        id: eqDrawer
+        visible: root.eqMenuOpen
+        width: 660
+        height: 316
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        z: 60
+        radius: 12
+        color: "#0f172a"
+        border.color: equalizerController.enabled ? (root.showYouTube ? "#ef4444" : "#38bdf8") : "#475569"
+        border.width: 1
+
+        property bool showSaveInput: false
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Text {
+                    text: "Equalizer (10-Band)"
+                    color: "#f8fafc"
+                    font.pixelSize: 14
+                    font.bold: true
+                }
+
+                CheckBox {
+                    text: equalizerController.enabled ? "On" : "Off"
+                    checked: equalizerController.enabled
+                    onToggled: equalizerController.setEnabled(checked)
+                    contentItem: Text {
+                        leftPadding: parent.indicator.width + 6
+                        text: parent.text
+                        color: equalizerController.enabled ? "#6ee7b7" : "#94a3b8"
+                        font.pixelSize: 12
+                        font.bold: true
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ComboBox {
+                    id: eqPresetCombo
+                    implicitWidth: 146
+                    implicitHeight: 30
+                    model: equalizerController.presetNames
+                    currentIndex: Math.max(0, model.indexOf(equalizerController.preset))
+                    onActivated: equalizerController.applyPreset(currentText)
+                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 6 }
+                    contentItem: Text {
+                        leftPadding: 10
+                        text: eqPresetCombo.displayText
+                        color: "#e2e8f0"
+                        font.pixelSize: 12
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Button {
+                    text: "Save Preset"
+                    implicitHeight: 30
+                    leftPadding: 12
+                    rightPadding: 12
+                    background: Rectangle { color: parent.hovered ? "#1d4ed8" : "#1e3a8a"; border.color: "#3b82f6"; border.width: 1; radius: 6 }
+                    contentItem: Text { text: parent.text; color: "#eff6ff"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: {
+                        eqDrawer.showSaveInput = !eqDrawer.showSaveInput;
+                        if (eqDrawer.showSaveInput) eqPresetNameInput.forceActiveFocus();
+                    }
+                }
+
+                Button {
+                    visible: equalizerController.isCustomPreset(equalizerController.preset)
+                    text: "Delete"
+                    implicitHeight: 30
+                    leftPadding: 10
+                    rightPadding: 10
+                    background: Rectangle { color: parent.hovered ? "#991b1b" : "#450a0a"; border.color: "#ef4444"; border.width: 1; radius: 6 }
+                    contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: equalizerController.deleteCustomPreset(equalizerController.preset)
+                }
+
+                Button {
+                    text: "Reset"
+                    implicitHeight: 30
+                    leftPadding: 12
+                    rightPadding: 12
+                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                    contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: equalizerController.reset()
+                }
+            }
+
+            // Inline Save Custom Preset bar
+            RowLayout {
+                visible: eqDrawer.showSaveInput
+                Layout.fillWidth: true
+                spacing: 8
+
+                TextField {
+                    id: eqPresetNameInput
+                    Layout.fillWidth: true
+                    implicitHeight: 30
+                    placeholderText: "Custom preset name (e.g. Late Night)"
+                    color: "#f8fafc"
+                    placeholderTextColor: "#64748b"
+                    font.pixelSize: 12
+                    background: Rectangle { color: "#1e293b"; border.color: "#3b82f6"; border.width: 1; radius: 6 }
+                    onAccepted: savePresetConfirmBtn.clicked()
+                }
+
+                Button {
+                    id: savePresetConfirmBtn
+                    text: "Save"
+                    implicitHeight: 30
+                    leftPadding: 14
+                    rightPadding: 14
+                    background: Rectangle { color: parent.hovered ? "#047857" : "#065f46"; border.color: "#10b981"; border.width: 1; radius: 6 }
+                    contentItem: Text { text: parent.text; color: "#ecfdf5"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: {
+                        if (equalizerController.saveCustomPreset(eqPresetNameInput.text)) {
+                            eqPresetNameInput.text = "";
+                            eqDrawer.showSaveInput = false;
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Cancel"
+                    implicitHeight: 30
+                    leftPadding: 10
+                    rightPadding: 10
+                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                    contentItem: Text { text: parent.text; color: "#cbd5e1"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    onClicked: {
+                        eqPresetNameInput.text = "";
+                        eqDrawer.showSaveInput = false;
+                    }
+                }
+            }
+
+            // Static 10-band model with equal-width columns so controls span full width and never jump
+            Item {
+                id: eqBandsContainer
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.topMargin: 4
+
+                Row {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    Repeater {
+                        model: 10
+                        delegate: Item {
+                            width: eqBandsContainer.width / 10
+                            height: eqBandsContainer.height
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                Text {
+                                    id: bandValText
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: 48
+                                    horizontalAlignment: Text.AlignHCenter
+                                    property real currentGain: eqBandSlider.pressed ? eqBandSlider.value : equalizerController.gainAt(index)
+                                    text: (currentGain > 0 ? "+" : "") + currentGain.toFixed(1)
+                                    color: Math.abs(currentGain) < 0.05 ? "#64748b" : "#e2e8f0"
+                                    font.pixelSize: 11
+                                    font.family: "Monospace"
+                                }
+
+                                Slider {
+                                    id: eqBandSlider
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.fillHeight: true
+                                    orientation: Qt.Vertical
+                                    from: -12
+                                    to: 12
+                                    stepSize: 0.5
+                                    live: true
+                                    value: equalizerController.gainAt(index)
+                                    onMoved: equalizerController.setBandGain(index, value)
+
+                                    Connections {
+                                        target: equalizerController
+                                        function onChanged() {
+                                            if (!eqBandSlider.pressed) {
+                                                eqBandSlider.value = equalizerController.gainAt(index);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.preferredWidth: 40
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: equalizerController.bandLabel(index)
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+                            }
                         }
                     }
                 }

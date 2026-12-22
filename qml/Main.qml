@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
-import QtWebEngine
 import "services/youtube"
 import "services/audioaddict"
 
@@ -16,9 +15,6 @@ ApplicationWindow {
     title: playerController.deviceName + (playerController.isCasting ? " - Playing" : " - Standby")
     color: "#020617"
 
-    // Qt 6.9+ recommended disk-backed WebEngineProfile creation
-    property var sharedWebProfile: null
-    property var sharedTvProfile: null
     property string activeService: playerController.youtubeEnabled ? "youtube" : (playerController.difmEnabled ? "difm" : "settings")
 
     Connections {
@@ -29,34 +25,6 @@ ApplicationWindow {
             } else if (window.activeService === "difm" && !playerController.difmEnabled) {
                 window.activeService = playerController.youtubeEnabled ? "youtube" : "settings";
             }
-        }
-    }
-
-    WebEngineProfilePrototype {
-        id: profileProto
-        storageName: "SckdIn"
-        persistentStoragePath: playerController.webProfilePath
-        cachePath: playerController.webProfilePath + "/cache"
-        httpCacheType: WebEngineProfile.DiskHttpCache
-        persistentCookiesPolicy: WebEngineProfile.AllowPersistentCookies
-        Component.onCompleted: {
-            window.sharedWebProfile = profileProto.instance();
-            playerController.attachWebProfile(window.sharedWebProfile);
-        }
-    }
-
-    // Smart TV / Leanback profile for https://www.youtube.com/tv Android casting
-    WebEngineProfilePrototype {
-        id: tvProfileProto
-        storageName: "SckdIn-tv"
-        persistentStoragePath: playerController.webProfilePath + "-tv"
-        cachePath: playerController.webProfilePath + "-tv/cache"
-        httpCacheType: WebEngineProfile.DiskHttpCache
-        persistentCookiesPolicy: WebEngineProfile.AllowPersistentCookies
-        Component.onCompleted: {
-            var tvProfile = tvProfileProto.instance();
-            tvProfile.httpUserAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/94.0.4606.104 TV Safari/537.36";
-            window.sharedTvProfile = tvProfile;
         }
     }
 
@@ -118,7 +86,7 @@ ApplicationWindow {
                 anchors.bottomMargin: 10
                 spacing: 8
 
-                // App brand icon (flatpak/in.amachi.SckdIn.svg)
+                // App brand icon (packaging/flatpak/in.amachi.SckdIn.svg)
                 Item {
                     Layout.alignment: Qt.AlignHCenter
                     width: 34
@@ -376,7 +344,6 @@ ApplicationWindow {
                 id: subscriptionsPane
                 visible: window.visibility !== Window.FullScreen
                 Layout.fillHeight: true
-                webProfile: window.sharedWebProfile
             }
 
             Rectangle {
@@ -390,15 +357,12 @@ ApplicationWindow {
                     id: standbyView
                     anchors.fill: parent
                     visible: !playerController.isCasting
-                    webProfile: window.sharedWebProfile
                 }
 
                 PlayerView {
                     id: playerView
                     anchors.fill: parent
                     visible: playerController.isCasting
-                    webProfile: window.sharedWebProfile
-                    tvWebProfile: window.sharedTvProfile
                     isFullscreen: window.visibility === Window.FullScreen
                     onToggleFullscreenRequested: window.toggleFullscreen()
                 }
@@ -420,7 +384,6 @@ ApplicationWindow {
             visible: window.activeService === "settings"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            webProfile: window.sharedWebProfile
         }
 
         // Debug Screen

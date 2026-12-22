@@ -2,15 +2,17 @@
 
 #include "../../core/serviceinterface.h"
 
-#include <QAudioOutput>
 #include <QHash>
-#include <QMediaPlayer>
 #include <QNetworkAccessManager>
 #include <QSet>
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <functional>
+
+#ifdef HAVE_LIBMPV
+#include <mpv/client.h>
+#endif
 
 class FollowedChannelsDb;
 
@@ -137,6 +139,7 @@ public slots:
     void removeLikedTrack(const QString &trackKey);
     void stop();
     void setVolume(int vol);
+    void setAudioFilter(const QString &af);
 
 signals:
     void listenKeyChanged(const QString &key);
@@ -222,9 +225,19 @@ private:
     double m_currentTrackDuration = 0.0;
     int m_volume = 80;
 
+private slots:
+    void onMpvEvents();
+
+private:
+#ifdef HAVE_LIBMPV
+    void handleMpvEvent(mpv_event *event);
+    void playStreamUrl(const QUrl &url);
+    void stopMpv();
+    mpv_handle *m_mpv = nullptr;
+#endif
+    QString m_audioFilter;
+
     QNetworkAccessManager *m_nam = nullptr;
-    QMediaPlayer *m_player = nullptr;
-    QAudioOutput *m_audioOutput = nullptr;
     QTimer *m_trackPollTimer = nullptr;
     QTimer *m_progressTimer = nullptr;
     ConfigGetter m_getConfig;

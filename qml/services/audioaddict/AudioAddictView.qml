@@ -748,7 +748,7 @@ Rectangle {
                                 clip: true
                                 Image {
                                     anchors.fill: parent
-                                    source: thumbnailCache.url(modelData.art || "", "aa:" + (modelData.networkName || "") + ":" + (modelData.channelName || ""))
+                                    source: (thumbnailCache.cacheEpoch >= 0) ? thumbnailCache.url(modelData.art || "", "aa:" + (modelData.networkName || "") + ":" + (modelData.channelName || "")) : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     cache: true
@@ -939,7 +939,7 @@ Rectangle {
                                                     Image {
                                                         id: gfArt
                                                         anchors.fill: parent
-                                                        source: thumbnailCache.url(modelData.art || "", "aa:" + stationSection.sectionNetName + ":" + (modelData.name || ""))
+                                                        source: (thumbnailCache.cacheEpoch >= 0) ? thumbnailCache.url(modelData.art || "", "aa:" + stationSection.sectionNetName + ":" + (modelData.name || "")) : ""
                                                         fillMode: Image.PreserveAspectCrop
                                                         asynchronous: true
                                                         cache: true
@@ -1232,7 +1232,7 @@ Rectangle {
                                     Image {
                                         id: artImg
                                         anchors.fill: parent
-                                        source: thumbnailCache.url(modelData.art || "", "aa:" + audioAddictService.activeNetworkName + ":" + (modelData.name || ""))
+                                        source: (thumbnailCache.cacheEpoch >= 0) ? thumbnailCache.url(modelData.art || "", "aa:" + audioAddictService.activeNetworkName + ":" + (modelData.name || "")) : ""
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         cache: true

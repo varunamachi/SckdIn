@@ -1,9 +1,11 @@
+#include "core/equalizercontroller.h"
 #include "core/mprisservice.h"
 #include "core/serviceregistry.h"
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
 #include "services/youtube/dialserver.h"
 #include "services/youtube/loungeservice.h"
+#include "services/youtube/mpvvideoitem.h"
 #include "services/youtube/playercontroller.h"
 
 #include <QApplication>
@@ -24,37 +26,10 @@
 #include <QTimer>
 #include <QUrl>
 #include <QUuid>
-#include <QWebEngineUrlRequestInterceptor>
 #include <QWindow>
-#include <QtWebEngineQuick>
 
 #include <csignal>
 #include <iostream>
-
-class YouTubeHeaderInterceptor : public QWebEngineUrlRequestInterceptor
-{
-public:
-    explicit YouTubeHeaderInterceptor(int port = 8080, QObject *parent = nullptr)
-        : QWebEngineUrlRequestInterceptor(parent)
-        , m_port(port)
-    {
-    }
-
-    void setPort(int port) { m_port = port; }
-
-    void interceptRequest(QWebEngineUrlRequestInfo &info) override
-    {
-        const QString urlStr = info.requestUrl().toString();
-        if (urlStr.contains("/embed")
-            && (urlStr.contains("youtube.com") || urlStr.contains("youtube-nocookie.com"))) {
-            const QByteArray referer = QString("http://127.0.0.1:%1/").arg(m_port).toUtf8();
-            info.setHttpHeader("Referer", referer);
-        }
-    }
-
-private:
-    int m_port;
-};
 
 namespace {
 QString deviceConfigPath()
@@ -137,6 +112,7 @@ QString resolveMainQmlPath()
 {
     const QStringList candidates = {
         QDir(QCoreApplication::applicationDirPath()).filePath("qml/Main.qml"),
+        QDir(QCoreApplication::applicationDirPath()).filePath("../share/SckdIn/qml/Main.qml"),
         QDir::current().filePath("qml/Main.qml"),
 #ifdef SCKDIN_SOURCE_DIR
         QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("qml/Main.qml"),
@@ -152,11 +128,11 @@ QString resolveMainQmlPath()
 QString resolveAppIconPath()
 {
     const QStringList candidates = {
-        QDir(QCoreApplication::applicationDirPath()).filePath("flatpak/in.amachi.SckdIn.svg"),
+        QDir(QCoreApplication::applicationDirPath()).filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
         QDir(QCoreApplication::applicationDirPath()).filePath("../share/icons/hicolor/scalable/apps/in.amachi.SckdIn.svg"),
-        QDir::current().filePath("flatpak/in.amachi.SckdIn.svg"),
+        QDir::current().filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
 #ifdef SCKDIN_SOURCE_DIR
-        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("flatpak/in.amachi.SckdIn.svg"),
+        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
 #endif
     };
     for (const QString &p : candidates) {
@@ -206,13 +182,6 @@ QString resolveDifmIconPath()
 
 int main(int argc, char *argv[])
 {
-    if (!qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
-        qputenv("QTWEBENGINE_CHROMIUM_FLAGS",
-                "--no-sandbox --autoplay-policy=no-user-gesture-required --disable-features=ThirdPartyStoragePartitioning");
-    }
-
-    QtWebEngineQuick::initialize();
-
     QApplication app(argc, argv);
     app.setApplicationName("SckdIn");
     app.setOrganizationName("amachi.in");
@@ -276,6 +245,12 @@ int main(int argc, char *argv[])
     audioAddictService.setAssetsBaseDir(QFileInfo(effectiveAaIcon).absolutePath());
     audioAddictService.setIconPath(effectiveAaIcon);
     audioAddictService.setConfigStore(configGetter, configSetter);
+
+    EqualizerController equalizerController;
+    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
+                     &audioAddictService, &AudioAddictService::setAudioFilter);
+    equalizerController.setConfigStore(configGetter, configSetter);
+    equalizerController.setDatabase(controller.followedDb());
 
     ServiceRegistry serviceRegistry;
     serviceRegistry.setConfigStore(configGetter, configSetter);
@@ -387,10 +362,9 @@ int main(int argc, char *argv[])
     dialServer.start();
     controller.setDialPort(dialServer.port());
 
-    auto *headerInterceptor = new YouTubeHeaderInterceptor(dialServer.port(), &controller);
-    controller.setHeaderInterceptor(headerInterceptor);
-
     loungeService.initialize();
+
+    qmlRegisterType<MpvVideoItem>("SckdIn.Media", 1, 0, "MpvVideoItem");
 
     ThumbnailCache thumbnailCache;
     QQmlApplicationEngine engine;
@@ -399,6 +373,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("serviceRegistry", &serviceRegistry);
     engine.rootContext()->setContextProperty("playerController", &controller);
     engine.rootContext()->setContextProperty("audioAddictService", &audioAddictService);
+    engine.rootContext()->setContextProperty("equalizerController", &equalizerController);
     engine.load(QUrl::fromLocalFile(resolveMainQmlPath()));
 
     if (engine.rootObjects().isEmpty()) {

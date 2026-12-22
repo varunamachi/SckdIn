@@ -45,9 +45,14 @@ public:
     bool removeFavoriteVideo(const QString &videoId);
 
     void saveVideoProgress(const QString &videoId, double currentTime, double duration, int percentWatched);
+    bool deleteVideoProgress(const QString &videoId);
     QHash<QString, int> loadAllVideoProgress() const;
     QHash<QString, double> loadAllVideoProgressTimes() const;
     int videoProgressPercent(const QString &videoId) const;
+
+    QVariantList loadVideoHistory() const;
+    bool addVideoHistoryEntry(const QVariantMap &video);
+    bool removeVideoHistoryEntry(const QString &videoId);
 
     // Generic key-value store for all app & service configurations (keeps config file for db_path only)
     QString getConfigValue(const QString &key, const QString &defaultValue = QString()) const;
@@ -72,6 +77,11 @@ public:
 
     QHash<QString, QString> loadAaSelectedCategories() const;
     void saveAaSelectedCategory(const QString &networkKey, const QString &categoryId);
+
+    // Equalizer presets
+    QVariantList loadEqPresets() const;
+    bool upsertEqPreset(const QString &name, const QString &gainsJson, double preampDb = 0.0);
+    bool deleteEqPreset(const QString &name);
 
     QJsonObject exportToJson() const;
     bool importFromJson(const QJsonObject &root, int *importedChannels = nullptr, int *importedFavorites = nullptr);

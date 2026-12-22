@@ -10,11 +10,12 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QWebEngineUrlRequestInterceptor>
 
 class DialServer;
 class FollowedChannelsDb;
 class LoungeService;
+class QProcess;
+class QTimer;
 
 class PlayerController : public ServiceInterface
 {
@@ -29,7 +30,6 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY deviceNameChanged)
     Q_PROPERTY(QString localIp READ localIp NOTIFY localIpChanged)
     Q_PROPERTY(int dialPort READ dialPort NOTIFY dialPortChanged)
-    Q_PROPERTY(QString playerUrl READ playerUrl NOTIFY dialPortChanged)
     Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY pairingCodeChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(bool isCasting READ isCasting NOTIFY isCastingChanged)
@@ -53,9 +53,12 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QStringList allTags READ allTags NOTIFY allTagsChanged)
     Q_PROPERTY(QString selectedTag READ selectedTag NOTIFY selectedTagChanged)
     Q_PROPERTY(bool fcCompactMode READ fcCompactMode NOTIFY fcCompactModeChanged)
+    Q_PROPERTY(int seekStepSeconds READ seekStepSeconds WRITE setSeekStepSeconds NOTIFY seekStepSecondsChanged)
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
+    Q_PROPERTY(QString historyChannelId READ historyChannelId CONSTANT)
     Q_PROPERTY(int favoriteVideosCount READ favoriteVideosCount NOTIFY favoritesChanged)
+    Q_PROPERTY(int historyVideosCount READ historyVideosCount NOTIFY historyChanged)
     Q_PROPERTY(QVariantList favoriteVideos READ favoriteVideos NOTIFY favoritesChanged)
     Q_PROPERTY(bool currentVideoIsFavorite READ currentVideoIsFavorite NOTIFY favoritesChanged)
     Q_PROPERTY(QVariantList channelSearchResults READ channelSearchResults NOTIFY channelSearchResultsChanged)
@@ -76,7 +79,10 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QString browserHistoryStatus READ browserHistoryStatus NOTIFY browserHistoryStatusChanged)
     Q_PROPERTY(bool subscriptionsLoading READ subscriptionsLoading NOTIFY subscriptionsLoadingChanged)
     Q_PROPERTY(bool channelVideosLoading READ channelVideosLoading NOTIFY channelVideosLoadingChanged)
-    Q_PROPERTY(QString webProfilePath READ webProfilePath CONSTANT)
+    Q_PROPERTY(QString cookiesFilePath READ cookiesFilePath NOTIFY isSignedInChanged)
+    Q_PROPERTY(QString ytdlpPath READ ytdlpPath NOTIFY ytdlpInfoChanged)
+    Q_PROPERTY(QString ytdlpVersion READ ytdlpVersion NOTIFY ytdlpInfoChanged)
+    Q_PROPERTY(bool ytdlpUpdating READ ytdlpUpdating NOTIFY ytdlpInfoChanged)
     Q_PROPERTY(QStringList activeLogs READ activeLogs NOTIFY logsChanged)
     Q_PROPERTY(QString fullLogsText READ fullLogsText NOTIFY logsChanged)
 
@@ -102,7 +108,6 @@ public:
 
     void setDialServer(DialServer *dial) { m_dialServer = dial; }
     void setLoungeService(LoungeService *lounge) { m_loungeService = lounge; }
-    void setHeaderInterceptor(QWebEngineUrlRequestInterceptor *interceptor) { m_headerInterceptor = interceptor; }
     FollowedChannelsDb *followedDb() const { return m_followedDb; }
 
     QString videoId() const { return m_videoId; }
@@ -115,7 +120,6 @@ public:
     QString deviceName() const { return m_deviceName; }
     QString localIp() const { return m_localIp; }
     int dialPort() const { return m_dialPort; }
-    QString playerUrl() const { return QString("http://127.0.0.1:%1/player.html").arg(m_dialPort); }
     QString pairingCode() const { return m_pairingCode; }
     QString statusMessage() const { return m_statusMessage; }
     bool isCasting() const { return m_isCasting; }
@@ -139,9 +143,13 @@ public:
     QStringList allTags() const { return m_allTags; }
     QString selectedTag() const { return m_selectedTag; }
     bool fcCompactMode() const { return m_fcCompactMode; }
+    int seekStepSeconds() const { return m_seekStepSeconds; }
+    Q_INVOKABLE void setSeekStepSeconds(int seconds);
     QString allLatestChannelId() const;
     QString favoritesChannelId() const;
+    QString historyChannelId() const;
     int favoriteVideosCount() const { return m_favoriteVideoIds.size(); }
+    int historyVideosCount() const;
     QVariantList favoriteVideos() const;
     bool currentVideoIsFavorite() const { return !m_videoId.isEmpty() && m_favoriteVideoIds.contains(m_videoId); }
     QVariantList channelSearchResults() const { return m_channelSearchResults; }
@@ -162,7 +170,10 @@ public:
     QString browserHistoryStatus() const { return m_browserHistoryStatus; }
     bool subscriptionsLoading() const { return m_subscriptionsLoading; }
     bool channelVideosLoading() const { return m_channelVideosLoading; }
-    QString webProfilePath() const;
+    QString cookiesFilePath() const;
+    QString ytdlpPath() const;
+    QString ytdlpVersion() const { return m_ytdlpVersion; }
+    bool ytdlpUpdating() const { return m_ytdlpUpdating; }
     QStringList activeLogs() const;
     QString fullLogsText() const { return m_logs.join('\n'); }
 
@@ -193,10 +204,7 @@ public slots:
     void updateCaptionInfo(const QString &currentLang, const QVariantList &tracksList);
     void refreshSubscriptions();
     void syncAccountSubscriptions();
-    void syncProgressFromLocalToAccount();
     Q_INVOKABLE void syncVideoProgressFromAccount(const QString &videoId);
-    Q_INVOKABLE void syncVideoProgressToAccount(const QString &videoId);
-    Q_INVOKABLE void onWatchHistoryPushFinished(const QString &videoId, bool success, double seconds);
     void refreshCurrentChannelVideos();
     void loadMoreVideos();
     void selectChannel(const QString &channelId);
@@ -220,6 +228,8 @@ public slots:
     void toggleFavoriteVideo(const QVariantMap &video);
     void toggleCurrentVideoFavorite();
     void removeFavoriteVideo(const QString &videoId);
+    Q_INVOKABLE void removeFromHistory(const QString &videoId);
+    Q_INVOKABLE void eraseVideoProgress(const QString &videoId);
     Q_INVOKABLE QString changeDatabasePath(const QString &newPathOrUrl, bool moveExisting);
     Q_INVOKABLE QString setTestMode(bool enabled);
     Q_INVOKABLE void setServiceEnabled(const QString &serviceId, bool enabled);
@@ -237,9 +247,12 @@ public slots:
     void updatePlaybackState(bool isPlaying, double curTime, double dur);
     void logFromQml(const QString &msg);
     void signOut();
-    Q_INVOKABLE void confirmSignedInFromWebView();
+    Q_INVOKABLE void openBrowserLogin();
+    Q_INVOKABLE QString importCookiesFromFile(const QString &filePathOrUrl);
+    Q_INVOKABLE QString importCookiesFromBrowser(const QString &browserName = QString());
     Q_INVOKABLE void recheckCookies();
-    void attachWebProfile(QObject *profile);
+    Q_INVOKABLE void refreshYtdlpVersion();
+    Q_INVOKABLE void checkAndUpdateYtdlp(bool force = false);
 
 signals:
     void videoIdChanged(const QString &videoId);
@@ -268,6 +281,7 @@ signals:
     void selectedCaptionChanged(const QString &selectedCaption);
     void availableCaptionsChanged();
     void isSignedInChanged(bool isSignedIn);
+    void ytdlpInfoChanged();
     void tvCastModeChanged(bool tvCastMode);
     void tvCastUrlChanged(const QString &url);
     void currentVideoWatchedPercentChanged(int percent);
@@ -276,7 +290,9 @@ signals:
     void allTagsChanged();
     void selectedTagChanged(const QString &tag);
     void fcCompactModeChanged(bool compact);
+    void seekStepSecondsChanged(int seconds);
     void favoritesChanged();
+    void historyChanged();
     void databasePathChanged(const QString &path);
     void isTestModeChanged(bool enabled);
     void serviceSettingsChanged();
@@ -291,7 +307,6 @@ signals:
     void channelVideosLoadingChanged(bool loading);
     void subscriptionsFallbackRequested();
     void channelVideosFallbackRequested(const QString &channelId, const QString &url);
-    void pushWatchHistoryRequested(const QString &videoId, double startSeconds);
 
     void loadVideoRequested(const QString &videoId, double startTime);
     void launchTvCastRequested(const QString &url);
@@ -318,6 +333,10 @@ private:
     void applyChannelVideos(const QVariantList &allVideos, bool resetLimit = true);
     void mergeAndFinalizeAccountSubscriptions(const QVariantList &channels, const QString &sourceLabel);
     QByteArray buildYouTubeCookieHeader() const;
+    void startBrowserCookiePolling();
+    void stopBrowserCookiePolling();
+    void pollBrowserCookiesStep();
+    bool loadCookiesFromNetscapeFile(const QString &path, bool persistCopy);
     QString loadConfiguredDbPath() const;
     void saveConfiguredDbPath(const QString &dbPath) const;
     void loadServiceSettings();
@@ -380,6 +399,7 @@ private:
     bool m_youtubeEnabled = true;
     bool m_difmEnabled = false;
     bool m_fcCompactMode = false;
+    int m_seekStepSeconds = 10;
     QString m_difmIconPath;
     QVariantList m_browserHistoryResults;
     bool m_browserHistoryLoading = false;
@@ -398,8 +418,12 @@ private:
     DialServer *m_dialServer = nullptr;
     FollowedChannelsDb *m_followedDb = nullptr;
     LoungeService *m_loungeService = nullptr;
-    QWebEngineUrlRequestInterceptor *m_headerInterceptor = nullptr;
-    QObject *m_webProfile = nullptr;
     QNetworkAccessManager *m_nam = nullptr;
     QElapsedTimer m_loungeReportTimer;
+    QTimer *m_browserLoginPollTimer = nullptr;
+    QProcess *m_cookieImportProc = nullptr;
+    int m_browserLoginPollAttempts = 0;
+    int m_browserCandidateIndex = 0;
+    QString m_ytdlpVersion;
+    bool m_ytdlpUpdating = false;
 };

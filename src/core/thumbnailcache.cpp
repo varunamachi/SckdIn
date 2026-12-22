@@ -110,7 +110,8 @@ QString ThumbnailCache::diskPathForKey(const QString &cacheKey) const
         return {};
     }
     const QByteArray hash = QCryptographicHash::hash(cacheKey.toUtf8(), QCryptographicHash::Sha256).toHex();
-    return QDir(m_diskCacheDir).filePath(QString::fromLatin1(hash) + QStringLiteral(".img"));
+    const QString prefix = cacheKey.startsWith(QLatin1String("aa:")) ? QStringLiteral("aa_") : QString();
+    return QDir(m_diskCacheDir).filePath(prefix + QString::fromLatin1(hash) + QStringLiteral(".img"));
 }
 
 void ThumbnailCache::saveToDisk(const QString &cacheKey, const QImage &image, const QByteArray &rawBytes) const
@@ -169,7 +170,38 @@ void ThumbnailCache::clear()
             QDir().mkpath(dirPath);
         }
     }
+    ++m_cacheEpoch;
+    emit cacheEpochChanged();
     emit statsChanged();
+}
+
+int ThumbnailCache::clearAudioAddictCache()
+{
+    int removedFiles = 0;
+    {
+        QMutexLocker locker(&m_mutex);
+        const QStringList keys = m_cache.keys();
+        for (const QString &k : keys) {
+            if (k.startsWith(QLatin1String("aa:"))) {
+                m_cache.remove(k);
+            }
+        }
+    }
+    if (!m_diskCacheDir.isEmpty()) {
+        QDir dir(m_diskCacheDir);
+        if (dir.exists()) {
+            const QStringList files = dir.entryList({QStringLiteral("aa_*.img")}, QDir::Files);
+            for (const QString &fn : files) {
+                if (QFile::remove(dir.filePath(fn))) {
+                    ++removedFiles;
+                }
+            }
+        }
+    }
+    ++m_cacheEpoch;
+    emit cacheEpochChanged();
+    emit statsChanged();
+    return removedFiles;
 }
 
 bool ThumbnailCache::contains(const QString &cacheKey) const
@@ -197,8 +229,17 @@ bool ThumbnailCache::lookup(const QString &cacheKey, QImage &outImage) const
 
     if (!found) {
         const QString path = diskPathForKey(cacheKey);
-        if (!path.isEmpty() && QFile::exists(path)) {
-            QFile f(path);
+        QString loadPath = path;
+        if (!loadPath.isEmpty() && !QFile::exists(loadPath) && cacheKey.startsWith(QLatin1String("aa:"))) {
+            const QByteArray hash = QCryptographicHash::hash(cacheKey.toUtf8(), QCryptographicHash::Sha256).toHex();
+            const QString legacyPath = QDir(m_diskCacheDir).filePath(QString::fromLatin1(hash) + QStringLiteral(".img"));
+            if (QFile::exists(legacyPath)) {
+                QFile::rename(legacyPath, path);
+                loadPath = QFile::exists(path) ? path : legacyPath;
+            }
+        }
+        if (!loadPath.isEmpty() && QFile::exists(loadPath)) {
+            QFile f(loadPath);
             if (f.open(QIODevice::ReadOnly)) {
                 QImage diskImg;
                 if (diskImg.loadFromData(f.readAll())) {

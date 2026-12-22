@@ -4,7 +4,7 @@ All Flatpak packaging artifacts live in this directory:
 
 | File | Purpose |
 |---|---|
-| `in.amachi.SckdIn.yml` | `flatpak-builder` manifest (KDE/Qt 6.8 Platform + QtWebEngine BaseApp) |
+| `in.amachi.SckdIn.yml` | `flatpak-builder` manifest (KDE/Qt 6.8 Platform + `libmpv` + `yt-dlp`) |
 | `in.amachi.SckdIn.desktop` | Desktop launcher entry |
 | `in.amachi.SckdIn.metainfo.xml` | AppStream metadata |
 | `in.amachi.SckdIn.svg` | Scalable application icon |
@@ -16,21 +16,20 @@ All Flatpak packaging artifacts live in this directory:
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install flathub \
   org.kde.Platform//6.8 \
-  org.kde.Sdk//6.8 \
-  io.qt.qtwebengine.BaseApp//6.8
+  org.kde.Sdk//6.8
 ```
 
 ## Build & Install
 
 ```bash
 # Build repositor
-./flatpak/build-flatpak.sh
+./packaging/flatpak/build-flatpak.sh
 
 # Build and install for current user
-./flatpak/build-flatpak.sh --install
+./packaging/flatpak/build-flatpak.sh --install
 
-# Build single-file distributable bundle (flatpak/SckdIn.flatpak)
-./flatpak/build-flatpak.sh --bundle
+# Build single-file distributable bundle (packaging/flatpak/SckdIn.flatpak)
+./packaging/flatpak/build-flatpak.sh --bundle
 ```
 
 ## Run

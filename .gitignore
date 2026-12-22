@@ -13,11 +13,14 @@ compile_commands.json
 *.user.*
 *.autosave
 
-# Flatpak build outputs
-flatpak/build-dir/
-flatpak/repo/
-flatpak/.flatpak-builder/
-flatpak/*.flatpak
+# Packaging build outputs
+packaging/flatpak/build-dir/
+packaging/flatpak/repo/
+packaging/flatpak/.flatpak-builder/
+packaging/flatpak/*.flatpak
+packaging/appimage/build/
+packaging/appimage/AppDir/
+packaging/appimage/*.AppImage
 
 # Local scratch / notes
 new_plan.txt
