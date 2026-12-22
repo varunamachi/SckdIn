@@ -183,7 +183,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem *parent)
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
     mpv_set_option_string(m_mpv, "framedrop", "vo");
     mpv_set_option_string(m_mpv, "video-sync", "display-resample");
-    mpv_set_option_string(m_mpv, "keep-open", "yes");
+    mpv_set_option_string(m_mpv, "keep-open", "no");
     mpv_set_option_string(m_mpv, "cache", "yes");
     mpv_set_option_string(m_mpv, "cache-pause-initial", "yes");
     mpv_set_option_string(m_mpv, "cache-pause-wait", "0.5");
@@ -340,7 +340,11 @@ void MpvVideoItem::handleMpvEvent(mpv_event *event)
     }
     case MPV_EVENT_END_FILE: {
         auto *ef = static_cast<mpv_event_end_file *>(event->data);
-        if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
+        if (ef && ef->reason == MPV_END_FILE_REASON_EOF) {
+            m_isPlaying = false;
+            emit isPlayingChanged(false);
+            emit videoEnded();
+        } else if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
             const QString errStr = QString::fromUtf8(mpv_error_string(ef->error));
             emit errorOccurred(QStringLiteral("mpv error: %1 (if this is a YouTube format error, try updating yt-dlp)").arg(errStr));
         }

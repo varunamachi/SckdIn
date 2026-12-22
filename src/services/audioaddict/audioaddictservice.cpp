@@ -456,6 +456,15 @@ void AudioAddictService::loadLocalState()
     m_networkOrder = m_db->loadAaStationOrder();
     m_channelOrderByNetwork = m_db->loadAaChannelOrder();
     m_selectedCategoryByNetwork = m_db->loadAaSelectedCategories();
+    const QString savedCat = m_selectedCategoryByNetwork.value(m_activeNetworkKey, QString::fromLatin1(kAllCategoryId)).trimmed();
+    m_selectedCategoryId = savedCat.isEmpty() ? QString::fromLatin1(kAllCategoryId) : savedCat;
+    if (m_selectedCategoryId == QLatin1String(kFavoritesCategoryId)) {
+        m_viewMode = QStringLiteral("favorites");
+    } else if (m_selectedCategoryId == QLatin1String(kLikedTracksCategoryId)) {
+        m_viewMode = QStringLiteral("liked_tracks");
+    } else {
+        m_viewMode = QStringLiteral("station");
+    }
 }
 
 void AudioAddictService::saveLocalState() const
@@ -630,12 +639,7 @@ void AudioAddictService::selectNetwork(const QString &networkKey)
 {
     const auto *n = findNetwork(networkKey);
     if (!n) return;
-    const bool modeWasNotStation = (m_viewMode != QLatin1String("station"));
-    if (modeWasNotStation) {
-        m_viewMode = QStringLiteral("station");
-        emit viewModeChanged(m_viewMode);
-    }
-    if (m_activeNetworkKey == n->key && !modeWasNotStation) {
+    if (m_activeNetworkKey == n->key) {
         if (!m_listenKey.isEmpty() && (!m_channelsByNetwork.contains(m_activeNetworkKey) || m_channelsByNetwork.value(m_activeNetworkKey).isEmpty())) {
             refreshChannels();
         }
@@ -644,14 +648,28 @@ void AudioAddictService::selectNetwork(const QString &networkKey)
     m_activeNetworkKey = n->key;
     const QString savedCat = m_selectedCategoryByNetwork.value(m_activeNetworkKey, QString::fromLatin1(kAllCategoryId)).trimmed();
     m_selectedCategoryId = savedCat.isEmpty() ? QString::fromLatin1(kAllCategoryId) : savedCat;
+    QString targetMode = QStringLiteral("station");
+    if (m_selectedCategoryId == QLatin1String(kFavoritesCategoryId)) {
+        targetMode = QStringLiteral("favorites");
+    } else if (m_selectedCategoryId == QLatin1String(kLikedTracksCategoryId)) {
+        targetMode = QStringLiteral("liked_tracks");
+    }
+    const bool modeChanged = (m_viewMode != targetMode);
+    m_viewMode = targetMode;
     saveSettings();
     emit activeNetworkChanged(m_activeNetworkKey);
+    if (modeChanged) {
+        emit viewModeChanged(m_viewMode);
+    }
     emit selectedCategoryIdChanged(m_selectedCategoryId);
     emit favoritesChanged();
     rebuildCategories();
     applyFilter();
     emit diagnosticsChanged();
 
+    if (m_viewMode == QLatin1String("favorites")) {
+        fetchMissingFollowedNetworks();
+    }
     if (m_listenKey.isEmpty()) {
         return;
     }
@@ -713,13 +731,31 @@ void AudioAddictService::setSearchFilter(const QString &query)
 void AudioAddictService::selectCategory(const QString &categoryId)
 {
     const QString cid = categoryId.trimmed().isEmpty() ? QString::fromLatin1(kAllCategoryId) : categoryId.trimmed();
-    if (m_selectedCategoryId != cid) {
-        m_selectedCategoryId = cid;
-        m_selectedCategoryByNetwork.insert(m_activeNetworkKey, cid);
-        if (m_db) m_db->saveAaSelectedCategory(m_activeNetworkKey, cid);
-        emit selectedCategoryIdChanged(cid);
-        applyFilter();
+    QString targetMode = QStringLiteral("station");
+    if (cid == QLatin1String(kFavoritesCategoryId)) {
+        targetMode = QStringLiteral("favorites");
+    } else if (cid == QLatin1String(kLikedTracksCategoryId)) {
+        targetMode = QStringLiteral("liked_tracks");
     }
+    const bool modeChanged = (m_viewMode != targetMode);
+    const bool catChanged = (m_selectedCategoryId != cid);
+    if (!modeChanged && !catChanged) {
+        return;
+    }
+    m_viewMode = targetMode;
+    m_selectedCategoryId = cid;
+    m_selectedCategoryByNetwork.insert(m_activeNetworkKey, cid);
+    if (m_db) m_db->saveAaSelectedCategory(m_activeNetworkKey, cid);
+    if (targetMode == QLatin1String("favorites")) {
+        fetchMissingFollowedNetworks();
+    }
+    if (modeChanged) {
+        emit viewModeChanged(m_viewMode);
+    }
+    if (catChanged) {
+        emit selectedCategoryIdChanged(cid);
+    }
+    applyFilter();
 }
 
 void AudioAddictService::rebuildCategories()
@@ -731,6 +767,18 @@ void AudioAddictService::rebuildCategories()
         {"id", QString::fromLatin1(kAllCategoryId)},
         {"name", QStringLiteral("All Channels")},
         {"count", allCh.size()},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", QString::fromLatin1(kFavoritesCategoryId)},
+        {"name", QStringLiteral("Followed")},
+        {"count", m_followedScopedKeys.size()},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", QString::fromLatin1(kLikedTracksCategoryId)},
+        {"name", QStringLiteral("Liked Tracks")},
+        {"count", m_likedTracks.size()},
         {"isPseudo", true},
     });
     for (const QVariant &v : rawCats) {

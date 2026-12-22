@@ -173,7 +173,6 @@ ApplicationWindow {
                         height: 38
 
                         property bool isStationActive: window.activeService === "difm"
-                                                       && audioAddictService.viewMode === "station"
                                                        && audioAddictService.activeNetworkKey === modelData.key
 
                         Rectangle {

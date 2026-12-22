@@ -98,6 +98,7 @@ qt_add_executable(SckdIn
     assets/difm-logo.svg
     assets/audio-addict-wtxt.svg
     assets/audio-addict.svg
+    .clang-format
 )
 
 set(SCKDIN_SOURCE_DIR "${CMAKE_SOURCE_DIR}" CACHE PATH "Source or installed resource directory")

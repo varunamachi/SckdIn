@@ -74,6 +74,7 @@ signals:
     void playbackStateChanged(bool isPlaying, double currentTime, double duration);
     void qualityInfoChanged(const QString &current, const QVariantList &available);
     void captionInfoChanged(const QString &current, const QVariantList &available);
+    void videoEnded();
     void errorOccurred(const QString &message);
 
 private slots:

@@ -95,6 +95,9 @@ Item {
         onCaptionInfoChanged: function(current, available) {
             playerController.updateCaptionInfo(current || "off", available || []);
         }
+        onVideoEnded: {
+            playerController.stopCast();
+        }
         onErrorOccurred: function(msg) {
             playerController.logFromQml("mpv: " + msg);
             playerController.setStatus(msg);
