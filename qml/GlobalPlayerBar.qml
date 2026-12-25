@@ -7,36 +7,75 @@ Rectangle {
 
     property bool youtubeActive: playerController.isCasting && playerController.videoId.length > 0
     property bool audioAddictActive: audioAddictService.currentChannelKey.length > 0
+    property bool localAudioActive: localAudioService.currentTrackPath.length > 0
     property string lastActiveService: ""
 
+    property bool hasStartedPlayback: false
+    property var startupItem: (!hasStartedPlayback && globalHistory.items && globalHistory.items.length > 0) ? globalHistory.items[0] : null
+    property var startupProgress: (startupItem && startupItem.serviceId) ? globalHistory.itemProgress(startupItem.serviceId, startupItem.itemKey) : ({})
+    property bool showResumeBar: !hasStartedPlayback && startupItem !== null
+    property bool showLocalAudio: {
+        if (!hasStartedPlayback || !localAudioActive) return false;
+        if (localAudioService.isPlaying && !playerController.isPlaying && !audioAddictService.isPlaying) return true;
+        if (lastActiveService === "localaudio" && !playerController.isPlaying && !audioAddictService.isPlaying) return true;
+        return !audioAddictActive && !youtubeActive;
+    }
     property bool showAudioAddict: {
-        if (!audioAddictActive) return false;
+        if (!hasStartedPlayback || showLocalAudio || !audioAddictActive) return false;
         if (audioAddictService.isPlaying && !playerController.isPlaying) return true;
         if (playerController.isPlaying && !audioAddictService.isPlaying) return false;
         if (lastActiveService === "difm") return true;
         if (lastActiveService === "youtube" && youtubeActive) return false;
         return true;
     }
-    property bool showYouTube: youtubeActive && !showAudioAddict
-    property bool hasMedia: showYouTube || showAudioAddict
+    property bool showYouTube: hasStartedPlayback && youtubeActive && !showAudioAddict && !showLocalAudio
+    property bool hasMedia: showResumeBar || showYouTube || showAudioAddict || showLocalAudio
+
+    signal resumeItemRequested(var item, real startTime)
+
+    Connections {
+        target: localAudioService
+        function onIsPlayingChanged(playing) {
+            if (playing) {
+                root.hasStartedPlayback = true;
+                root.lastActiveService = "localaudio";
+            }
+        }
+        function onCurrentTrackChanged() {
+            if (root.hasStartedPlayback && localAudioService.currentTrackPath.length > 0) {
+                root.lastActiveService = "localaudio";
+            }
+        }
+    }
 
     Connections {
         target: audioAddictService
         function onIsPlayingChanged(playing) {
-            if (playing) root.lastActiveService = "difm";
+            if (playing) {
+                root.hasStartedPlayback = true;
+                root.lastActiveService = "difm";
+            }
         }
         function onCurrentChannelChanged() {
-            if (audioAddictService.currentChannelKey.length > 0) root.lastActiveService = "difm";
+            if (root.hasStartedPlayback && audioAddictService.currentChannelKey.length > 0) {
+                root.lastActiveService = "difm";
+            }
         }
     }
 
     Connections {
         target: playerController
         function onIsPlayingChanged(playing) {
-            if (playing) root.lastActiveService = "youtube";
+            if (playing && playerController.isCasting && playerController.videoId.length > 0) {
+                root.hasStartedPlayback = true;
+                root.lastActiveService = "youtube";
+            }
         }
         function onVideoIdChanged(vid) {
-            if (vid && vid.length > 0 && playerController.isCasting) root.lastActiveService = "youtube";
+            if (vid && vid.length > 0 && playerController.isCasting) {
+                root.hasStartedPlayback = true;
+                root.lastActiveService = "youtube";
+            }
         }
     }
 
@@ -48,7 +87,8 @@ Rectangle {
     property bool speedMenuOpen: false
     property bool aaQualityMenuOpen: false
     property bool eqMenuOpen: false
-    readonly property bool anyMenuOpen: chapterMenuOpen || qualityMenuOpen || captionMenuOpen || speedMenuOpen || aaQualityMenuOpen || eqMenuOpen
+    property bool castMenuOpen: false
+    readonly property bool anyMenuOpen: chapterMenuOpen || qualityMenuOpen || captionMenuOpen || speedMenuOpen || aaQualityMenuOpen || eqMenuOpen || castMenuOpen
 
     function closeAllMenus() {
         chapterMenuOpen = false;
@@ -57,6 +97,7 @@ Rectangle {
         speedMenuOpen = false;
         aaQualityMenuOpen = false;
         eqMenuOpen = false;
+        castMenuOpen = false;
     }
 
     // Dismiss any open player-bar popup when the window loses focus
@@ -92,12 +133,14 @@ Rectangle {
                                 || inside(captionDrawer)
                                 || inside(chapterDrawer)
                                 || inside(eqDrawer)
+                                || inside(castDrawer)
+                                || (root.castMenuOpen && (inside(laCastBtn) || inside(aaCastBtn) || inside(ytCastBtn)))
                                 || (root.aaQualityMenuOpen && inside(aaQualityBtn))
                                 || (root.speedMenuOpen && inside(speedBtn))
                                 || (root.qualityMenuOpen && inside(qualityBtn))
                                 || (root.captionMenuOpen && inside(captionBtn))
                                 || (root.chapterMenuOpen && inside(chapterBtn))
-                                || (root.eqMenuOpen && (inside(aaEqBtn) || inside(ytEqBtn)));
+                                || (root.eqMenuOpen && (inside(aaEqBtn) || inside(ytEqBtn) || inside(laEqBtn)));
                 if (!insideAny) {
                     root.closeAllMenus();
                 }
@@ -110,7 +153,7 @@ Rectangle {
     signal toggleFullscreenRequested()
 
     property bool hasAaProgress: showAudioAddict && audioAddictService.currentTrackDuration > 0
-    property int barHeight: showYouTube ? 96 : (hasAaProgress ? 84 : 62)
+    property int barHeight: 88
 
     visible: hasMedia
     implicitHeight: barHeight
@@ -123,13 +166,36 @@ Rectangle {
     border.color: root.showYouTube ? "#475569" : "#3b4e6b"
     border.width: 1
 
+    property color activeAccentHex: {
+        if (root.showLocalAudio) return "#a78bfa";
+        if (root.showYouTube) return "#ef4444";
+        var nk = audioAddictService.currentChannelNetworkKey;
+        if (nk === "classicalradio") return "#facc15";
+        if (nk === "radiotunes") return "#60a5fa";
+        if (nk === "rockradio") return "#ef4444";
+        if (nk === "jazzradio") return "#fb923c";
+        if (nk === "zenradio") return "#2dd4bf";
+        return "#38bdf8";
+    }
+    property color activeAccentDarkBg: {
+        if (root.showLocalAudio) return "#3b0764";
+        if (root.showYouTube) return "#450a0a";
+        var nk = audioAddictService.currentChannelNetworkKey;
+        if (nk === "classicalradio") return "#3b2f0b";
+        if (nk === "radiotunes") return "#102a56";
+        if (nk === "rockradio") return "#450a0a";
+        if (nk === "jazzradio") return "#3d1e07";
+        if (nk === "zenradio") return "#0b3b39";
+        return "#0b3a66";
+    }
+
     // Subtle multi-layer outer glow halo (service-tinted) + elevation shadow
     Rectangle {
         z: -3
         anchors.fill: parent
         anchors.margins: -8
         radius: parent.radius + 8
-        color: root.showYouTube ? "#14ef4444" : "#1838bdf8"
+        color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.09)
         visible: true
     }
 
@@ -138,7 +204,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: -4
         radius: parent.radius + 4
-        color: root.showYouTube ? "#1fef4444" : "#2238bdf8"
+        color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.14)
         visible: true
     }
 
@@ -168,7 +234,7 @@ Rectangle {
                 GradientStop { position: 0.0; color: "#1c2a44" }
                 GradientStop { position: 1.0; color: "#11192b" }
             }
-            border.color: root.showYouTube ? "#44ef4444" : "#4438bdf8"
+            border.color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.30)
             border.width: 1
 
             Rectangle {
@@ -178,7 +244,7 @@ Rectangle {
                 anchors.leftMargin: parent.radius
                 anchors.rightMargin: parent.radius
                 height: 1
-                color: root.showYouTube ? "#55f87171" : "#557dd3fc"
+                color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.38)
             }
         }
     }
@@ -222,6 +288,480 @@ Rectangle {
         }
     }
 
+    // ======== Startup Resume Bar (last played item, paused at saved progress) ========
+    ColumnLayout {
+        id: resumeBarCol
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 8
+        anchors.bottomMargin: 6
+        spacing: 2
+        visible: root.showResumeBar
+        clip: true
+
+        property real resCur: (root.startupProgress && root.startupProgress.currentTime) ? root.startupProgress.currentTime : 0
+        property real resDur: (root.startupProgress && root.startupProgress.duration) ? root.startupProgress.duration : 0
+        property string resSid: root.startupItem ? (root.startupItem.serviceId || "") : ""
+        property color resAccent: resSid === "youtube" ? "#ef4444" : (resSid === "difm" ? "#2dd4bf" : "#a78bfa")
+        property string resLabel: resSid === "youtube" ? "YouTube" : (resSid === "difm" ? "AudioAddict" : "Local Audio")
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: resumeBarCol.resDur > 0 && resumeBarCol.resSid !== "difm"
+
+            Text {
+                text: root.formatTime(resumeBarCol.resCur)
+                color: "#cbd5e1"
+                font.pixelSize: 10
+                font.family: "Monospace"
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 4
+                radius: 2
+                color: "#334155"
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    radius: 2
+                    color: resumeBarCol.resAccent
+                    width: Math.max(0, Math.min(parent.width, parent.width * (resumeBarCol.resCur / Math.max(1, resumeBarCol.resDur))))
+                }
+            }
+
+            Text {
+                text: root.formatTime(resumeBarCol.resDur)
+                color: "#94a3b8"
+                font.pixelSize: 10
+                font.family: "Monospace"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 12
+
+            Button {
+                text: "▶"
+                implicitWidth: 38
+                implicitHeight: 38
+                background: Rectangle {
+                    radius: 19
+                    color: parent.hovered ? Qt.lighter(resumeBarCol.resAccent, 1.15) : resumeBarCol.resAccent
+                }
+                contentItem: Text {
+                    text: "▶"
+                    color: "#020617"
+                    font.pixelSize: 14
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    if (root.startupItem) {
+                        root.resumeItemRequested(root.startupItem, resumeBarCol.resCur);
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
+                radius: 6
+                color: "#0f172a"
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    source: root.startupItem ? (root.startupItem.thumbnailUrl || "") : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: !(root.startupItem && root.startupItem.thumbnailUrl && root.startupItem.thumbnailUrl.length > 0)
+                    text: resumeBarCol.resSid === "youtube" ? "▶" : (resumeBarCol.resSid === "difm" ? "◎" : "♫")
+                    color: resumeBarCol.resAccent
+                    font.pixelSize: 18
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    text: root.startupItem ? (root.startupItem.title || root.startupItem.itemKey || "") : ""
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: root.startupItem ? (root.startupItem.subtitle || "") : ""
+                    visible: text.length > 0
+                    color: "#94a3b8"
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
+
+            Rectangle {
+                implicitHeight: 22
+                implicitWidth: resBadgeTxt.implicitWidth + 14
+                radius: 11
+                color: "#0f172a"
+                border.color: resumeBarCol.resAccent
+                border.width: 1
+                Text {
+                    id: resBadgeTxt
+                    anchors.centerIn: parent
+                    text: resumeBarCol.resLabel + " • Paused"
+                    color: resumeBarCol.resAccent
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+            }
+        }
+    }
+
+    // ======== Local Audio Full Controls (with resized album art & progress bar) ========
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.topMargin: 8
+        anchors.bottomMargin: 6
+        spacing: 2
+        visible: root.showLocalAudio
+        clip: true
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                text: root.formatTime(laSeekSlider.pressed ? laSeekSlider.value : (chromecastService.connected ? chromecastService.currentTime : localAudioService.currentTime))
+                color: "#cbd5e1"
+                font.pixelSize: 10
+                font.family: "Monospace"
+            }
+
+            Slider {
+                id: laSeekSlider
+                Layout.fillWidth: true
+                implicitHeight: 18
+                topPadding: 0
+                bottomPadding: 0
+                from: 0
+                to: Math.max(1, chromecastService.connected && chromecastService.duration > 0 ? chromecastService.duration : localAudioService.duration)
+                value: pressed ? value : (chromecastService.connected ? chromecastService.currentTime : localAudioService.currentTime)
+                onMoved: {
+                    if (chromecastService.connected) chromecastService.seek(value);
+                    else localAudioService.seek(value);
+                }
+
+                background: Rectangle {
+                    x: laSeekSlider.leftPadding
+                    y: laSeekSlider.topPadding + laSeekSlider.availableHeight / 2 - height / 2
+                    width: laSeekSlider.availableWidth
+                    height: 4
+                    radius: 2
+                    color: "#334155"
+
+                    Rectangle {
+                        width: laSeekSlider.visualPosition * parent.width
+                        height: parent.height
+                        radius: 2
+                        color: "#a78bfa"
+                    }
+                }
+
+                handle: Rectangle {
+                    x: laSeekSlider.leftPadding + laSeekSlider.visualPosition * (laSeekSlider.availableWidth - width)
+                    y: laSeekSlider.topPadding + laSeekSlider.availableHeight / 2 - height / 2
+                    width: laSeekSlider.pressed || laSeekSlider.hovered ? 14 : 12
+                    height: width
+                    radius: width / 2
+                    color: laSeekSlider.pressed ? "#c4b5fd" : "#f5f3ff"
+                    border.color: "#7c3aed"
+                    border.width: 2
+                }
+            }
+
+            Text {
+                text: root.formatTime(chromecastService.connected && chromecastService.duration > 0 ? chromecastService.duration : localAudioService.duration)
+                color: "#94a3b8"
+                font.pixelSize: 10
+                font.family: "Monospace"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 10
+
+            // Service badge
+            Rectangle {
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                radius: 16
+                color: "#3b0764"
+                border.color: "#a78bfa"
+                border.width: 1
+                Text { anchors.centerIn: parent; text: "♫"; color: "#c4b5fd"; font.pixelSize: 15; font.bold: true }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.switchToServiceRequested("localaudio")
+                }
+            }
+
+            Button {
+                text: "⏮"
+                implicitWidth: 30
+                implicitHeight: 30
+                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 15 }
+                contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: localAudioService.previousTrack()
+            }
+
+            Button {
+                text: (chromecastService.connected ? chromecastService.isPlaying : localAudioService.isPlaying) ? "❚❚" : "▶"
+                implicitWidth: 36
+                implicitHeight: 36
+                background: Rectangle { color: parent.hovered ? "#8b5cf6" : "#7c3aed"; radius: 18 }
+                contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 14; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: {
+                    if (chromecastService.connected) chromecastService.togglePlayPause();
+                    else localAudioService.togglePlayPause();
+                }
+            }
+
+            Button {
+                text: "⏭"
+                implicitWidth: 30
+                implicitHeight: 30
+                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 15 }
+                contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: localAudioService.nextTrack()
+            }
+
+            Button {
+                text: "⇄"
+                implicitWidth: 28
+                implicitHeight: 28
+                ToolTip.visible: hovered
+                ToolTip.text: localAudioService.shuffleEnabled ? "Queue Order: Random (no repeats per cycle)" : "Queue Order: Linear"
+                background: Rectangle {
+                    color: localAudioService.shuffleEnabled ? "#4c1d95" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: localAudioService.shuffleEnabled ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: localAudioService.shuffleEnabled ? "#f5f3ff" : "#94a3b8"
+                    font.pixelSize: 13
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: localAudioService.toggleShuffle()
+            }
+
+            Button {
+                text: localAudioService.repeatMode === "one" ? "↻1" : "↻"
+                implicitWidth: 30
+                implicitHeight: 28
+                ToolTip.visible: hovered
+                ToolTip.text: localAudioService.repeatMode === "one"
+                              ? "Repeat: Current Track"
+                              : (localAudioService.repeatMode === "all" ? "Repeat: Entire Queue" : "Repeat: Off")
+                background: Rectangle {
+                    color: localAudioService.repeatMode !== "off" ? "#4c1d95" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: localAudioService.repeatMode !== "off" ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: localAudioService.repeatMode !== "off" ? "#f5f3ff" : "#94a3b8"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: localAudioService.cycleRepeatMode()
+            }
+
+            // Album Art (resized cleanly to fit player bar) + Track Info
+            MouseArea {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.switchToServiceRequested("localaudio")
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
+                        radius: 6
+                        color: "#1e1b4b"
+                        border.color: "#4c1d95"
+                        border.width: 1
+                        clip: true
+
+                        Image {
+                            id: laBarArt
+                            anchors.fill: parent
+                            source: localAudioService.currentTrackArtUrl
+                            sourceSize: Qt.size(84, 84)
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            smooth: true
+                            cache: true
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "♫"
+                            color: "#a78bfa"
+                            font.pixelSize: 16
+                            visible: laBarArt.status !== Image.Ready
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: localAudioService.currentTrackTitle || "Local Audio"
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: (localAudioService.currentTrackArtist || "Unknown Artist")
+                                  + (localAudioService.currentTrackAlbum.length > 0 ? (" — " + localAudioService.currentTrackAlbum) : "")
+                            color: "#94a3b8"
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: localAudioService.currentTrackFormat.length > 0 || localAudioService.currentTrackBitrate > 0
+                height: 22
+                radius: 6
+                color: "#1e1b4b"
+                border.color: "#4c1d95"
+                border.width: 1
+                implicitWidth: laFmtTxt.implicitWidth + 14
+
+                Text {
+                    id: laFmtTxt
+                    anchors.centerIn: parent
+                    text: {
+                        var parts = [];
+                        if (localAudioService.currentTrackFormat.length > 0) parts.push(localAudioService.currentTrackFormat);
+                        if (localAudioService.currentTrackBitrate > 0) parts.push(localAudioService.currentTrackBitrate + " kbps");
+                        return parts.join(" · ");
+                    }
+                    color: "#c4b5fd"
+                    font.pixelSize: 10
+                    font.bold: true
+                    font.family: "Monospace"
+                }
+            }
+
+            Button {
+                id: laCastBtn
+                text: chromecastService.connected ? "◉ Cast" : "Cast"
+                implicitHeight: 28
+                leftPadding: 8
+                rightPadding: 8
+                ToolTip.visible: hovered
+                ToolTip.text: chromecastService.connected ? ("Casting to " + chromecastService.connectedDeviceName) : "Cast audio to Chromecast Audio"
+                background: Rectangle {
+                    color: (root.castMenuOpen || chromecastService.connected) ? "#0f766e" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: (root.castMenuOpen || chromecastService.connected) ? "#2dd4bf" : "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: chromecastService.connected ? "#ccfbf1" : "#e2e8f0"
+                    font.pixelSize: 10
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.castMenuOpen;
+                    root.closeAllMenus();
+                    root.castMenuOpen = next;
+                    if (next) chromecastService.discoverDevices();
+                }
+            }
+
+            Button {
+                id: laEqBtn
+                text: "EQ"
+                implicitHeight: 28
+                implicitWidth: 36
+                ToolTip.visible: hovered
+                ToolTip.text: "10-band Audio Equalizer"
+                background: Rectangle {
+                    color: (root.eqMenuOpen || equalizerController.enabled) ? "#4c1d95" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: (root.eqMenuOpen || equalizerController.enabled) ? "#a78bfa" : "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: equalizerController.enabled ? "#c4b5fd" : "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.eqMenuOpen;
+                    root.closeAllMenus();
+                    root.eqMenuOpen = next;
+                }
+            }
+
+            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+            Slider {
+                Layout.preferredWidth: 92
+                from: 0
+                to: 100
+                value: chromecastService.connected ? Math.round(chromecastService.volume * 100) : localAudioService.volume
+                onMoved: {
+                    if (chromecastService.connected) chromecastService.setVolume(value / 100.0);
+                    else localAudioService.setVolume(Math.round(value));
+                }
+            }
+        }
+    }
+
     // ======== AudioAddict Full Controls (DI.fm-style layout with track progress & station badge) ========
     ColumnLayout {
         anchors.fill: parent
@@ -256,7 +796,7 @@ Rectangle {
                 Rectangle {
                     height: parent.height
                     radius: parent.radius
-                    color: "#38bdf8"
+                    color: root.activeAccentHex
                     width: parent.width * Math.min(1.0, audioAddictService.currentTrackDuration > 0
                                                    ? (audioAddictService.currentTrackElapsed / audioAddictService.currentTrackDuration)
                                                    : 0)
@@ -283,7 +823,7 @@ Rectangle {
                 Layout.preferredHeight: 34
                 radius: 8
                 color: "#0b3a66"
-                border.color: "#38bdf8"
+                border.color: root.activeAccentHex
                 border.width: 1
                 clip: true
                 ToolTip.visible: aaSvcHover.containsMouse
@@ -302,7 +842,7 @@ Rectangle {
                     anchors.centerIn: parent
                     visible: aaBarSvcLogo.status !== Image.Ready
                     text: "♪"
-                    color: "#7dd3fc"
+                    color: root.activeAccentHex
                     font.pixelSize: 16
                     font.bold: true
                 }
@@ -318,13 +858,13 @@ Rectangle {
 
             // Left: Transport controls (Play/Pause, Skip, Stop)
             Button {
-                text: audioAddictService.isPlaying ? "❚❚" : "▶"
+                text: (chromecastService.connected ? chromecastService.isPlaying : audioAddictService.isPlaying) ? "❚❚" : "▶"
                 implicitWidth: 38
                 implicitHeight: 38
                 ToolTip.visible: hovered
-                ToolTip.text: audioAddictService.isPlaying ? "Pause" : "Play"
+                ToolTip.text: (chromecastService.connected ? chromecastService.isPlaying : audioAddictService.isPlaying) ? "Pause" : "Play"
                 background: Rectangle {
-                    color: parent.hovered ? "#0284c7" : "#0ea5e9"
+                    color: parent.hovered ? Qt.darker(root.activeAccentHex, 1.15) : root.activeAccentHex
                     radius: 19
                 }
                 contentItem: Text {
@@ -335,7 +875,10 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: audioAddictService.togglePlayPause()
+                onClicked: {
+                    if (chromecastService.connected) chromecastService.togglePlayPause();
+                    else audioAddictService.togglePlayPause();
+                }
             }
 
             Button {
@@ -394,7 +937,7 @@ Rectangle {
                             Text {
                                 anchors.centerIn: parent
                                 text: "♪"
-                                color: "#38bdf8"
+                                color: root.activeAccentHex
                                 font.pixelSize: 18
                                 visible: audioAddictService.currentChannelArt.length === 0
                             }
@@ -468,21 +1011,51 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: "Select stream quality"
                 background: Rectangle {
-                    color: root.aaQualityMenuOpen ? "#0c4a6e" : (parent.hovered ? "#334155" : "#1e293b")
-                    border.color: root.aaQualityMenuOpen ? "#38bdf8" : "#334155"
+                    color: root.aaQualityMenuOpen ? root.activeAccentDarkBg : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: root.aaQualityMenuOpen ? root.activeAccentHex : "#334155"
                     border.width: 1
                     radius: 6
                 }
                 contentItem: Text {
                     id: aaQualLabel
                     text: parent.text
-                    color: "#7dd3fc"
+                    color: root.activeAccentHex
                     font.pixelSize: 11
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: root.aaQualityMenuOpen = !root.aaQualityMenuOpen
+            }
+
+            Button {
+                id: aaCastBtn
+                text: chromecastService.connected ? "◉ Cast" : "Cast"
+                implicitHeight: 28
+                leftPadding: 8
+                rightPadding: 8
+                ToolTip.visible: hovered
+                ToolTip.text: chromecastService.connected ? ("Casting to " + chromecastService.connectedDeviceName) : "Cast audio to Chromecast Audio"
+                background: Rectangle {
+                    color: (root.castMenuOpen || chromecastService.connected) ? "#0f766e" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: (root.castMenuOpen || chromecastService.connected) ? "#2dd4bf" : "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: chromecastService.connected ? "#ccfbf1" : "#e2e8f0"
+                    font.pixelSize: 10
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.castMenuOpen;
+                    root.closeAllMenus();
+                    root.castMenuOpen = next;
+                    if (next) chromecastService.discoverDevices();
+                }
             }
 
             Button {
@@ -494,15 +1067,15 @@ Rectangle {
                 ToolTip.text: "10-band Audio Equalizer"
                 background: Rectangle {
                     color: (root.eqMenuOpen || equalizerController.enabled)
-                           ? "#0c4a6e"
+                           ? root.activeAccentDarkBg
                            : (parent.hovered ? "#334155" : "#1e293b")
-                    border.color: (root.eqMenuOpen || equalizerController.enabled) ? "#38bdf8" : "#475569"
+                    border.color: (root.eqMenuOpen || equalizerController.enabled) ? root.activeAccentHex : "#475569"
                     border.width: 1
                     radius: 6
                 }
                 contentItem: Text {
                     text: parent.text
-                    color: equalizerController.enabled ? "#7dd3fc" : "#e2e8f0"
+                    color: equalizerController.enabled ? root.activeAccentHex : "#e2e8f0"
                     font.pixelSize: 11
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -521,8 +1094,11 @@ Rectangle {
                 Layout.preferredWidth: 92
                 from: 0
                 to: 100
-                value: audioAddictService.volume
-                onMoved: audioAddictService.setVolume(Math.round(value))
+                value: chromecastService.connected ? Math.round(chromecastService.volume * 100) : audioAddictService.volume
+                onMoved: {
+                    if (chromecastService.connected) chromecastService.setVolume(value / 100.0);
+                    else audioAddictService.setVolume(Math.round(value));
+                }
             }
         }
     }
@@ -544,7 +1120,7 @@ Rectangle {
             spacing: 10
 
             Text {
-                text: root.formatTime(timeSlider.pressed ? timeSlider.value : playerController.currentTime)
+                text: root.formatTime(timeSlider.pressed ? timeSlider.value : (chromecastService.castingYouTube ? chromecastService.currentTime : playerController.currentTime))
                 color: "#e2e8f0"
                 font.pixelSize: 12
                 font.bold: true
@@ -615,14 +1191,15 @@ Rectangle {
                     id: timeSlider
                     anchors.fill: parent
                     from: 0
-                    to: Math.max(1, playerController.duration)
-                    value: playerController.currentTime
+                    to: Math.max(1, chromecastService.castingYouTube && chromecastService.duration > 0 ? chromecastService.duration : playerController.duration)
+                    value: chromecastService.castingYouTube ? chromecastService.currentTime : playerController.currentTime
 
                     onPressedChanged: {
                         if (pressed) {
                             root.isSeeking = true;
                         } else {
-                            playerController.seek(value);
+                            if (chromecastService.castingYouTube) chromecastService.seek(value);
+                            else playerController.seek(value);
                             root.isSeeking = false;
                         }
                     }
@@ -682,7 +1259,7 @@ Rectangle {
             }
 
             Text {
-                text: root.formatTime(playerController.duration)
+                text: root.formatTime(chromecastService.castingYouTube && chromecastService.duration > 0 ? chromecastService.duration : playerController.duration)
                 color: "#94a3b8"
                 font.pixelSize: 12
                 font.family: "Monospace"
@@ -737,14 +1314,17 @@ Rectangle {
 
             // Play / Pause
             Button {
-                text: playerController.isPlaying ? "❚❚" : "▶"
+                text: (chromecastService.castingYouTube ? chromecastService.isPlaying : playerController.isPlaying) ? "❚❚" : "▶"
                 font.pixelSize: 15
                 font.bold: true
                 implicitWidth: 38
                 implicitHeight: 38
                 background: Rectangle { color: parent.hovered ? "#dc2626" : "#ef4444"; radius: 19 }
                 contentItem: Text { text: parent.text; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                onClicked: playerController.togglePlay()
+                onClicked: {
+                    if (chromecastService.castingYouTube) chromecastService.togglePlayPause();
+                    else playerController.togglePlay();
+                }
             }
 
             // Forward
@@ -866,8 +1446,11 @@ Rectangle {
                 Layout.preferredWidth: 72
                 from: 0
                 to: 100
-                value: playerController.volume
-                onMoved: playerController.setVolume(Math.round(value))
+                value: chromecastService.castingYouTube ? Math.round(chromecastService.volume * 100) : playerController.volume
+                onMoved: {
+                    if (chromecastService.castingYouTube) chromecastService.setVolume(value / 100.0);
+                    else playerController.setVolume(Math.round(value));
+                }
             }
 
             // Playback Speed Selector
@@ -1002,6 +1585,36 @@ Rectangle {
 
             // Equalizer Toggle
             Button {
+                id: ytCastBtn
+                text: chromecastService.connected ? "◉ Cast" : "Cast"
+                implicitHeight: 28
+                leftPadding: 8
+                rightPadding: 8
+                ToolTip.visible: hovered
+                ToolTip.text: chromecastService.connected ? ("Casting to " + chromecastService.connectedDeviceName) : "Cast YouTube audio to Chromecast Audio"
+                background: Rectangle {
+                    color: (root.castMenuOpen || chromecastService.connected) ? "#0f766e" : (parent.hovered ? "#334155" : "#1e293b")
+                    border.color: (root.castMenuOpen || chromecastService.connected) ? "#2dd4bf" : "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: chromecastService.connected ? "#ccfbf1" : "#e2e8f0"
+                    font.pixelSize: 10
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    var next = !root.castMenuOpen;
+                    root.closeAllMenus();
+                    root.castMenuOpen = next;
+                    if (next) chromecastService.discoverDevices();
+                }
+            }
+
+            Button {
                 id: ytEqBtn
                 text: "EQ"
                 font.pixelSize: 11
@@ -1130,8 +1743,8 @@ Rectangle {
                     height: 30
                     radius: 6
                     property bool isSelected: audioAddictService.quality === modelData.id
-                    color: aaqMouse.containsMouse ? "#334155" : (isSelected ? "#0c4a6e" : "transparent")
-                    border.color: isSelected ? "#38bdf8" : "transparent"
+                    color: aaqMouse.containsMouse ? "#334155" : (isSelected ? root.activeAccentDarkBg : "transparent")
+                    border.color: isSelected ? root.activeAccentHex : "transparent"
                     border.width: isSelected ? 1 : 0
 
                     RowLayout {
@@ -1139,7 +1752,7 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Text { text: isSelected ? "✓" : ""; color: "#7dd3fc"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
+                        Text { text: isSelected ? "✓" : ""; color: root.activeAccentHex; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
                         Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
                     }
 
@@ -1491,7 +2104,7 @@ Rectangle {
         z: 60
         radius: 12
         color: "#0f172a"
-        border.color: equalizerController.enabled ? (root.showYouTube ? "#ef4444" : "#38bdf8") : "#475569"
+        border.color: equalizerController.enabled ? root.activeAccentHex : "#475569"
         border.width: 1
 
         property bool showSaveInput: false
@@ -1693,6 +2306,150 @@ Rectangle {
                                     font.bold: true
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ======== Chromecast Audio Picker Drawer ========
+    Rectangle {
+        id: castDrawer
+        visible: root.castMenuOpen
+        width: 340
+        implicitHeight: castCol.implicitHeight + 24
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 8
+        radius: 12
+        color: "#0f172a"
+        border.color: "#2dd4bf"
+        border.width: 1
+        z: 50
+
+        ColumnLayout {
+            id: castCol
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    text: "Chromecast Audio"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: chromecastService.discovering ? "Scanning..." : "Scan"
+                    enabled: !chromecastService.discovering
+                    implicitHeight: 24
+                    leftPadding: 8
+                    rightPadding: 8
+                    onClicked: chromecastService.discoverDevices()
+                }
+            }
+
+            Text {
+                visible: chromecastService.statusText.length > 0
+                text: chromecastService.statusText
+                color: "#5eead4"
+                font.pixelSize: 10
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                visible: chromecastService.connected
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: "Connected: " + chromecastService.connectedDeviceName
+                    color: "#ccfbf1"
+                    font.pixelSize: 11
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: chromecastService.isPlaying ? "Pause" : "Play"
+                    implicitHeight: 24
+                    onClicked: chromecastService.togglePlayPause()
+                }
+                Button {
+                    text: "Disconnect"
+                    implicitHeight: 24
+                    onClicked: chromecastService.disconnectFromDevice()
+                }
+            }
+
+            Text {
+                visible: chromecastService.devices.length === 0
+                text: chromecastService.discovering ? "Looking for Chromecast devices on LAN..." : "No devices found yet. Try Scan or enter IP below."
+                color: "#64748b"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            Repeater {
+                model: chromecastService.devices
+                delegate: Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    text: modelData.name + (modelData.model ? (" · " + modelData.model) : "") + " (" + modelData.host + ")"
+                    background: Rectangle {
+                        color: chromecastService.connectedDeviceHost === modelData.host ? "#115e59" : (parent.hovered ? "#334155" : "#1e293b")
+                        border.color: chromecastService.connectedDeviceHost === modelData.host ? "#2dd4bf" : "#334155"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#f8fafc"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 8
+                    }
+                    onClicked: chromecastService.connectAndCastCurrent(modelData.host, modelData.port || 8009, modelData.name)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                TextField {
+                    id: manualCastIp
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    placeholderText: "Manual IP (e.g. 192.168.1.50)"
+                    color: "#f8fafc"
+                    placeholderTextColor: "#64748b"
+                    font.pixelSize: 11
+                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 5 }
+                    onAccepted: {
+                        if (text.trim().length > 0) {
+                            chromecastService.addManualDevice(text.trim());
+                            chromecastService.connectAndCastCurrent(text.trim());
+                            text = "";
+                        }
+                    }
+                }
+                Button {
+                    text: "Connect"
+                    implicitHeight: 28
+                    onClicked: {
+                        var ip = manualCastIp.text.trim();
+                        if (ip.length > 0) {
+                            chromecastService.addManualDevice(ip);
+                            chromecastService.connectAndCastCurrent(ip);
+                            manualCastIp.text = "";
                         }
                     }
                 }

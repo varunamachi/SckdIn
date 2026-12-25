@@ -1,8 +1,11 @@
+#include "core/chromecastservice.h"
 #include "core/equalizercontroller.h"
+#include "core/globalhistoryservice.h"
 #include "core/mprisservice.h"
 #include "core/serviceregistry.h"
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
+#include "services/localaudio/localaudioservice.h"
 #include "services/youtube/dialserver.h"
 #include "services/youtube/loungeservice.h"
 #include "services/youtube/mpvvideoitem.h"
@@ -252,10 +255,18 @@ int main(int argc, char *argv[])
     equalizerController.setConfigStore(configGetter, configSetter);
     equalizerController.setDatabase(controller.followedDb());
 
+    LocalAudioService localAudioService;
+    localAudioService.setConfigStore(configGetter, configSetter);
+    localAudioService.setDatabase(controller.followedDb());
+    localAudioService.setAudioFilter(equalizerController.filterString());
+    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
+                     &localAudioService, &LocalAudioService::setAudioFilter);
+
     ServiceRegistry serviceRegistry;
     serviceRegistry.setConfigStore(configGetter, configSetter);
     serviceRegistry.registerService(&controller, true);
     serviceRegistry.registerService(&audioAddictService, false);
+    serviceRegistry.registerService(&localAudioService, true);
 
     // ServiceGroup: YouTube (single exported service)
     serviceRegistry.registerServiceGroup(
@@ -309,6 +320,29 @@ int main(int argc, char *argv[])
         },
         aaServices);
 
+    // ServiceGroup: Local Audio (single exported service, enabled by default)
+    serviceRegistry.registerServiceGroup(
+        ServiceGroupInfo{
+            QStringLiteral("localaudio"),
+            QStringLiteral("Local Audio"),
+            QStringLiteral("Browse and play local audio files with TagLib metadata and album art"),
+            QStringLiteral("♫"),
+            QStringLiteral("#a78bfa"),
+            {}
+        },
+        {
+            ExportedServiceInfo{
+                QStringLiteral("localaudio"),
+                QStringLiteral("localaudio"),
+                QStringLiteral("localaudio"),
+                QStringLiteral("Local Audio"),
+                QStringLiteral("Browse and play local audio files with embedded TagLib tags and album art"),
+                QString(),
+                true,
+                true
+            }
+        });
+
     serviceRegistry.loadEnabledStates();
 
     // Keep legacy controller.difmEnabled/youtubeEnabled in sync with ServiceRegistry without overwriting enabled_services
@@ -320,7 +354,58 @@ int main(int argc, char *argv[])
     QObject::connect(&serviceRegistry, &ServiceRegistry::serviceGroupsChanged, &controller, syncControllerServiceStates);
     syncControllerServiceStates();
 
-    MprisService mprisService(&controller, &audioAddictService);
+    MprisService mprisService(&controller, &audioAddictService, &localAudioService);
+    GlobalHistoryService globalHistory;
+    globalHistory.setDatabase(controller.followedDb());
+    QObject::connect(&localAudioService, &LocalAudioService::playbackStarted,
+                     &globalHistory, [&globalHistory, &localAudioService]() {
+                         const QString fp = localAudioService.currentTrackPath();
+                         if (fp.isEmpty()) return;
+                         QString sub = localAudioService.currentTrackArtist();
+                         if (!localAudioService.currentTrackAlbum().isEmpty()) {
+                             sub += QStringLiteral(" — ") + localAudioService.currentTrackAlbum();
+                         }
+                         globalHistory.record(QStringLiteral("localaudio"), fp,
+                                              localAudioService.currentTrackTitle(), sub,
+                                              localAudioService.currentTrackArtUrl());
+                     });
+    QObject::connect(&audioAddictService, &AudioAddictService::currentChannelChanged,
+                     &globalHistory, [&globalHistory, &audioAddictService]() {
+                         const QString key = audioAddictService.currentChannelKey();
+                         if (key.isEmpty()) return;
+                         QJsonObject meta;
+                         meta[QStringLiteral("id")] = audioAddictService.currentChannelId();
+                         meta[QStringLiteral("key")] = key;
+                         meta[QStringLiteral("name")] = audioAddictService.currentChannelName();
+                         meta[QStringLiteral("networkKey")] = audioAddictService.currentChannelNetworkKey();
+                         meta[QStringLiteral("networkName")] = audioAddictService.currentChannelNetworkName();
+                         meta[QStringLiteral("art")] = audioAddictService.currentChannelArt();
+                         globalHistory.record(QStringLiteral("difm"), key,
+                                              audioAddictService.currentChannelName(),
+                                              audioAddictService.currentChannelNetworkName(),
+                                              audioAddictService.currentChannelArt(),
+                                              QString::fromUtf8(QJsonDocument(meta).toJson(QJsonDocument::Compact)));
+                     });
+    auto recordYtHistory = [&globalHistory, &controller]() {
+        if (!controller.isCasting() || controller.videoId().isEmpty()) return;
+        const QString vid = controller.videoId();
+        globalHistory.record(QStringLiteral("youtube"), vid,
+                             controller.videoTitle().isEmpty() ? vid : controller.videoTitle(),
+                             QStringLiteral("YouTube"),
+                             QStringLiteral("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid));
+    };
+    QObject::connect(&controller, &PlayerController::videoIdChanged, &globalHistory, recordYtHistory);
+    QObject::connect(&controller, &PlayerController::videoTitleChanged, &globalHistory, recordYtHistory);
+    ChromecastService chromecastService;
+    chromecastService.setLocalIp(localIp);
+    chromecastService.setServices(&audioAddictService, &localAudioService, &controller);
+    chromecastService.setEqualizerFilter(equalizerController.filterString());
+    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
+                     &chromecastService, [&chromecastService, &equalizerController]() {
+                         chromecastService.setEqualizerFilter(equalizerController.filterString());
+                     });
+    QObject::connect(&controller, &PlayerController::configImported,
+                     &localAudioService, &LocalAudioService::reloadAfterImport);
     mprisService.registerOnSessionBus();
     DialServer dialServer(friendlyName, port, localIp, deviceUuid, screenId);
     LoungeService loungeService(dialServer.screenId(), friendlyName);
@@ -373,7 +458,10 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("serviceRegistry", &serviceRegistry);
     engine.rootContext()->setContextProperty("playerController", &controller);
     engine.rootContext()->setContextProperty("audioAddictService", &audioAddictService);
+    engine.rootContext()->setContextProperty("localAudioService", &localAudioService);
     engine.rootContext()->setContextProperty("equalizerController", &equalizerController);
+    engine.rootContext()->setContextProperty("globalHistory", &globalHistory);
+    engine.rootContext()->setContextProperty("chromecastService", &chromecastService);
     engine.load(QUrl::fromLocalFile(resolveMainQmlPath()));
 
     if (engine.rootObjects().isEmpty()) {

@@ -33,8 +33,10 @@
 
 namespace {
 constexpr const char *kAllLatestChannelId = "__all_followed_latest__";
+constexpr const char *kHighVolumeChannelId = "__high_volume__";
 constexpr const char *kFavoritesChannelId = "__favorite_videos__";
 constexpr const char *kHistoryChannelId = "__watch_history__";
+constexpr const char *kSearchChannelId = "__youtube_search__";
 
 QString formatAgeLabel(const QDateTime &dt)
 {
@@ -343,6 +345,11 @@ QString PlayerController::allLatestChannelId() const
     return QString::fromLatin1(kAllLatestChannelId);
 }
 
+QString PlayerController::highVolumeChannelId() const
+{
+    return QString::fromLatin1(kHighVolumeChannelId);
+}
+
 QString PlayerController::favoritesChannelId() const
 {
     return QString::fromLatin1(kFavoritesChannelId);
@@ -351,6 +358,20 @@ QString PlayerController::favoritesChannelId() const
 QString PlayerController::historyChannelId() const
 {
     return QString::fromLatin1(kHistoryChannelId);
+}
+
+QString PlayerController::searchChannelId() const
+{
+    return QString::fromLatin1(kSearchChannelId);
+}
+
+void PlayerController::setChannelVideoFilter(const QString &query)
+{
+    const QString clean = query.trimmed();
+    if (m_channelVideoFilter == clean) return;
+    m_channelVideoFilter = clean;
+    emit channelVideoFilterChanged();
+    emit channelVideosChanged();
 }
 
 int PlayerController::historyVideosCount() const
@@ -545,36 +566,14 @@ void PlayerController::onDialCastRequest(const QVariantMap &params)
         pairingCode = params.value("pairing_code").toString();
     }
     if (!pairingCode.isEmpty()) {
-        QUrl tvUrl("https://www.youtube.com/tv");
-        QUrlQuery q;
-        q.addQueryItem("pairingCode", pairingCode);
-        if (!params.value("dialLaunch").toString().isEmpty()) {
-            q.addQueryItem("dialLaunch", params.value("dialLaunch").toString());
+        if (m_loungeService) {
+            addLog(QString("Registering DIAL pairingCode via Lounge API: %1").arg(pairingCode));
+            m_loungeService->registerPairingCode(pairingCode);
+            setStatus("Connected to YouTube app. Waiting for video selection...");
+        } else {
+            addLog("Cannot register DIAL pairingCode: LoungeService unavailable.");
+            setStatus("Casting unavailable (Lounge service not initialized).");
         }
-        if (!params.value("theme").toString().isEmpty()) {
-            q.addQueryItem("theme", params.value("theme").toString());
-        }
-        if (startTime > 0.0) {
-            q.addQueryItem("t", QString::number(qRound(startTime)));
-        }
-        if (!params.value("list").toString().isEmpty()) {
-            q.addQueryItem("list", params.value("list").toString());
-        }
-        tvUrl.setQuery(q);
-
-        m_tvCastMode = true;
-        m_tvCastUrl = tvUrl.toString();
-        m_isCasting = true;
-        m_isPlaying = true;
-        m_videoTitle = "YouTube on TV (Android Cast)";
-        emit tvCastModeChanged(true);
-        emit tvCastUrlChanged(m_tvCastUrl);
-        emit isCastingChanged(true);
-        emit isPlayingChanged(true);
-        emit videoTitleChanged(m_videoTitle);
-        setStatus("Casting via YouTube TV Leanback...");
-        addLog(QString("Launching YouTube TV Leanback: %1").arg(m_tvCastUrl));
-        emit launchTvCastRequested(m_tvCastUrl);
         return;
     }
 
@@ -1357,7 +1356,7 @@ void PlayerController::reloadFollowedFromDb(bool autoSelectIfEmpty)
 
     if (autoSelectIfEmpty && m_selectedChannelId.isEmpty()) {
         QString targetId = loadLastChannelId();
-        bool valid = (targetId == allLatestChannelId() || targetId == favoritesChannelId() || targetId == historyChannelId());
+        bool valid = (targetId == allLatestChannelId() || targetId == highVolumeChannelId() || targetId == favoritesChannelId() || targetId == historyChannelId() || targetId == searchChannelId());
         if (!valid && !targetId.isEmpty()) {
             for (const QVariant &v : m_allFollowedChannels) {
                 if (v.toMap().value("id").toString() == targetId) {
@@ -1371,7 +1370,7 @@ void PlayerController::reloadFollowedFromDb(bool autoSelectIfEmpty)
         }
         m_selectedChannelId = targetId;
         emit selectedChannelIdChanged(m_selectedChannelId);
-        if (!m_allFollowedChannels.isEmpty() || targetId == allLatestChannelId() || targetId == favoritesChannelId() || targetId == historyChannelId()) {
+        if (!m_allFollowedChannels.isEmpty() || targetId == allLatestChannelId() || targetId == highVolumeChannelId() || targetId == favoritesChannelId() || targetId == historyChannelId() || targetId == searchChannelId()) {
             selectChannel(targetId);
         }
     }
@@ -1389,6 +1388,17 @@ void PlayerController::rebuildFilteredFollowedChannels()
         {"subscribers", ""},
         {"lastPublishedSecs", 0},
         {"lastPublishedLabel", m_selectedTag.isEmpty() ? QStringLiteral("All followed channels") : QStringLiteral("Tag: ") + m_selectedTag},
+        {"tags", QStringList{}},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", highVolumeChannelId()},
+        {"title", "High Volume"},
+        {"url", ""},
+        {"avatar", ""},
+        {"subscribers", ""},
+        {"lastPublishedSecs", 0},
+        {"lastPublishedLabel", QStringLiteral("Latest from high volume channels")},
         {"tags", QStringList{}},
         {"isPseudo", true},
     });
@@ -1413,6 +1423,17 @@ void PlayerController::rebuildFilteredFollowedChannels()
         {"subscribers", ""},
         {"lastPublishedSecs", 0},
         {"lastPublishedLabel", histCount == 1 ? QStringLiteral("1 recent video") : QString("%1 recent videos").arg(histCount)},
+        {"tags", QStringList{}},
+        {"isPseudo", true},
+    });
+    list.append(QVariantMap{
+        {"id", searchChannelId()},
+        {"title", "Search"},
+        {"url", ""},
+        {"avatar", ""},
+        {"subscribers", ""},
+        {"lastPublishedSecs", 0},
+        {"lastPublishedLabel", QStringLiteral("Search all of YouTube")},
         {"tags", QStringList{}},
         {"isPseudo", true},
     });
@@ -1447,7 +1468,9 @@ void PlayerController::setSelectedTag(const QString &tag)
     emit selectedTagChanged(m_selectedTag);
     rebuildFilteredFollowedChannels();
     if (m_selectedChannelId == allLatestChannelId()) {
-        fetchAllLatestVideos();
+        fetchAllLatestVideos(false);
+    } else if (m_selectedChannelId == highVolumeChannelId()) {
+        fetchAllLatestVideos(true);
     }
 }
 
@@ -1581,7 +1604,23 @@ void PlayerController::setChannelExcludeFromLatest(const QString &channelId, boo
     m_followedDb->setExcludeFromLatest(channelId, excluded);
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
-        fetchAllLatestVideos();
+        fetchAllLatestVideos(false);
+    } else if (m_selectedChannelId == highVolumeChannelId()) {
+        fetchAllLatestVideos(true);
+    }
+}
+
+void PlayerController::setChannelHighVolume(const QString &channelId, bool highVolume)
+{
+    if (!m_followedDb || channelId.isEmpty() || channelId == allLatestChannelId() || channelId == highVolumeChannelId()) {
+        return;
+    }
+    m_followedDb->setHighVolume(channelId, highVolume);
+    reloadFollowedFromDb(false);
+    if (m_selectedChannelId == allLatestChannelId()) {
+        fetchAllLatestVideos(false);
+    } else if (m_selectedChannelId == highVolumeChannelId()) {
+        fetchAllLatestVideos(true);
     }
 }
 
@@ -1611,6 +1650,140 @@ void PlayerController::clearChannelSearch()
         m_channelSearchLoading = false;
         emit channelSearchLoadingChanged(false);
     }
+}
+
+void PlayerController::clearVideoSearch()
+{
+    if (m_videoSearchProc) {
+        QProcess *old = m_videoSearchProc;
+        m_videoSearchProc = nullptr;
+        old->disconnect(this);
+        old->kill();
+        old->deleteLater();
+    }
+    const bool hadQuery = !m_videoSearchQuery.isEmpty();
+    m_videoSearchQuery.clear();
+    m_videoSearchResults.clear();
+    emit videoSearchResultsChanged();
+    if (m_videoSearchLoading) {
+        m_videoSearchLoading = false;
+        emit videoSearchLoadingChanged(false);
+    }
+    if (hadQuery) {
+        emit videoSearchQueryChanged();
+    }
+}
+
+void PlayerController::searchVideos(const QString &query)
+{
+    const QString q = query.trimmed();
+    if (q.isEmpty()) {
+        clearVideoSearch();
+        return;
+    }
+
+    if (m_videoSearchProc) {
+        QProcess *old = m_videoSearchProc;
+        m_videoSearchProc = nullptr;
+        old->disconnect(this);
+        old->kill();
+        old->deleteLater();
+    }
+
+    const QString bin = ytdlpPath();
+    if (bin.isEmpty()) {
+        addLog(QStringLiteral("Video search requires yt-dlp, which was not found."));
+        emit toastRequested(QStringLiteral("yt-dlp not found. Update/install it in Settings → YouTube."), true);
+        return;
+    }
+
+    m_videoSearchQuery = q;
+    m_videoSearchResults.clear();
+    m_videoSearchLoading = true;
+    emit videoSearchQueryChanged();
+    emit videoSearchResultsChanged();
+    emit videoSearchLoadingChanged(true);
+
+    auto *proc = new QProcess(this);
+    m_videoSearchProc = proc;
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, proc, q](int exitCode, QProcess::ExitStatus) {
+        const QByteArray stdoutData = proc->readAllStandardOutput();
+        const QByteArray stderrData = proc->readAllStandardError();
+        if (m_videoSearchProc == proc) {
+            m_videoSearchProc = nullptr;
+        }
+        proc->deleteLater();
+
+        if (m_videoSearchQuery != q) {
+            return;
+        }
+
+        QVariantList results;
+        if (exitCode == 0 && !stdoutData.isEmpty()) {
+            const QJsonDocument doc = QJsonDocument::fromJson(stdoutData);
+            const QJsonArray entries = doc.object().value(QStringLiteral("entries")).toArray();
+            for (const QJsonValue &val : entries) {
+                const QJsonObject e = val.toObject();
+                const QString vid = e.value(QStringLiteral("id")).toString().trimmed();
+                if (vid.isEmpty()) {
+                    continue;
+                }
+                const QString title = e.value(QStringLiteral("title")).toString().trimmed();
+                const QString channelTitle = e.value(QStringLiteral("channel")).toString().isEmpty()
+                    ? e.value(QStringLiteral("uploader")).toString()
+                    : e.value(QStringLiteral("channel")).toString();
+                const QString channelId = e.value(QStringLiteral("channel_id")).toString();
+                const double durSecs = e.value(QStringLiteral("duration")).toDouble();
+                const QString durText = durSecs > 0.0 ? formatTimestamp(durSecs) : QString();
+                QString thumb;
+                const QJsonArray thumbs = e.value(QStringLiteral("thumbnails")).toArray();
+                if (!thumbs.isEmpty()) {
+                    thumb = thumbs.last().toObject().value(QStringLiteral("url")).toString();
+                }
+                if (thumb.isEmpty()) {
+                    thumb = QStringLiteral("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid);
+                }
+                const qint64 viewCount = e.value(QStringLiteral("view_count")).toVariant().toLongLong();
+                QString published;
+                if (viewCount >= 1000000) {
+                    published = QStringLiteral("%1M views").arg(viewCount / 1000000.0, 0, 'f', 1);
+                } else if (viewCount >= 1000) {
+                    published = QStringLiteral("%1K views").arg(viewCount / 1000);
+                } else if (viewCount > 0) {
+                    published = QStringLiteral("%1 views").arg(viewCount);
+                }
+
+                QVariantMap item;
+                item.insert(QStringLiteral("videoId"), vid);
+                item.insert(QStringLiteral("id"), vid);
+                item.insert(QStringLiteral("title"), title);
+                item.insert(QStringLiteral("channelId"), channelId);
+                item.insert(QStringLiteral("channelTitle"), channelTitle);
+                item.insert(QStringLiteral("thumbnail"), thumb);
+                item.insert(QStringLiteral("duration"), durText);
+                item.insert(QStringLiteral("published"), published);
+                item.insert(QStringLiteral("publishedLabel"), published);
+                item.insert(QStringLiteral("progress"), m_localProgressMap.value(vid, 0));
+                results.append(item);
+            }
+        } else {
+            const QString err = QString::fromUtf8(stderrData).trimmed();
+            addLog(QStringLiteral("YouTube video search failed (%1): %2").arg(exitCode).arg(err.left(200)));
+        }
+
+        m_videoSearchResults = results;
+        m_videoSearchLoading = false;
+        emit videoSearchResultsChanged();
+        emit videoSearchLoadingChanged(false);
+    });
+
+    proc->start(bin, {
+        QStringLiteral("--flat-playlist"),
+        QStringLiteral("--no-warnings"),
+        QStringLiteral("-J"),
+        QStringLiteral("ytsearch20:") + q
+    });
 }
 
 void PlayerController::searchChannels(const QString &query)
@@ -1731,6 +1904,60 @@ void PlayerController::followChannel(const QVariantMap &channel)
     followChannelWithTags(channel, {});
 }
 
+void PlayerController::fetchChannelThumbnail(const QString &channelId)
+{
+    const QString cid = channelId.trimmed();
+    if (!m_followedDb || !m_nam || cid.isEmpty()) {
+        return;
+    }
+
+    QString title;
+    QString rawUrl;
+    for (const QVariant &v : m_allFollowedChannels) {
+        const QVariantMap ch = v.toMap();
+        if (ch.value("id").toString() == cid) {
+            title = ch.value("title").toString();
+            rawUrl = ch.value("url").toString().trimmed();
+            break;
+        }
+    }
+    if (title.isEmpty()) {
+        title = cid;
+    }
+    const QUrl chUrl(rawUrl.isEmpty() ? QString("https://www.youtube.com/channel/%1").arg(cid) : rawUrl);
+
+    QNetworkRequest req(chUrl);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
+    req.setTransferTimeout(10000);
+    QNetworkReply *reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, cid, title]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError || !m_followedDb) {
+            emit toastRequested(QStringLiteral("Failed to fetch thumbnail for %1").arg(title), true);
+            return;
+        }
+        const QString html = QString::fromUtf8(reply->readAll());
+        static const QRegularExpression ogImgRe(QStringLiteral("<meta\\s+property=[\"']og:image[\"']\\s+content=[\"']([^\"']+)[\"']"));
+        static const QRegularExpression ogImgRevRe(QStringLiteral("<meta\\s+content=[\"']([^\"']+)[\"']\\s+property=[\"']og:image[\"']"));
+        QRegularExpressionMatch m = ogImgRe.match(html);
+        if (!m.hasMatch()) m = ogImgRevRe.match(html);
+        const QString avatarUrl = m.hasMatch() ? m.captured(1).trimmed() : QString();
+        if (avatarUrl.isEmpty()) {
+            emit toastRequested(QStringLiteral("No thumbnail found for %1").arg(title), true);
+            return;
+        }
+        m_followedDb->upsertChannel(QVariantMap{
+            {"id", cid},
+            {"title", title},
+            {"avatar", avatarUrl},
+        });
+        reloadFollowedFromDb(false);
+        emit toastRequested(QStringLiteral("Updated thumbnail for %1").arg(title), false);
+    });
+}
+
 void PlayerController::followChannelWithTags(const QVariantMap &channel, const QStringList &tags)
 {
     if (!m_followedDb) {
@@ -1746,6 +1973,11 @@ void PlayerController::followChannelWithTags(const QVariantMap &channel, const Q
         m_followedDb->setChannelTags(cid, tags);
     }
     addLog(inserted ? QString("Followed channel: %1").arg(title) : QString("Updated followed channel: %1").arg(title));
+
+    // Fetch channel avatar asynchronously if missing (e.g., followed from video search results)
+    if (channel.value("avatar").toString().trimmed().isEmpty()) {
+        fetchChannelThumbnail(cid);
+    }
 
     // Update isFollowed flag in search results
     bool searchChanged = false;
@@ -2126,7 +2358,81 @@ QString PlayerController::setTestMode(bool enabled)
     return msg;
 }
 
+QVariantList PlayerController::exportSectionDefinitions() const
+{
+    return {
+        QVariantMap{{"id", "youtube_channels"}, {"label", "YouTube Followed Channels & Tags"}},
+        QVariantMap{{"id", "youtube_favorites"}, {"label", "YouTube Favourite Videos"}},
+        QVariantMap{{"id", "youtube_progress"}, {"label", "YouTube Watch Progress"}},
+        QVariantMap{{"id", "youtube_history"}, {"label", "YouTube Watch History"}},
+        QVariantMap{{"id", "audioaddict"}, {"label", "AudioAddict (Followed, Likes, Order)"}},
+        QVariantMap{{"id", "equalizer"}, {"label", "Equalizer Presets"}},
+        QVariantMap{{"id", "local_audio"}, {"label", "Local Audio (Directories, Playlists, Favourites, Queue)"}},
+        QVariantMap{{"id", "app_config"}, {"label", "App Settings & Preferences"}},
+    };
+}
+
+QVariantList PlayerController::inspectImportJsonSections(const QString &filePathOrUrl) const
+{
+    QString path = filePathOrUrl.trimmed();
+    if (path.startsWith("file://")) {
+        path = QUrl(path).toLocalFile();
+    }
+    QFile f(path);
+    QJsonObject root;
+    if (f.exists() && f.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        if (doc.isObject()) {
+            root = doc.object();
+        }
+    }
+
+    auto hasArray = [&root](const char *key) {
+        return root.contains(QLatin1String(key)) && root.value(QLatin1String(key)).isArray();
+    };
+    auto hasObject = [&root](const char *key) {
+        return root.contains(QLatin1String(key)) && root.value(QLatin1String(key)).isObject();
+    };
+
+    const QVariantList defs = exportSectionDefinitions();
+    QVariantList out;
+    for (const QVariant &v : defs) {
+        QVariantMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        bool available = false;
+        if (id == QLatin1String("youtube_channels")) {
+            available = hasArray("followed_channels");
+        } else if (id == QLatin1String("youtube_favorites")) {
+            available = hasArray("favorite_videos");
+        } else if (id == QLatin1String("youtube_progress")) {
+            available = hasArray("video_progress");
+        } else if (id == QLatin1String("youtube_history")) {
+            available = hasArray("video_history");
+        } else if (id == QLatin1String("audioaddict")) {
+            available = hasArray("aa_followed_channels") || hasArray("aa_liked_tracks")
+                        || hasArray("aa_disliked_tracks") || hasArray("aa_station_order")
+                        || hasArray("aa_channel_order") || hasObject("aa_selected_category");
+        } else if (id == QLatin1String("equalizer")) {
+            available = hasArray("eq_presets");
+        } else if (id == QLatin1String("local_audio")) {
+            available = hasArray("local_audio_dirs") || hasArray("local_audio_playlists")
+                        || hasArray("local_audio_favorites") || hasArray("local_audio_play_queue")
+                        || hasArray("local_audio_tracks");
+        } else if (id == QLatin1String("app_config")) {
+            available = hasObject("app_config");
+        }
+        m.insert(QStringLiteral("available"), available);
+        out.append(m);
+    }
+    return out;
+}
+
 QString PlayerController::exportConfigJson(const QString &filePathOrUrl)
+{
+    return exportConfigJsonSelected(filePathOrUrl, QStringList());
+}
+
+QString PlayerController::exportConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections)
 {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
@@ -2138,20 +2444,25 @@ QString PlayerController::exportConfigJson(const QString &filePathOrUrl)
     if (path.isEmpty()) {
         return QStringLiteral("Invalid export file path.");
     }
-    QJsonObject obj = m_followedDb->exportToJson();
+    QJsonObject obj = m_followedDb->exportToJson(sections);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return QStringLiteral("Could not write to: ") + path;
     }
     f.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
-    const QString msg = QString("Exported %1 channels and %2 favourites.")
-        .arg(obj.value("followed_channels").toArray().size())
-        .arg(obj.value("favorite_videos").toArray().size());
+    const QString msg = QString("Exported %1 section(s) to %2.")
+        .arg(sections.isEmpty() ? exportSectionDefinitions().size() : sections.size())
+        .arg(QFileInfo(path).fileName());
     addLog(msg + " -> " + path);
     return msg;
 }
 
 QString PlayerController::importConfigJson(const QString &filePathOrUrl)
+{
+    return importConfigJsonSelected(filePathOrUrl, QStringList());
+}
+
+QString PlayerController::importConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections)
 {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
@@ -2171,7 +2482,7 @@ QString PlayerController::importConfigJson(const QString &filePathOrUrl)
     }
     int chCount = 0;
     int favCount = 0;
-    if (!m_followedDb->importFromJson(doc.object(), &chCount, &favCount)) {
+    if (!m_followedDb->importFromJson(doc.object(), &chCount, &favCount, sections)) {
         return QStringLiteral("Failed to import configuration into database.");
     }
     reloadFollowedFromDb(false);
@@ -2180,7 +2491,10 @@ QString PlayerController::importConfigJson(const QString &filePathOrUrl)
     } else if (m_selectedChannelId == allLatestChannelId()) {
         fetchAllLatestVideos();
     }
-    const QString msg = QString("Imported %1 channels and %2 favourites.").arg(chCount).arg(favCount);
+    emit configImported();
+    const QString msg = QString("Imported selected data (%1 channels, %2 YouTube favourites).")
+        .arg(chCount)
+        .arg(favCount);
     addLog(msg + " <- " + path);
     return msg;
 }
@@ -2365,7 +2679,9 @@ void PlayerController::unfollowChannel(const QString &channelId)
     }
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
-        fetchAllLatestVideos();
+        fetchAllLatestVideos(false);
+    } else if (m_selectedChannelId == highVolumeChannelId()) {
+        fetchAllLatestVideos(true);
     }
 }
 
@@ -2740,13 +3056,18 @@ void PlayerController::fetchNextChannelVideosPage()
     });
 }
 
-void PlayerController::fetchAllLatestVideos()
+void PlayerController::fetchAllLatestVideos(bool highVolumeOnly)
 {
-    // Filter by the active tag selection and skip channels excluded from Latest
+    const QString targetPseudoId = highVolumeOnly ? highVolumeChannelId() : allLatestChannelId();
+    // Filter by the active tag selection and split normal vs high-volume channels
     QVariantList targetChannels;
     for (const QVariant &v : m_followedChannels) {
         const QVariantMap ch = v.toMap();
-        if (!ch.value("isPseudo").toBool() && !ch.value("excludeFromLatest").toBool()) {
+        if (ch.value("isPseudo").toBool() || ch.value("excludeFromLatest").toBool()) {
+            continue;
+        }
+        const bool isHv = ch.value("highVolume").toBool();
+        if (highVolumeOnly ? isHv : !isHv) {
             targetChannels.append(ch);
         }
     }
@@ -2756,114 +3077,184 @@ void PlayerController::fetchAllLatestVideos()
         return;
     }
 
+    const quint64 gen = ++m_latestFetchGeneration;
     const QString requestTag = m_selectedTag;
     auto aggregated = std::make_shared<QVariantList>();
     auto seenIds = std::make_shared<QSet<QString>>();
     auto pending = std::make_shared<int>(targetChannels.size());
+    auto failedCount = std::make_shared<int>(0);
+    auto lastEmitMs = std::make_shared<qint64>(0);
 
-    for (const QVariant &v : targetChannels) {
-        const QVariantMap ch = v.toMap();
-        const QString cid = ch.value("id").toString();
-        const QString chTitle = ch.value("title").toString();
-        if (cid.isEmpty()) {
-            if (--(*pending) == 0 && m_selectedChannelId == allLatestChannelId() && m_selectedTag == requestTag) {
-                std::sort(aggregated->begin(), aggregated->end(), [](const QVariant &a, const QVariant &b) {
-                    return a.toMap().value("publishedSecs").toLongLong() > b.toMap().value("publishedSecs").toLongLong();
-                });
-                applyChannelVideos(*aggregated, true);
+    auto publishAggregated = [this, gen, requestTag, targetPseudoId, aggregated, pending, lastEmitMs](bool finalUpdate) {
+        if (gen != m_latestFetchGeneration || m_selectedChannelId != targetPseudoId || m_selectedTag != requestTag) {
+            return;
+        }
+        // Don't flash a single random channel before the rest of the feeds arrive.
+        if (!finalUpdate) {
+            return;
+        }
+        std::sort(aggregated->begin(), aggregated->end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value("publishedSecs").toLongLong() > b.toMap().value("publishedSecs").toLongLong();
+        });
+        applyChannelVideos(*aggregated, true);
+        QStringList missingDurIds;
+        const int limit = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
+        for (int i = 0; i < limit; ++i) {
+            const QVariantMap vm = m_allChannelVideos[i].toMap();
+            if (vm.value("duration").toString().isEmpty()) {
+                const QString vid = vm.value("videoId").toString();
+                if (!vid.isEmpty()) missingDurIds.append(vid);
             }
-            continue;
+        }
+        if (!missingDurIds.isEmpty()) {
+            fetchDurationsForVideos(missingDurIds);
+        }
+    };
+
+    auto parseFeed = [aggregated, seenIds](const QByteArray &data, const QString &cid, const QString &chTitle) -> int {
+        QXmlStreamReader xml(data);
+        bool inEntry = false;
+        int added = 0;
+        QString vid, title, author, thumb;
+        QDateTime pubDt;
+
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (xml.isStartElement()) {
+                const QString name = xml.name().toString();
+                if (name == "entry") {
+                    inEntry = true;
+                    vid.clear();
+                    title.clear();
+                    author = chTitle;
+                    thumb.clear();
+                    pubDt = QDateTime();
+                } else if (inEntry) {
+                    if (name == "videoId") {
+                        vid = xml.readElementText().trimmed();
+                    } else if (name == "title") {
+                        title = xml.readElementText().trimmed();
+                    } else if (name == "name") {
+                        const QString a = xml.readElementText().trimmed();
+                        if (!a.isEmpty()) author = a;
+                    } else if (name == "published") {
+                        pubDt = QDateTime::fromString(xml.readElementText().trimmed(), Qt::ISODate);
+                    } else if (name == "thumbnail") {
+                        const QString u = xml.attributes().value("url").toString().trimmed();
+                        if (!u.isEmpty()) thumb = u;
+                    }
+                }
+            } else if (xml.isEndElement() && xml.name() == QLatin1String("entry") && inEntry) {
+                inEntry = false;
+                if (!vid.isEmpty() && !title.isEmpty() && !seenIds->contains(vid)) {
+                    seenIds->insert(vid);
+                    if (thumb.isEmpty()) {
+                        thumb = QString("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid);
+                    }
+                    const qint64 pubSecs = pubDt.isValid() ? pubDt.toSecsSinceEpoch() : 0;
+                    const qint64 ageSecs = pubDt.isValid()
+                        ? qMax<qint64>(0, pubDt.secsTo(QDateTime::currentDateTimeUtc()))
+                        : std::numeric_limits<qint64>::max();
+                    aggregated->append(QVariantMap{
+                        {"videoId", vid},
+                        {"title", title},
+                        {"channelId", cid},
+                        {"channelTitle", author},
+                        {"thumbnail", thumb},
+                        {"duration", ""},
+                        {"published", formatAgeLabel(pubDt)},
+                        {"publishedSecs", pubSecs},
+                        {"views", ""},
+                        {"percentWatched", 0},
+                        {"ageSeconds", ageSecs},
+                    });
+                    ++added;
+                }
+            }
+        }
+        return added;
+    };
+
+    auto queue = std::make_shared<QVariantList>(targetChannels);
+    auto inFlight = std::make_shared<int>(0);
+    auto startNext = std::make_shared<std::function<void()>>();
+
+    auto fetchOne = std::make_shared<std::function<void(const QString &, const QString &, int)>>();
+    *fetchOne = [this, gen, pending, failedCount, parseFeed, publishAggregated, inFlight, startNext, fetchOne]
+                (const QString &cid, const QString &chTitle, int attempt) {
+        if (gen != m_latestFetchGeneration) {
+            return;
+        }
+        if (cid.isEmpty()) {
+            --(*inFlight);
+            if (--(*pending) == 0) publishAggregated(true);
+            else (*startNext)();
+            return;
         }
 
         QNetworkRequest req(QUrl(QString("https://www.youtube.com/feeds/videos.xml?channel_id=%1").arg(cid)));
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-        req.setTransferTimeout(6000);
-        QNetworkReply *reply = m_nam->get(req);
-        connect(reply, &QNetworkReply::finished, this, [this, reply, cid, chTitle, pending, aggregated, seenIds, requestTag]() {
-            reply->deleteLater();
-            if (reply->error() == QNetworkReply::NoError) {
-                QXmlStreamReader xml(reply->readAll());
-                bool inEntry = false;
-                QString vid;
-                QString title;
-                QString author;
-                QString thumb;
-                QDateTime pubDt;
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
+        req.setRawHeader("Accept", "application/atom+xml,application/xml;q=0.9,*/*;q=0.8");
+        req.setTransferTimeout(10000);
 
-                while (!xml.atEnd()) {
-                    xml.readNext();
-                    if (xml.isStartElement()) {
-                        const QString name = xml.name().toString();
-                        if (name == "entry") {
-                            inEntry = true;
-                            vid.clear();
-                            title.clear();
-                            author = chTitle;
-                            thumb.clear();
-                            pubDt = QDateTime();
-                        } else if (inEntry) {
-                            if (name == "videoId") {
-                                vid = xml.readElementText().trimmed();
-                            } else if (name == "title") {
-                                title = xml.readElementText().trimmed();
-                            } else if (name == "name") {
-                                const QString a = xml.readElementText().trimmed();
-                                if (!a.isEmpty()) author = a;
-                            } else if (name == "published") {
-                                pubDt = QDateTime::fromString(xml.readElementText().trimmed(), Qt::ISODate);
-                            } else if (name == "thumbnail") {
-                                const QString u = xml.attributes().value("url").toString().trimmed();
-                                if (!u.isEmpty()) thumb = u;
-                            }
-                        }
-                    } else if (xml.isEndElement() && xml.name() == QLatin1String("entry") && inEntry) {
-                        inEntry = false;
-                        if (!vid.isEmpty() && !title.isEmpty() && !seenIds->contains(vid)) {
-                            seenIds->insert(vid);
-                            if (thumb.isEmpty()) {
-                                thumb = QString("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid);
-                            }
-                            const qint64 pubSecs = pubDt.isValid() ? pubDt.toSecsSinceEpoch() : 0;
-                            const qint64 ageSecs = pubDt.isValid()
-                                ? qMax<qint64>(0, pubDt.secsTo(QDateTime::currentDateTimeUtc()))
-                                : std::numeric_limits<qint64>::max();
-                            aggregated->append(QVariantMap{
-                                {"videoId", vid},
-                                {"title", title},
-                                {"channelId", cid},
-                                {"channelTitle", author},
-                                {"thumbnail", thumb},
-                                {"duration", ""},
-                                {"published", formatAgeLabel(pubDt)},
-                                {"publishedSecs", pubSecs},
-                                {"views", ""},
-                                {"percentWatched", 0},
-                                {"ageSeconds", ageSecs},
-                            });
-                        }
-                    }
-                }
+        QNetworkReply *reply = m_nam->get(req);
+        connect(reply, &QNetworkReply::finished, this,
+                [this, reply, cid, chTitle, attempt, gen, pending, failedCount, parseFeed, publishAggregated, inFlight, startNext, fetchOne]() {
+            const auto err = reply->error();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray body = (err == QNetworkReply::NoError) ? reply->readAll() : QByteArray();
+            reply->deleteLater();
+
+            if (gen != m_latestFetchGeneration) {
+                return;
             }
-            if (--(*pending) == 0 && m_selectedChannelId == allLatestChannelId() && m_selectedTag == requestTag) {
-                std::sort(aggregated->begin(), aggregated->end(), [](const QVariant &a, const QVariant &b) {
-                    return a.toMap().value("publishedSecs").toLongLong() > b.toMap().value("publishedSecs").toLongLong();
-                });
-                applyChannelVideos(*aggregated, true);
-                QStringList missingDurIds;
-                const int limit = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
-                for (int i = 0; i < limit; ++i) {
-                    const QVariantMap vm = m_allChannelVideos[i].toMap();
-                    if (vm.value("duration").toString().isEmpty()) {
-                        const QString vid = vm.value("videoId").toString();
-                        if (!vid.isEmpty()) missingDurIds.append(vid);
+
+            if (err == QNetworkReply::NoError && !body.isEmpty()) {
+                if (parseFeed(body, cid, chTitle) > 0) {
+                    publishAggregated(false);
+                }
+            } else if (attempt < 1 && (status == 0 || status == 429 || status >= 500 || err == QNetworkReply::TimeoutError)) {
+                // Retry once on transient network/rate-limit error with short backoff
+                QTimer::singleShot(450, this, [this, gen, cid, chTitle, attempt, fetchOne]() {
+                    if (gen == m_latestFetchGeneration) {
+                        (*fetchOne)(cid, chTitle, attempt + 1);
                     }
-                }
-                if (!missingDurIds.isEmpty()) {
-                    fetchDurationsForVideos(missingDurIds);
-                }
+                });
+                return;
+            } else {
+                ++(*failedCount);
+                addLog(QString("Latest RSS failed for %1 (HTTP %2): %3").arg(chTitle).arg(status).arg(reply->errorString()));
+            }
+
+            --(*inFlight);
+            if (--(*pending) == 0) {
+                publishAggregated(true);
+            } else {
+                (*startNext)();
             }
         });
-    }
+    };
+
+    // Throttle concurrency to 5 simultaneous RSS requests to avoid YouTube rate-limiting
+    constexpr int kMaxConcurrent = 5;
+    *startNext = [this, gen, queue, inFlight, pending, publishAggregated, fetchOne]() {
+        if (gen != m_latestFetchGeneration) {
+            return;
+        }
+        while (*inFlight < kMaxConcurrent && !queue->isEmpty()) {
+            const QVariantMap ch = queue->takeFirst().toMap();
+            ++(*inFlight);
+            (*fetchOne)(ch.value("id").toString(), ch.value("title").toString(), 0);
+        }
+        if (queue->isEmpty() && *inFlight == 0 && *pending > 0) {
+            *pending = 0;
+            publishAggregated(true);
+        }
+    };
+    (*startNext)();
 }
 
 void PlayerController::fetchDurationsForVideos(const QStringList &videoIds)
@@ -2930,7 +3321,15 @@ void PlayerController::fetchDurationsForVideos(const QStringList &videoIds)
                 }
             }
             if (changed) {
-                emit channelVideosChanged();
+                if (!m_durationEmitTimer) {
+                    m_durationEmitTimer = new QTimer(this);
+                    m_durationEmitTimer->setSingleShot(true);
+                    m_durationEmitTimer->setInterval(250);
+                    connect(m_durationEmitTimer, &QTimer::timeout, this, &PlayerController::channelVideosChanged);
+                }
+                if (!m_durationEmitTimer->isActive()) {
+                    m_durationEmitTimer->start();
+                }
             }
         });
     }
@@ -2963,6 +3362,10 @@ void PlayerController::selectChannel(const QString &channelId)
         return;
     }
 
+    if (videoSearchActive()) {
+        clearVideoSearch();
+    }
+
     if (m_selectedChannelId != channelId) {
         m_selectedChannelId = channelId;
         emit selectedChannelIdChanged(channelId);
@@ -2979,7 +3382,11 @@ void PlayerController::selectChannel(const QString &channelId)
     emit channelVideosLoadingChanged(true);
 
     if (channelId == allLatestChannelId()) {
-        fetchAllLatestVideos();
+        fetchAllLatestVideos(false);
+        return;
+    }
+    if (channelId == highVolumeChannelId()) {
+        fetchAllLatestVideos(true);
         return;
     }
     if (channelId == favoritesChannelId()) {
@@ -2988,6 +3395,11 @@ void PlayerController::selectChannel(const QString &channelId)
     }
     if (channelId == historyChannelId()) {
         applyChannelVideos(m_followedDb ? m_followedDb->loadVideoHistory() : QVariantList{}, true);
+        return;
+    }
+    if (channelId == searchChannelId()) {
+        m_channelVideosLoading = false;
+        emit channelVideosLoadingChanged(false);
         return;
     }
 

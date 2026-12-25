@@ -168,6 +168,7 @@ void AudioAddictService::handleMpvEvent(mpv_event *event)
 
 void AudioAddictService::playStreamUrl(const QUrl &url)
 {
+    m_currentStreamUrl = url.toString();
     if (!m_mpv) {
         setError(QStringLiteral("libmpv failed to initialize for AudioAddict playback."));
         return;

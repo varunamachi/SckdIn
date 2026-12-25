@@ -5,6 +5,7 @@
 #include <QVariantMap>
 
 class AudioAddictService;
+class LocalAudioService;
 class PlayerController;
 
 #ifdef HAVE_QT_DBUS
@@ -27,6 +28,7 @@ class MprisService : public QObject
 public:
     explicit MprisService(PlayerController *youtube,
                           AudioAddictService *audioAddict,
+                          LocalAudioService *localAudio = nullptr,
                           QObject *parent = nullptr);
     ~MprisService() override;
 
@@ -48,7 +50,7 @@ public:
     void setVolume(double vol);
     qlonglong positionMicros() const;
     bool canGoNext() const;
-    bool canGoPrevious() const { return false; }
+    bool canGoPrevious() const;
     bool canPlay() const;
     bool canPause() const;
     bool canSeek() const;
@@ -59,15 +61,17 @@ public:
     void playPause();
     void stop();
     void next();
+    void previous();
     void seek(qlonglong offsetMicros);
 
 private:
-    enum class ActiveTarget { None, YouTube, AudioAddict };
+    enum class ActiveTarget { None, YouTube, AudioAddict, LocalAudio };
     ActiveTarget currentTarget() const;
     void emitPropertiesChanged(const QVariantMap &changed);
 
     PlayerController *m_youtube = nullptr;
     AudioAddictService *m_audioAddict = nullptr;
+    LocalAudioService *m_localAudio = nullptr;
     ActiveTarget m_lastTarget = ActiveTarget::None;
     bool m_registered = false;
 };

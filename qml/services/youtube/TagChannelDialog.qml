@@ -7,7 +7,7 @@ Dialog {
     modal: true
     anchors.centerIn: Overlay.overlay
     width: 440
-    implicitHeight: 410
+    implicitHeight: Math.max(480, contentCol.implicitHeight + 32)
     standardButtons: Dialog.NoButton
     padding: 0
 
@@ -74,6 +74,7 @@ Dialog {
     }
 
     ColumnLayout {
+        id: contentCol
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
@@ -84,7 +85,7 @@ Dialog {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "Edit Channel"
+                    text: "Channel Settings"
                     color: "#f8fafc"
                     font.pixelSize: 16
                     font.bold: true
@@ -113,6 +114,39 @@ Dialog {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: dialog.close()
+            }
+        }
+
+        // Refetch channel thumbnail
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Text {
+                text: "Channel Thumbnail"
+                color: "#cbd5e1"
+                font.pixelSize: 12
+                Layout.fillWidth: true
+            }
+            Button {
+                text: "↻ Refetch Thumbnail"
+                implicitHeight: 30
+                leftPadding: 12
+                rightPadding: 12
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#1e293b"
+                    border.color: "#475569"
+                    border.width: 1
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 11
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: playerController.fetchChannelThumbnail(dialog.channelId)
             }
         }
 

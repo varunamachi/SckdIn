@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import "services/youtube"
 import "services/audioaddict"
+import "services/localaudio"
 
 ApplicationWindow {
     id: window
@@ -17,6 +18,62 @@ ApplicationWindow {
 
     property string activeService: playerController.youtubeEnabled ? "youtube" : (playerController.difmEnabled ? "difm" : "settings")
 
+    function playGlobalHistoryItem(item, startTime) {
+        if (!item || !item.serviceId) return;
+        var sid = item.serviceId || "";
+        if (sid === "youtube") {
+            window.activeService = "youtube";
+            playerController.manualCast(item.itemKey);
+        } else if (sid === "localaudio") {
+            window.activeService = "localaudio";
+            localAudioService.playTrack(item.itemKey);
+        } else if (sid === "difm") {
+            window.activeService = "difm";
+            try {
+                var meta = JSON.parse(item.metaJson || "{}");
+                if (meta && meta.networkKey && meta.key) {
+                    audioAddictService.selectNetwork(meta.networkKey);
+                    audioAddictService.playChannel({
+                        id: meta.id || 0,
+                        key: meta.key,
+                        name: meta.name || item.title || "",
+                        art: meta.art || item.thumbnailUrl || ""
+                    });
+                }
+            } catch (e) {}
+        }
+    }
+
+    function goBackGlobalHistory() {
+        var prev = globalHistory.goBack();
+        if (prev && prev.serviceId) {
+            window.playGlobalHistoryItem(prev);
+        }
+    }
+
+    Shortcut {
+        sequence: "Alt+Left"
+        onActivated: window.goBackGlobalHistory()
+    }
+
+    function aaAccentColor(netKey) {
+        if (netKey === "classicalradio") return "#facc15";
+        if (netKey === "radiotunes") return "#60a5fa";
+        if (netKey === "rockradio") return "#ef4444";
+        if (netKey === "jazzradio") return "#fb923c";
+        if (netKey === "zenradio") return "#2dd4bf";
+        return "#38bdf8"; // di.fm
+    }
+
+    function aaBgColor(netKey) {
+        if (netKey === "classicalradio") return "#3b2f0b";
+        if (netKey === "radiotunes") return "#102a56";
+        if (netKey === "rockradio") return "#450a0a";
+        if (netKey === "jazzradio") return "#3d1e07";
+        if (netKey === "zenradio") return "#0b3b39";
+        return "#0b3a66"; // di.fm
+    }
+
     Connections {
         target: playerController
         function onServiceSettingsChanged() {
@@ -24,6 +81,11 @@ ApplicationWindow {
                 window.activeService = playerController.difmEnabled ? "difm" : "settings";
             } else if (window.activeService === "difm" && !playerController.difmEnabled) {
                 window.activeService = playerController.youtubeEnabled ? "youtube" : "settings";
+            }
+        }
+        function onIsCastingChanged() {
+            if (!playerController.isCasting && window.visibility === Window.FullScreen) {
+                window.showNormal();
             }
         }
     }
@@ -154,7 +216,7 @@ ApplicationWindow {
                         }
                         contentItem: Text {
                             text: parent.text
-                            color: window.activeService === "youtube" ? "#f87171" : "#94a3b8"
+                            color: window.activeService === "youtube" ? "#f87171" : "#ef4444"
                             font.pixelSize: 16
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -174,6 +236,8 @@ ApplicationWindow {
 
                         property bool isStationActive: window.activeService === "difm"
                                                        && audioAddictService.activeNetworkKey === modelData.key
+                        property color stAccent: window.aaAccentColor(modelData.key)
+                        property color stBg: window.aaBgColor(modelData.key)
 
                         Rectangle {
                             anchors.left: parent.left
@@ -182,7 +246,7 @@ ApplicationWindow {
                             width: 3
                             height: 20
                             radius: 2
-                            color: "#38bdf8"
+                            color: stAccent
                             visible: isStationActive
                         }
 
@@ -193,9 +257,9 @@ ApplicationWindow {
                             ToolTip.delay: 900
                             background: Rectangle {
                                 color: isStationActive
-                                       ? "#0c4a6e"
+                                       ? stBg
                                        : (parent.hovered ? "#1e293b" : "transparent")
-                                border.color: isStationActive ? "#38bdf8" : "transparent"
+                                border.color: isStationActive ? stAccent : "transparent"
                                 border.width: 1
                                 radius: 9
                             }
@@ -226,6 +290,50 @@ ApplicationWindow {
                     }
                 }
 
+                // Service Group: Local Audio
+                Item {
+                    visible: localAudioService.enabled
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 40
+                    height: 38
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.leftMargin: -6
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: 20
+                        radius: 2
+                        color: "#a78bfa"
+                        visible: window.activeService === "localaudio"
+                    }
+
+                    Button {
+                        anchors.fill: parent
+                        text: "♫"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Local Audio"
+                        ToolTip.delay: 900
+                        background: Rectangle {
+                            color: window.activeService === "localaudio"
+                                   ? "#3b0764"
+                                   : (parent.hovered ? "#1e293b" : "transparent")
+                            border.color: window.activeService === "localaudio" ? "#a78bfa" : "transparent"
+                            border.width: 1
+                            radius: 9
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: window.activeService === "localaudio" ? "#c4b5fd" : "#a78bfa"
+                            font.pixelSize: 17
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: window.activeService = "localaudio"
+                    }
+                }
+
                 Item { Layout.fillHeight: true }
 
                 // Test mode indicator dot if active
@@ -243,6 +351,74 @@ ApplicationWindow {
                         onClicked: window.activeService = "settings"
                         ToolTip.visible: containsMouse
                         ToolTip.text: "Test Mode active (temporary empty DB)"
+                    }
+                }
+
+                // Global Back in History
+                Button {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 40
+                    height: 34
+                    enabled: globalHistory.canGoBack
+                    text: "←"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Back in Global History (Alt+Left)"
+                    ToolTip.delay: 700
+                    background: Rectangle {
+                        color: parent.hovered && parent.enabled ? "#1e293b" : "transparent"
+                        radius: 9
+                        opacity: parent.enabled ? 1 : 0.35
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? "#38bdf8" : "#64748b"
+                        font.pixelSize: 17
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: window.goBackGlobalHistory()
+                }
+
+                // Mode: Recent / Global History
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 40
+                    height: 38
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.leftMargin: -6
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: 20
+                        radius: 2
+                        color: "#38bdf8"
+                        visible: window.activeService === "history"
+                    }
+
+                    Button {
+                        anchors.fill: parent
+                        text: "◷"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Recently Played"
+                        ToolTip.delay: 900
+                        background: Rectangle {
+                            color: window.activeService === "history"
+                                   ? "#0c4a6e"
+                                   : (parent.hovered ? "#1e293b" : "transparent")
+                            border.color: window.activeService === "history" ? "#38bdf8" : "transparent"
+                            border.width: 1
+                            radius: 9
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: window.activeService === "history" ? "#e0f2fe" : "#38bdf8"
+                            font.pixelSize: 17
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: window.activeService = "history"
                     }
                 }
 
@@ -279,7 +455,7 @@ ApplicationWindow {
                         }
                         contentItem: Text {
                             text: parent.text
-                            color: window.activeService === "debug" ? "#bae6fd" : "#94a3b8"
+                            color: window.activeService === "debug" ? "#bae6fd" : "#38bdf8"
                             font.pixelSize: 16
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -321,7 +497,7 @@ ApplicationWindow {
                         }
                         contentItem: Text {
                             text: parent.text
-                            color: window.activeService === "settings" ? "#bfdbfe" : "#94a3b8"
+                            color: window.activeService === "settings" ? "#bfdbfe" : "#60a5fa"
                             font.pixelSize: 17
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -377,6 +553,28 @@ ApplicationWindow {
             sourceComponent: AudioAddictView {}
         }
 
+        // Local Audio Service Screen (lazy-loaded when enabled)
+        Loader {
+            visible: window.activeService === "localaudio" && localAudioService.enabled
+            active: localAudioService.enabled
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: LocalAudioView {
+                onOpenSettingsRequested: {
+                    settingsView.activeSection = "localaudio";
+                    window.activeService = "settings";
+                }
+            }
+        }
+
+        // Global History Screen
+        GlobalHistoryView {
+            visible: window.activeService === "history"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            onPlayItemRequested: function(item) { window.playGlobalHistoryItem(item); }
+        }
+
         // Settings Screen
         SettingsView {
             id: settingsView
@@ -401,6 +599,9 @@ ApplicationWindow {
             visible: hasMedia && window.visibility !== Window.FullScreen
             onSwitchToServiceRequested: function(serviceId) {
                 window.activeService = serviceId;
+            }
+            onResumeItemRequested: function(item, startTime) {
+                window.playGlobalHistoryItem(item, startTime);
             }
             onToggleFullscreenRequested: window.toggleFullscreen()
         }

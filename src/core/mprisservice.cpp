@@ -1,15 +1,18 @@
 #include "mprisservice.h"
 
 #include "../services/audioaddict/audioaddictservice.h"
+#include "../services/localaudio/localaudioservice.h"
 #include "../services/youtube/playercontroller.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QGuiApplication>
 #include <QWindow>
 
 #ifdef HAVE_QT_DBUS
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 
@@ -92,7 +95,7 @@ public slots:
     void PlayPause() { m_svc->playPause(); }
     void Stop() { m_svc->stop(); }
     void Next() { m_svc->next(); }
-    void Previous() {}
+    void Previous() { m_svc->previous(); }
     void Seek(qlonglong offsetMicros) { m_svc->seek(offsetMicros); }
     void SetPosition(const QDBusObjectPath &, qlonglong positionMicros)
     {
@@ -106,22 +109,36 @@ private:
 
 MprisService::MprisService(PlayerController *youtube,
                            AudioAddictService *audioAddict,
+                           LocalAudioService *localAudio,
                            QObject *parent)
     : QObject(parent)
     , m_youtube(youtube)
     , m_audioAddict(audioAddict)
+    , m_localAudio(localAudio)
 {
+    auto emitState = [this]() {
+        emitPropertiesChanged({
+            {"PlaybackStatus", playbackStatus()},
+            {"Metadata", metadata()},
+            {"CanPlay", canPlay()},
+            {"CanPause", canPause()},
+            {"CanGoNext", canGoNext()},
+            {"CanGoPrevious", canGoPrevious()},
+            {"CanSeek", canSeek()},
+        });
+    };
+
     if (m_youtube) {
-        connect(m_youtube, &PlayerController::isPlayingChanged, this, [this](bool playing) {
+        connect(m_youtube, &PlayerController::isPlayingChanged, this, [this, emitState](bool playing) {
             if (playing) m_lastTarget = ActiveTarget::YouTube;
-            emitPropertiesChanged({{"PlaybackStatus", playbackStatus()}, {"Metadata", metadata()}});
+            emitState();
         });
         connect(m_youtube, &PlayerController::videoTitleChanged, this, [this]() {
             emitPropertiesChanged({{"Metadata", metadata()}});
         });
-        connect(m_youtube, &PlayerController::videoIdChanged, this, [this](const QString &vid) {
+        connect(m_youtube, &PlayerController::videoIdChanged, this, [this, emitState](const QString &vid) {
             if (!vid.isEmpty()) m_lastTarget = ActiveTarget::YouTube;
-            emitPropertiesChanged({{"PlaybackStatus", playbackStatus()}, {"Metadata", metadata()}});
+            emitState();
         });
         connect(m_youtube, &PlayerController::volumeChanged, this, [this]() {
             emitPropertiesChanged({{"Volume", volume()}});
@@ -129,20 +146,36 @@ MprisService::MprisService(PlayerController *youtube,
     }
 
     if (m_audioAddict) {
-        connect(m_audioAddict, &AudioAddictService::isPlayingChanged, this, [this](bool playing) {
+        connect(m_audioAddict, &AudioAddictService::isPlayingChanged, this, [this, emitState](bool playing) {
             if (playing) m_lastTarget = ActiveTarget::AudioAddict;
-            emitPropertiesChanged({{"PlaybackStatus", playbackStatus()}, {"Metadata", metadata()}});
+            emitState();
         });
         connect(m_audioAddict, &AudioAddictService::currentTrackChanged, this, [this]() {
             emitPropertiesChanged({{"Metadata", metadata()}});
         });
-        connect(m_audioAddict, &AudioAddictService::currentChannelChanged, this, [this]() {
+        connect(m_audioAddict, &AudioAddictService::currentChannelChanged, this, [this, emitState]() {
             if (!m_audioAddict->currentChannelKey().isEmpty()) {
                 m_lastTarget = ActiveTarget::AudioAddict;
             }
-            emitPropertiesChanged({{"PlaybackStatus", playbackStatus()}, {"Metadata", metadata()}});
+            emitState();
         });
         connect(m_audioAddict, &AudioAddictService::volumeChanged, this, [this]() {
+            emitPropertiesChanged({{"Volume", volume()}});
+        });
+    }
+
+    if (m_localAudio) {
+        connect(m_localAudio, &LocalAudioService::isPlayingChanged, this, [this, emitState](bool playing) {
+            if (playing) m_lastTarget = ActiveTarget::LocalAudio;
+            emitState();
+        });
+        connect(m_localAudio, &LocalAudioService::currentTrackChanged, this, [this, emitState]() {
+            if (!m_localAudio->currentTrackPath().isEmpty()) {
+                m_lastTarget = ActiveTarget::LocalAudio;
+            }
+            emitState();
+        });
+        connect(m_localAudio, &LocalAudioService::volumeChanged, this, [this]() {
             emitPropertiesChanged({{"Volume", volume()}});
         });
     }
@@ -166,9 +199,16 @@ void MprisService::registerOnSessionBus()
     new MprisRootAdaptor(this);
     new MprisPlayerAdaptor(this);
     auto bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected()) return;
-    if (!bus.registerService(QString::fromLatin1(kMprisServiceName))) return;
+    if (!bus.isConnected()) {
+        qWarning() << "MprisService: session D-Bus is not connected:" << bus.lastError().message();
+        return;
+    }
+    if (!bus.registerService(QString::fromLatin1(kMprisServiceName))) {
+        qWarning() << "MprisService: failed to register service" << kMprisServiceName << ":" << bus.lastError().message();
+        return;
+    }
     if (!bus.registerObject(QString::fromLatin1(kMprisPath), this)) {
+        qWarning() << "MprisService: failed to register object" << kMprisPath << ":" << bus.lastError().message();
         bus.unregisterService(QString::fromLatin1(kMprisServiceName));
         return;
     }
@@ -180,13 +220,18 @@ MprisService::ActiveTarget MprisService::currentTarget() const
 {
     const bool ytActive = m_youtube && m_youtube->isCasting() && !m_youtube->videoId().isEmpty();
     const bool aaActive = m_audioAddict && !m_audioAddict->currentChannelKey().isEmpty();
+    const bool laActive = m_localAudio && !m_localAudio->currentTrackPath().isEmpty();
     const bool ytPlaying = ytActive && m_youtube->isPlaying();
     const bool aaPlaying = aaActive && m_audioAddict->isPlaying();
+    const bool laPlaying = laActive && m_localAudio->isPlaying();
 
-    if (aaPlaying && !ytPlaying) return ActiveTarget::AudioAddict;
-    if (ytPlaying && !aaPlaying) return ActiveTarget::YouTube;
+    if (laPlaying && !ytPlaying && !aaPlaying) return ActiveTarget::LocalAudio;
+    if (aaPlaying && !ytPlaying && !laPlaying) return ActiveTarget::AudioAddict;
+    if (ytPlaying && !aaPlaying && !laPlaying) return ActiveTarget::YouTube;
+    if (m_lastTarget == ActiveTarget::LocalAudio && laActive) return ActiveTarget::LocalAudio;
     if (m_lastTarget == ActiveTarget::AudioAddict && aaActive) return ActiveTarget::AudioAddict;
     if (m_lastTarget == ActiveTarget::YouTube && ytActive) return ActiveTarget::YouTube;
+    if (laActive) return ActiveTarget::LocalAudio;
     if (aaActive) return ActiveTarget::AudioAddict;
     if (ytActive) return ActiveTarget::YouTube;
     return ActiveTarget::None;
@@ -217,6 +262,9 @@ QString MprisService::playbackStatus() const
     }
     if (t == ActiveTarget::AudioAddict) {
         return m_audioAddict->isPlaying() ? QStringLiteral("Playing") : QStringLiteral("Paused");
+    }
+    if (t == ActiveTarget::LocalAudio) {
+        return m_localAudio->isPlaying() ? QStringLiteral("Playing") : QStringLiteral("Paused");
     }
     return QStringLiteral("Stopped");
 }
@@ -253,6 +301,22 @@ QVariantMap MprisService::metadata() const
         if (!m_audioAddict->currentChannelArt().isEmpty()) {
             meta.insert(QStringLiteral("mpris:artUrl"), m_audioAddict->currentChannelArt());
         }
+    } else if (t == ActiveTarget::LocalAudio) {
+        meta.insert(QStringLiteral("mpris:trackid"),
+                    QVariant::fromValue(QDBusObjectPath(QStringLiteral("/org/mpris/MediaPlayer2/Track/la_") + QString::number(qHash(m_localAudio->currentTrackPath())))));
+        meta.insert(QStringLiteral("xesam:title"), m_localAudio->currentTrackTitle());
+        if (!m_localAudio->currentTrackArtist().isEmpty()) {
+            meta.insert(QStringLiteral("xesam:artist"), QStringList{m_localAudio->currentTrackArtist()});
+        }
+        if (!m_localAudio->currentTrackAlbum().isEmpty()) {
+            meta.insert(QStringLiteral("xesam:album"), m_localAudio->currentTrackAlbum());
+        }
+        if (m_localAudio->duration() > 0.0) {
+            meta.insert(QStringLiteral("mpris:length"), static_cast<qlonglong>(m_localAudio->duration() * 1000000.0));
+        }
+        if (!m_localAudio->currentTrackArtUrl().isEmpty()) {
+            meta.insert(QStringLiteral("mpris:artUrl"), m_localAudio->currentTrackArtUrl());
+        }
     }
 #else
     Q_UNUSED(t);
@@ -265,6 +329,7 @@ double MprisService::volume() const
     const ActiveTarget t = currentTarget();
     if (t == ActiveTarget::YouTube) return m_youtube->volume() / 100.0;
     if (t == ActiveTarget::AudioAddict) return m_audioAddict->volume() / 100.0;
+    if (t == ActiveTarget::LocalAudio) return m_localAudio->volume() / 100.0;
     return 1.0;
 }
 
@@ -274,6 +339,7 @@ void MprisService::setVolume(double vol)
     const ActiveTarget t = currentTarget();
     if (t == ActiveTarget::YouTube) m_youtube->setVolume(pct);
     else if (t == ActiveTarget::AudioAddict) m_audioAddict->setVolume(pct);
+    else if (t == ActiveTarget::LocalAudio) m_localAudio->setVolume(pct);
 }
 
 qlonglong MprisService::positionMicros() const
@@ -281,40 +347,47 @@ qlonglong MprisService::positionMicros() const
     const ActiveTarget t = currentTarget();
     if (t == ActiveTarget::YouTube) return static_cast<qlonglong>(m_youtube->currentTime() * 1000000.0);
     if (t == ActiveTarget::AudioAddict) return static_cast<qlonglong>(m_audioAddict->currentTrackElapsed() * 1000000.0);
+    if (t == ActiveTarget::LocalAudio) return static_cast<qlonglong>(m_localAudio->currentTime() * 1000000.0);
     return 0;
 }
 
 bool MprisService::canGoNext() const
 {
-    return currentTarget() == ActiveTarget::AudioAddict && m_audioAddict->isPlaying();
+    const ActiveTarget t = currentTarget();
+    return (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying())
+           || (t == ActiveTarget::LocalAudio);
+}
+
+bool MprisService::canGoPrevious() const
+{
+    return currentTarget() == ActiveTarget::LocalAudio;
 }
 
 bool MprisService::canPlay() const
 {
-    const ActiveTarget t = currentTarget();
-    return (t == ActiveTarget::YouTube && m_youtube->isPlaying())
-           || (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying());
+    return currentTarget() != ActiveTarget::None;
 }
 
 bool MprisService::canPause() const
 {
-    const ActiveTarget t = currentTarget();
-    return (t == ActiveTarget::YouTube && m_youtube->isPlaying())
-           || (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying());
+    return currentTarget() != ActiveTarget::None;
 }
 
 bool MprisService::canSeek() const
 {
-    return currentTarget() == ActiveTarget::YouTube && m_youtube->isPlaying();
+    const ActiveTarget t = currentTarget();
+    return t == ActiveTarget::YouTube || t == ActiveTarget::LocalAudio;
 }
 
 void MprisService::play()
 {
     const ActiveTarget t = currentTarget();
-    if (t == ActiveTarget::YouTube && m_youtube->isPlaying()) {
+    if (t == ActiveTarget::YouTube) {
         m_youtube->play();
-    } else if (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
-        // already playing
+    } else if (t == ActiveTarget::AudioAddict && !m_audioAddict->isPlaying()) {
+        m_audioAddict->togglePlayPause();
+    } else if (t == ActiveTarget::LocalAudio && !m_localAudio->isPlaying()) {
+        m_localAudio->togglePlayPause();
     }
 }
 
@@ -325,41 +398,61 @@ void MprisService::pause()
         m_youtube->pause();
     } else if (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
         m_audioAddict->togglePlayPause();
+    } else if (t == ActiveTarget::LocalAudio && m_localAudio->isPlaying()) {
+        m_localAudio->pausePlayback();
     }
 }
 
 void MprisService::playPause()
 {
     const ActiveTarget t = currentTarget();
-    if (t == ActiveTarget::YouTube && m_youtube->isPlaying()) {
+    if (t == ActiveTarget::YouTube) {
         m_youtube->togglePlay();
-    } else if (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
+    } else if (t == ActiveTarget::AudioAddict) {
         m_audioAddict->togglePlayPause();
+    } else if (t == ActiveTarget::LocalAudio) {
+        m_localAudio->togglePlayPause();
     }
 }
 
 void MprisService::stop()
 {
     const ActiveTarget t = currentTarget();
-    if (t == ActiveTarget::YouTube && m_youtube->isPlaying()) {
+    if (t == ActiveTarget::YouTube) {
         m_youtube->stopCast();
-    } else if (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
+    } else if (t == ActiveTarget::AudioAddict) {
         m_audioAddict->stop();
+    } else if (t == ActiveTarget::LocalAudio) {
+        m_localAudio->stop();
     }
 }
 
 void MprisService::next()
 {
-    if (currentTarget() == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
+    const ActiveTarget t = currentTarget();
+    if (t == ActiveTarget::AudioAddict && m_audioAddict->isPlaying()) {
         m_audioAddict->nextTrack();
+    } else if (t == ActiveTarget::LocalAudio) {
+        m_localAudio->nextTrack();
+    }
+}
+
+void MprisService::previous()
+{
+    if (currentTarget() == ActiveTarget::LocalAudio) {
+        m_localAudio->previousTrack();
     }
 }
 
 void MprisService::seek(qlonglong offsetMicros)
 {
-    if (currentTarget() == ActiveTarget::YouTube) {
+    const ActiveTarget t = currentTarget();
+    if (t == ActiveTarget::YouTube) {
         const double target = qBound(0.0, m_youtube->currentTime() + (offsetMicros / 1000000.0), m_youtube->duration());
         m_youtube->seek(target);
+    } else if (t == ActiveTarget::LocalAudio) {
+        const double target = qBound(0.0, m_localAudio->currentTime() + (offsetMicros / 1000000.0), m_localAudio->duration());
+        m_localAudio->seek(target);
     }
 }
 

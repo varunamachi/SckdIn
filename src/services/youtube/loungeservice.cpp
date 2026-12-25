@@ -107,9 +107,9 @@ void LoungeService::stop()
     }
 }
 
-void LoungeService::ensureScreenId(std::function<void()> onDone)
+void LoungeService::ensureScreenId(std::function<void()> onDone, bool forceNew)
 {
-    if (!m_screenId.isEmpty() && !m_screenId.contains('-')) {
+    if (!forceNew && !m_screenId.isEmpty() && !m_screenId.contains('-')) {
         if (onDone) {
             onDone();
         }
@@ -138,6 +138,32 @@ void LoungeService::ensureScreenId(std::function<void()> onDone)
             onDone();
         }
     });
+}
+
+void LoungeService::regenerateScreenAndReconnect()
+{
+    if (m_regeneratingScreen || !m_running) {
+        return;
+    }
+    m_regeneratingScreen = true;
+    m_loungeToken.clear();
+    m_sid.clear();
+    m_gsessionid.clear();
+    m_aid = 0;
+
+    log("Regenerating YouTube Lounge Screen ID after repeated auth/secret errors...");
+    ensureScreenId([this]() {
+        fetchPairingCode([this]() {
+            fetchLoungeToken([this](bool ok) {
+                m_regeneratingScreen = false;
+                if (ok) {
+                    scheduleReconnect(500);
+                } else {
+                    scheduleReconnect(30000);
+                }
+            });
+        });
+    }, /*forceNew=*/true);
 }
 
 void LoungeService::refreshPairingCode()
@@ -357,20 +383,34 @@ void LoungeService::doInitialBind()
         if (reply->error() != QNetworkReply::NoError) {
             const QString errStr = reply->errorString();
             if (status == 401 || status == 403 || errStr.contains("secret", Qt::CaseInsensitive)) {
-                log(QString("Lounge auth/secret error (%1, HTTP %2). Backing off 30s...")
-                        .arg(errStr)
-                        .arg(status));
+                m_secretErrorCount += 1;
                 m_loungeToken.clear();
                 m_sid.clear();
                 m_gsessionid.clear();
                 m_aid = 0;
-                scheduleReconnect(30000);
+                if (m_secretErrorCount == 1) {
+                    log(QString("Lounge auth/secret error (%1, HTTP %2). Refreshing token...")
+                            .arg(errStr)
+                            .arg(status));
+                    scheduleReconnect(2000);
+                } else if (m_secretErrorCount == 2) {
+                    log(QString("Lounge auth/secret error persists (%1, HTTP %2). Regenerating Screen ID...")
+                            .arg(errStr)
+                            .arg(status));
+                    regenerateScreenAndReconnect();
+                } else {
+                    log(QString("Lounge auth/secret error (%1, HTTP %2). Backing off 30s...")
+                            .arg(errStr)
+                            .arg(status));
+                    scheduleReconnect(30000);
+                }
                 return;
             }
             log(QString("Lounge initial bind error (%1). Reconnecting...").arg(errStr));
             scheduleReconnect(5000);
             return;
         }
+        m_secretErrorCount = 0;
         parseBindChunks(reply->readAll());
         scheduleReconnect(50);
     });
@@ -468,13 +508,19 @@ void LoungeService::onListenFinished()
     }
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    if (status == 401) {
-        log("Lounge authorization error 401. Token may have expired.");
+    if (status == 401 || status == 403) {
+        m_secretErrorCount += 1;
         m_loungeToken.clear();
         m_sid.clear();
         m_gsessionid.clear();
         m_aid = 0;
-        scheduleReconnect(5000);
+        if (m_secretErrorCount >= 2) {
+            log(QString("Lounge listener auth error HTTP %1. Regenerating Screen ID...").arg(status));
+            regenerateScreenAndReconnect();
+        } else {
+            log(QString("Lounge authorization error HTTP %1. Refreshing token...").arg(status));
+            scheduleReconnect(2000);
+        }
         return;
     }
     if (status == 400) {

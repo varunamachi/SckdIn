@@ -191,6 +191,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem *parent)
     mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", "32MiB");
     mpv_set_option_string(m_mpv, "audio-buffer", "0.1");
     mpv_set_option_string(m_mpv, "pulse-buffer", "50");
+    mpv_set_option_string(m_mpv, "pause", "yes");
     mpv_set_option_string(m_mpv, "network-timeout", "15");
     mpv_set_option_string(m_mpv, "demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5");
     mpv_set_option_string(m_mpv, "ytdl", "yes");
@@ -293,7 +294,7 @@ void MpvVideoItem::handleMpvEvent(mpv_event *event)
         }
         const QByteArray name(prop->name);
         if (name == "pause" && prop->format == MPV_FORMAT_FLAG) {
-            const bool playing = (*static_cast<int *>(prop->data) == 0);
+            const bool playing = !m_videoId.isEmpty() && (*static_cast<int *>(prop->data) == 0);
             if (m_isPlaying != playing) {
                 m_isPlaying = playing;
                 emit isPlayingChanged(playing);

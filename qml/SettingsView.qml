@@ -33,13 +33,127 @@ RowLayout {
         onAccepted: root.setFeedback(playerController.changeDatabasePath(selectedFile.toString(), true))
     }
 
+    property var pendingExportSections: []
+    property var pendingImportSections: []
+    property var importSectionItems: []
+    property string pendingImportFileUrl: ""
+
+    Dialog {
+        id: exportSelectDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 460
+        title: "Select Data to Export"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        background: Rectangle { color: "#0f172a"; border.color: "#475569"; border.width: 1; radius: 10 }
+        onOpened: {
+            var defs = playerController.exportSectionDefinitions();
+            var list = [];
+            for (var i = 0; i < defs.length; i++) list.push(defs[i].id);
+            root.pendingExportSections = list;
+        }
+        onAccepted: exportJsonDialog.open()
+        contentItem: ColumnLayout {
+            spacing: 6
+            Text { text: "Choose which sections to include in the JSON backup:"; color: "#94a3b8"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            RowLayout {
+                spacing: 8
+                Button {
+                    text: "Select All"
+                    implicitHeight: 26
+                    onClicked: {
+                        var defs = playerController.exportSectionDefinitions();
+                        var list = [];
+                        for (var i = 0; i < defs.length; i++) list.push(defs[i].id);
+                        root.pendingExportSections = list;
+                    }
+                }
+                Button {
+                    text: "None"
+                    implicitHeight: 26
+                    onClicked: root.pendingExportSections = []
+                }
+            }
+            Repeater {
+                model: playerController.exportSectionDefinitions()
+                delegate: CheckBox {
+                    text: modelData.label
+                    checked: root.pendingExportSections.indexOf(modelData.id) !== -1
+                    onToggled: {
+                        var arr = root.pendingExportSections.slice();
+                        var idx = arr.indexOf(modelData.id);
+                        if (checked && idx === -1) arr.push(modelData.id);
+                        if (!checked && idx !== -1) arr.splice(idx, 1);
+                        root.pendingExportSections = arr;
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#e2e8f0"
+                        font.pixelSize: 12
+                        leftPadding: parent.indicator.width + parent.spacing
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: importSelectDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 480
+        title: "Select Data to Import"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        background: Rectangle { color: "#0f172a"; border.color: "#475569"; border.width: 1; radius: 10 }
+        onAccepted: {
+            if (root.pendingImportFileUrl.length > 0 && root.pendingImportSections.length > 0) {
+                root.setFeedback(playerController.importConfigJsonSelected(root.pendingImportFileUrl, root.pendingImportSections));
+            } else {
+                root.setFeedback("No sections selected for import.");
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 6
+            Text {
+                text: "Only sections present in the selected JSON file can be imported. Local audio paths are verified on disk before importing."
+                color: "#94a3b8"
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            Repeater {
+                model: root.importSectionItems
+                delegate: CheckBox {
+                    enabled: modelData.available === true
+                    text: modelData.label + (modelData.available ? "" : " (not in file)")
+                    checked: modelData.available === true && root.pendingImportSections.indexOf(modelData.id) !== -1
+                    onToggled: {
+                        var arr = root.pendingImportSections.slice();
+                        var idx = arr.indexOf(modelData.id);
+                        if (checked && idx === -1) arr.push(modelData.id);
+                        if (!checked && idx !== -1) arr.splice(idx, 1);
+                        root.pendingImportSections = arr;
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? "#e2e8f0" : "#64748b"
+                        font.pixelSize: 12
+                        leftPadding: parent.indicator.width + parent.spacing
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: exportJsonDialog
         title: "Export Configuration to JSON"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["JSON files (*.json)", "All files (*)"]
-        onAccepted: root.setFeedback(playerController.exportConfigJson(selectedFile.toString()))
+        onAccepted: root.setFeedback(playerController.exportConfigJsonSelected(selectedFile.toString(), root.pendingExportSections))
     }
 
     FileDialog {
@@ -47,7 +161,18 @@ RowLayout {
         title: "Import Configuration from JSON"
         fileMode: FileDialog.OpenFile
         nameFilters: ["JSON files (*.json)", "All files (*)"]
-        onAccepted: root.setFeedback(playerController.importConfigJson(selectedFile.toString()))
+        onAccepted: {
+            var url = selectedFile.toString();
+            var items = playerController.inspectImportJsonSections(url);
+            var selected = [];
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].available === true) selected.push(items[i].id);
+            }
+            root.pendingImportFileUrl = url;
+            root.importSectionItems = items;
+            root.pendingImportSections = selected;
+            importSelectDialog.open();
+        }
     }
 
     FileDialog {
@@ -95,6 +220,9 @@ RowLayout {
                     if (playerController.difmEnabled) {
                         items.push({ id: "difm", label: "AudioAddict", icon: "♪" });
                     }
+                    if (localAudioService.enabled) {
+                        items.push({ id: "localaudio", label: "Local Audio", icon: "♫" });
+                    }
                     return items;
                 }
 
@@ -103,8 +231,12 @@ RowLayout {
                     height: 38
                     radius: 8
                     property bool isActive: root.activeSection === modelData.id
-                    color: isActive ? "#1e3a8a" : (navMouse.containsMouse ? "#1e293b" : "transparent")
-                    border.color: isActive ? "#3b82f6" : "transparent"
+                    color: isActive
+                           ? (modelData.id === "youtube" ? "#450a0a" : (modelData.id === "difm" ? "#0c4a6e" : (modelData.id === "localaudio" ? "#3b0764" : "#1e3a8a")))
+                           : (navMouse.containsMouse ? "#1e293b" : "transparent")
+                    border.color: isActive
+                                  ? (modelData.id === "youtube" ? "#ef4444" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : "#3b82f6")))
+                                  : "transparent"
                     border.width: isActive ? 1 : 0
 
                     RowLayout {
@@ -114,7 +246,7 @@ RowLayout {
                         spacing: 10
                         Text {
                             text: modelData.icon
-                            color: modelData.id === "youtube" ? "#f87171" : (modelData.id === "difm" ? "#38bdf8" : (parent.parent.isActive ? "#ffffff" : "#cbd5e1"))
+                            color: modelData.id === "youtube" ? "#f87171" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : (parent.parent.isActive ? "#ffffff" : "#cbd5e1")))
                             font.pixelSize: 14
                         }
                         Text {
@@ -410,7 +542,7 @@ RowLayout {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: exportJsonDialog.open()
+                                    onClicked: exportSelectDialog.open()
                                 }
                                 Button {
                                     text: "Import JSON..."
@@ -497,7 +629,7 @@ RowLayout {
                                     font.bold: true
                                 }
                                 Text {
-                                    text: "DIAL cast receiver, local followed channels, favourites, and optional account sync"
+                                    text: "Local followed channels, video search, favourites, and optional account sync"
                                     color: "#94a3b8"
                                     font.pixelSize: 12
                                     wrapMode: Text.WordWrap
@@ -694,6 +826,114 @@ RowLayout {
                                     }
                                     onClicked: root.activeSection = "difm"
                                 }
+                            }
+                        }
+                    }
+
+                    // Local Audio Service Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 74
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 14
+
+                            Rectangle {
+                                Layout.preferredWidth: 42
+                                Layout.preferredHeight: 42
+                                radius: 10
+                                color: "#3b0764"
+                                border.color: localAudioService.enabled ? "#a78bfa" : "#334155"
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "♫"
+                                    color: "#c4b5fd"
+                                    font.pixelSize: 18
+                                    font.bold: true
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: "Local Audio"; color: "#f8fafc"; font.pixelSize: 15; font.bold: true }
+                                Text {
+                                    text: "Browse and play local audio files with embedded TagLib tags and album art"
+                                    color: "#94a3b8"
+                                    font.pixelSize: 12
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Rectangle {
+                                height: 24
+                                radius: 12
+                                color: localAudioService.enabled ? "#064e3b" : "#1e293b"
+                                border.color: localAudioService.enabled ? "#10b981" : "#475569"
+                                border.width: 1
+                                implicitWidth: laStTxt.implicitWidth + 16
+                                Text {
+                                    id: laStTxt
+                                    anchors.centerIn: parent
+                                    text: localAudioService.enabled ? "Enabled" : "Disabled"
+                                    color: localAudioService.enabled ? "#6ee7b7" : "#94a3b8"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+                            }
+
+                            Button {
+                                text: localAudioService.enabled ? "Disable" : "Enable"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: localAudioService.enabled
+                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
+                                           : (parent.hovered ? "#047857" : "#065f46")
+                                    border.color: localAudioService.enabled ? "#7f1d1d" : "#10b981"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: localAudioService.enabled ? "#fca5a5" : "#ecfdf5"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: serviceRegistry.setExportedServiceEnabled("localaudio", !localAudioService.enabled)
+                            }
+
+                            Button {
+                                visible: localAudioService.enabled
+                                text: "Configure →"
+                                implicitHeight: 32
+                                leftPadding: 12
+                                rightPadding: 12
+                                background: Rectangle {
+                                    color: parent.hovered ? "#4c1d95" : "#1e293b"
+                                    border.color: "#a78bfa"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: root.activeSection = "localaudio"
                             }
                         }
                     }
@@ -1437,6 +1677,515 @@ RowLayout {
                         visible: false
                         Layout.fillWidth: true
                         implicitHeight: 0
+                    }
+                }
+
+                // ============ LOCAL AUDIO SETTINGS PAGE ============
+                ColumnLayout {
+                    visible: root.activeSection === "localaudio"
+                    Layout.fillWidth: true
+                    spacing: 18
+
+                    FolderDialog {
+                        id: localAudioFolderDialog
+                        title: "Add Music Directory"
+                        onAccepted: {
+                            localAudioService.addDirectory(selectedFolder.toString());
+                            root.setFeedback("Queued directory for background scanning.");
+                        }
+                    }
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: "Local Audio Settings"
+                            color: "#f8fafc"
+                            font.pixelSize: 20
+                            font.bold: true
+                        }
+                        Text {
+                            text: "Manage music directories to scan recursively for audio files and TagLib metadata."
+                            color: "#94a3b8"
+                            font.pixelSize: 12
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: laDirsCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: laDirsCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                Text {
+                                    text: "Saved Directories (" + localAudioService.savedDirectories.length + ")"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: localAudioService.totalTrackCount + " tracks indexed"
+                                    color: "#c4b5fd"
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            RowLayout {
+                                spacing: 10
+                                Button {
+                                    text: localAudioService.scanning ? "Queue Directory..." : "Add Directory..."
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#7c3aed" : "#5b21b6") : "#1e293b"
+                                        border.color: "#a78bfa"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#f5f3ff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: localAudioFolderDialog.open()
+                                }
+
+                                Button {
+                                    text: "Rescan All"
+                                    enabled: localAudioService.savedDirectories.length > 0
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#e2e8f0" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        localAudioService.rescanAllDirectories();
+                                        root.setFeedback("Queued all saved Local Audio directories for rescan.");
+                                    }
+                                }
+
+                                Button {
+                                    text: localAudioService.optimizing ? "Optimizing..." : "Optimize Database"
+                                    enabled: !localAudioService.optimizing && !localAudioService.scanning && localAudioService.totalTrackCount > 0
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#0f766e" : "#115e59") : "#0f172a"
+                                        border.color: parent.enabled ? "#2dd4bf" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#ccfbf1" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: localAudioService.optimizeDatabase()
+                                }
+
+                                Button {
+                                    text: localAudioService.fetchingArt ? "Stop Art Fetch" : "Fetch Missing Art"
+                                    enabled: localAudioService.totalTrackCount > 0
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: localAudioService.fetchingArt
+                                               ? (parent.hovered ? "#991b1b" : "#7f1d1d")
+                                               : (parent.enabled ? (parent.hovered ? "#4338ca" : "#312e81") : "#0f172a")
+                                        border.color: localAudioService.fetchingArt ? "#ef4444" : (parent.enabled ? "#818cf8" : "#334155")
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#e0e7ff" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        if (localAudioService.fetchingArt) {
+                                            localAudioService.stopFetchAllMissingArt();
+                                        } else {
+                                            localAudioService.startFetchAllMissingArt();
+                                        }
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Button {
+                                    text: "Remove All Tracks"
+                                    enabled: localAudioService.totalTrackCount > 0 || localAudioService.savedDirectories.length > 0 || localAudioService.scanning
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#991b1b" : "#450a0a") : "#0f172a"
+                                        border.color: parent.enabled ? "#ef4444" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#fecaca" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        localAudioService.clearAllTracks();
+                                        root.setFeedback("Removed all Local Audio tracks and saved directories.");
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: localAudioService.artFetchStatus.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: artFetchCol.implicitHeight + 14
+                                radius: 8
+                                color: "#0b1220"
+                                border.color: "#4338ca"
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: artFetchCol
+                                    anchors.fill: parent
+                                    anchors.margins: 7
+                                    spacing: 4
+
+                                    Text {
+                                        text: localAudioService.artFetchStatus
+                                        color: "#c7d2fe"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    ProgressBar {
+                                        visible: localAudioService.fetchingArt && localAudioService.artFetchTotal > 0
+                                        Layout.fillWidth: true
+                                        from: 0
+                                        to: Math.max(1, localAudioService.artFetchTotal)
+                                        value: localAudioService.artFetchCurrent
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: localAudioService.optimizeSummary.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: optCol.implicitHeight + 16
+                                radius: 8
+                                color: "#0b1220"
+                                border.color: "#115e59"
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: optCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 6
+
+                                    Text {
+                                        text: localAudioService.optimizeSummary
+                                        color: "#99f6e4"
+                                        font.pixelSize: 11
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    RowLayout {
+                                        visible: localAudioService.duplicateGroups.length > 0
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: "Exact Duplicate Groups (" + localAudioService.duplicateGroups.length + "):"
+                                            color: "#e2e8f0"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Button {
+                                            text: "Remove All Extras from DB"
+                                            implicitHeight: 24
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            background: Rectangle {
+                                                color: parent.hovered ? "#7f1d1d" : "#450a0a"
+                                                border.color: "#ef4444"
+                                                border.width: 1
+                                                radius: 5
+                                            }
+                                            contentItem: Text {
+                                                text: parent.text
+                                                color: "#fecaca"
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            onClicked: localAudioService.removeAllDuplicatesFromDb()
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: localAudioService.duplicateGroups
+                                        delegate: Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: dupGrpCol.implicitHeight + 12
+                                            radius: 6
+                                            color: "#0f172a"
+                                            border.color: "#334155"
+                                            border.width: 1
+
+                                            ColumnLayout {
+                                                id: dupGrpCol
+                                                anchors.fill: parent
+                                                anchors.margins: 6
+                                                spacing: 3
+
+                                                Text {
+                                                    text: modelData.sizeMb + " MB ×" + modelData.paths.length
+                                                    color: "#fbbf24"
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                }
+
+                                                Repeater {
+                                                    model: modelData.paths
+                                                    delegate: RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 6
+                                                        Text {
+                                                            text: modelData
+                                                            color: "#cbd5e1"
+                                                            font.pixelSize: 10
+                                                            elide: Text.ElideMiddle
+                                                            Layout.fillWidth: true
+                                                        }
+                                                        Button {
+                                                            text: "Remove DB"
+                                                            implicitHeight: 22
+                                                            onClicked: localAudioService.removeDuplicateFromDb(modelData)
+                                                        }
+                                                        Button {
+                                                            text: "Delete File"
+                                                            implicitHeight: 22
+                                                            onClicked: localAudioService.deleteDuplicateFile(modelData)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: localAudioService.scanning
+                                Layout.fillWidth: true
+                                implicitHeight: laSettingsScanCol.implicitHeight + 16
+                                radius: 8
+                                color: "#1e1b4b"
+                                border.color: "#7c3aed"
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: laSettingsScanCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Text {
+                                            text: "Scanning: " + (localAudioService.scanCurrentDir || "...")
+                                            color: "#f5f3ff"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            elide: Text.ElideMiddle
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: localAudioService.scanProgressTotal > 0
+                                                  ? (localAudioService.scanProgressCurrent + " / " + localAudioService.scanProgressTotal)
+                                                  : "Discovering..."
+                                            color: "#c4b5fd"
+                                            font.pixelSize: 11
+                                            font.family: "Monospace"
+                                        }
+                                        Text {
+                                            visible: localAudioService.scanQueueCount > 0
+                                            text: "(+" + localAudioService.scanQueueCount + " queued)"
+                                            color: "#a78bfa"
+                                            font.pixelSize: 11
+                                        }
+                                    }
+
+                                    ProgressBar {
+                                        Layout.fillWidth: true
+                                        indeterminate: localAudioService.scanProgressTotal <= 0
+                                        from: 0
+                                        to: Math.max(1, localAudioService.scanProgressTotal)
+                                        value: localAudioService.scanProgressCurrent
+                                        background: Rectangle {
+                                            implicitHeight: 5
+                                            radius: 3
+                                            color: "#0f172a"
+                                        }
+                                        contentItem: Item {
+                                            implicitHeight: 5
+                                            Rectangle {
+                                                width: parent.width * (localAudioService.scanProgressTotal > 0 ? (localAudioService.scanProgressCurrent / localAudioService.scanProgressTotal) : 0.35)
+                                                height: parent.height
+                                                radius: 3
+                                                color: "#a78bfa"
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: localAudioService.scanCurrentFile || ""
+                                        color: "#94a3b8"
+                                        font.pixelSize: 10
+                                        elide: Text.ElideMiddle
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: localAudioService.savedDirectories.length === 0
+                                text: "No directories added yet. Click \"Add Directory...\" to load your music library."
+                                color: "#64748b"
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Repeater {
+                                model: localAudioService.savedDirectories
+                                delegate: Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 44
+                                    radius: 8
+                                    color: "#0b1220"
+                                    border.color: "#1e293b"
+                                    border.width: 1
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 10
+                                        spacing: 8
+
+                                        Text {
+                                            text: "📁"
+                                            font.pixelSize: 13
+                                        }
+
+                                        Text {
+                                            text: modelData
+                                            color: "#e2e8f0"
+                                            font.pixelSize: 12
+                                            elide: Text.ElideMiddle
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Button {
+                                            text: "Rescan"
+                                            implicitHeight: 28
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            background: Rectangle {
+                                                color: parent.hovered ? "#4c1d95" : "#1e293b"
+                                                border.color: "#a78bfa"
+                                                border.width: 1
+                                                radius: 6
+                                            }
+                                            contentItem: Text {
+                                                text: parent.text
+                                                color: "#e9d5ff"
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            onClicked: {
+                                                localAudioService.rescanDirectory(modelData);
+                                                root.setFeedback("Queued rescan for " + modelData);
+                                            }
+                                        }
+
+                                        Button {
+                                            text: "Remove"
+                                            implicitHeight: 28
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            background: Rectangle {
+                                                color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                                border.color: "#7f1d1d"
+                                                border.width: 1
+                                                radius: 6
+                                            }
+                                            contentItem: Text {
+                                                text: parent.text
+                                                color: "#fca5a5"
+                                                font.pixelSize: 11
+                                                font.bold: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            onClicked: {
+                                                localAudioService.removeDirectory(modelData);
+                                                root.setFeedback("Removed " + modelData);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

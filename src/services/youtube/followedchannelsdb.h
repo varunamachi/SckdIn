@@ -34,6 +34,7 @@ public:
     void updateChannelTimestamp(const QString &channelId, qint64 lastPublishedSecs, const QString &lastPublishedLabel);
     void setChannelOrder(const QStringList &orderedChannelIds);
     void setExcludeFromLatest(const QString &channelId, bool excluded);
+    void setHighVolume(const QString &channelId, bool highVolume);
 
     void setChannelTags(const QString &channelId, const QStringList &tags);
     void addTagToChannel(const QString &channelId, const QString &tag);
@@ -83,8 +84,56 @@ public:
     bool upsertEqPreset(const QString &name, const QString &gainsJson, double preampDb = 0.0);
     bool deleteEqPreset(const QString &name);
 
-    QJsonObject exportToJson() const;
-    bool importFromJson(const QJsonObject &root, int *importedChannels = nullptr, int *importedFavorites = nullptr);
+    // Local Audio library
+    QVariantList loadLocalAudioTracks(const QString &rootDir = QString()) const;
+    bool upsertLocalAudioTrack(const QVariantMap &track);
+    bool replaceLocalAudioTracksForDir(const QString &rootDir, const QVariantList &tracks);
+    void clearLocalAudioTracks(const QString &rootDir = QString());
+    void updateLocalAudioArt(const QString &filePath, const QString &artPath, const QString &artSource);
+    bool deleteLocalAudioTrackByPath(const QString &filePath);
+    bool updateLocalAudioTrackFix(const QString &filePath, const QString &artist, const QString &album, const QString &primaryArtist);
+    int removeBrokenLocalAudioTracks(const QStringList &missingPaths = QStringList());
+    void updateLocalAudioPrimaryArtistsBatch(const QHash<QString, QString> &primaryByPath);
+    void updateLocalAudioHashesBatch(const QHash<QString, QString> &hashByPath);
+    void updateLocalAudioTrackProgress(const QString &filePath, double positionSecs);
+    void resetLocalAudioTrackProgress(const QString &filePath);
+    QVariantMap loadLocalAudioTrackProgress(const QString &filePath) const;
+    QVariantMap loadVideoProgressEntry(const QString &videoId) const;
+    void incrementLocalAudioTrackPlayCount(const QString &filePath);
+    void deleteConfigKey(const QString &key);
+    void checkpointAndVacuum();
+
+    // Local Audio playlists
+    QVariantList loadLocalAudioPlaylists() const;
+    int createLocalAudioPlaylist(const QString &name);
+    bool renameLocalAudioPlaylist(int playlistId, const QString &newName);
+    bool deleteLocalAudioPlaylist(int playlistId);
+    QStringList loadLocalAudioPlaylistPaths(int playlistId) const;
+    bool addLocalAudioPlaylistItem(int playlistId, const QString &filePath);
+    bool removeLocalAudioPlaylistItem(int playlistId, const QString &filePath);
+
+    // Local Audio play queue
+    QStringList loadLocalAudioPlayQueue() const;
+    void saveLocalAudioPlayQueue(const QStringList &filePaths);
+
+    // Local Audio favorites (artists, albums, tracks)
+    QVariantList loadLocalAudioFavorites() const;
+    void setLocalAudioFavorite(const QString &itemType, const QString &itemKey,
+                               const QString &artist, const QString &album,
+                               const QString &title, bool favorite);
+
+    // Global play history across all services (last 30 days, deduplicated)
+    QVariantList loadGlobalHistory(int maxAgeDays = 30) const;
+    void recordGlobalHistory(const QString &serviceId, const QString &itemKey,
+                             const QString &title, const QString &subtitle,
+                             const QString &thumbnailUrl, const QString &metaJson = QStringLiteral("{}"));
+    void removeGlobalHistoryItem(const QString &serviceId, const QString &itemKey);
+    void clearGlobalHistory();
+
+    QJsonObject exportToJson(const QStringList &sections = QStringList()) const;
+    bool importFromJson(const QJsonObject &root, int *importedChannels = nullptr,
+                        int *importedFavorites = nullptr,
+                        const QStringList &sections = QStringList());
 
 private:
     bool ensureSchema();

@@ -90,51 +90,13 @@ Item {
 
         Item { height: 6 }
 
-        // Cast prompt + single-border info icon
-        RowLayout {
+        // Standby prompt
+        Text {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-
-            Text {
-                text: "Cast from your phone to " + playerController.deviceName
-                color: "#e2e8f0"
-                font.pixelSize: 17
-                font.bold: true
-            }
-
-            Rectangle {
-                id: castInfoIcon
-                width: 20
-                height: 20
-                radius: 10
-                color: castInfoMouse.containsMouse ? "#334155" : "transparent"
-                border.color: castInfoMouse.containsMouse ? "#60a5fa" : "#64748b"
-                border.width: 1
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "i"
-                    color: castInfoMouse.containsMouse ? "#93c5fd" : "#cbd5e1"
-                    font.pixelSize: 12
-                    font.bold: true
-                }
-
-                MouseArea {
-                    id: castInfoMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.WhatsThisCursor
-                }
-
-                ToolTip.visible: castInfoMouse.containsMouse
-                ToolTip.delay: 120
-                ToolTip.timeout: 12000
-                ToolTip.text:
-                    "How to cast to " + playerController.deviceName + ":\n" +
-                    "1. Connect your phone to the same Wi-Fi network.\n" +
-                    "2. Open the YouTube app and play any video.\n" +
-                    "3. Tap the Cast icon and select '" + playerController.deviceName + "'."
-            }
+            text: "Select a video or search YouTube to start watching"
+            color: "#e2e8f0"
+            font.pixelSize: 16
+            font.bold: true
         }
 
         // Connected Sender Banner (shown only while a phone is connected)

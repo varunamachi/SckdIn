@@ -33,7 +33,7 @@ RowLayout {
         }
 
         MenuItem {
-            text: "✎  Edit Channel..."
+            text: "⚙  Channel Settings..."
             contentItem: Text {
                 text: parent.text
                 color: parent.highlighted ? "#ffffff" : "#e2e8f0"
@@ -42,7 +42,7 @@ RowLayout {
                 elide: Text.ElideRight
             }
             background: Rectangle {
-                color: parent.highlighted ? "#1e3a8a" : "transparent"
+                color: parent.highlighted ? "#7f1d1d" : "transparent"
                 radius: 6
             }
             onTriggered: {
@@ -52,6 +52,29 @@ RowLayout {
                         fcChannelContextMenu.targetChannel.title,
                         fcChannelContextMenu.targetChannel.tags || [],
                         fcChannelContextMenu.targetChannel.excludeFromLatest === true);
+                }
+            }
+        }
+        MenuItem {
+            text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true)
+                  ? "Remove from High Volume"
+                  : "Mark as High Volume"
+            contentItem: Text {
+                text: parent.text
+                color: "#f8fafc"
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                color: parent.highlighted ? "#7f1d1d" : "transparent"
+                radius: 6
+            }
+            onTriggered: {
+                if (fcChannelContextMenu.targetChannel) {
+                    playerController.setChannelHighVolume(
+                        fcChannelContextMenu.targetChannel.id,
+                        fcChannelContextMenu.targetChannel.highVolume !== true);
                 }
             }
         }
@@ -246,8 +269,18 @@ RowLayout {
                 rightMargin: root.compactMode ? 0 : 10
                 model: playerController.followedChannels
                 boundsBehavior: Flickable.StopAtBounds
-                flickDeceleration: 3000
-                maximumFlickVelocity: 4000
+                flickDeceleration: 4000
+                maximumFlickVelocity: 6000
+                WheelHandler {
+                    target: parent
+                    onWheel: function(event) {
+                        var lv = parent;
+                        var maxY = Math.max(0, lv.contentHeight - lv.height);
+                        var delta = event.angleDelta.y * 2.2;
+                        lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                        event.accepted = true;
+                    }
+                }
                 cacheBuffer: 400
                 activeFocusOnTab: true
 
@@ -408,22 +441,37 @@ RowLayout {
                                                 && channelsListView.dragTargetIndex === index
                                                 && channelsListView.dragFromIndex !== index
                     property bool isExcluded: modelData.excludeFromLatest === true
+                    property bool isHighVolume: modelData.highVolume === true
+                    property bool isFirstRealChannel: !isPseudo && index > 0 && channelsListView.model[index - 1] && channelsListView.model[index - 1].isPseudo === true
                     property var chTags: modelData.tags || []
                     property bool compactTooltipShown: false
-                    height: root.compactMode ? 46 : (isPseudo ? 48 : (chTags.length > 0 ? 64 : 52))
+                    height: root.compactMode ? (isPseudo ? 32 : 46) : (isPseudo ? 32 : (chTags.length > 0 ? 64 : 52))
                     radius: 8
                     opacity: isDraggingThis ? 0.35 : 1.0
                     color: isSelected
-                           ? (isPseudo ? "#312e81" : "#1e3a8a")
-                           : (chRowMouse.containsMouse || editBtn.hovered || dragHandleMouse.containsMouse
+                           ? (isPseudo ? "#450a0a" : "#7f1d1d")
+                           : (chRowMouse.containsMouse || editBtn.hovered || chMoreBtn.hovered || dragHandleMouse.containsMouse
                               ? "#1e293b"
-                              : (isPseudo ? "#172033" : "transparent"))
+                              : "transparent")
                     border.color: isDropTarget
                                   ? "#60a5fa"
                                   : (isSelected
-                                     ? (isPseudo ? "#818cf8" : "#3b82f6")
-                                     : (isPseudo ? "#334155" : "transparent"))
-                    border.width: (isDropTarget || isSelected || isPseudo) ? 1 : 0
+                                     ? (isPseudo ? "#f87171" : "#ef4444")
+                                     : "transparent")
+                    border.width: (isDropTarget || isSelected) ? 1 : 0
+
+                    // Thin separator between pseudo channels and actual channels
+                    Rectangle {
+                        visible: chDelegate.isFirstRealChannel
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: -3
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        height: 1
+                        color: "#334155"
+                    }
 
                     // Drop position indicator bar
                     Rectangle {
@@ -435,7 +483,7 @@ RowLayout {
                         anchors.bottom: channelsListView.dragFromIndex < index ? parent.bottom : undefined
                         height: 3
                         radius: 2
-                        color: "#3b82f6"
+                        color: "#ef4444"
                     }
 
                     Timer {
@@ -449,8 +497,11 @@ RowLayout {
                         }
                     }
 
-                    ToolTip.visible: root.compactMode && chDelegate.compactTooltipShown
-                    ToolTip.text: modelData.title || ""
+                    ToolTip.visible: root.compactMode && (isPseudo ? chRowMouse.containsMouse : chDelegate.compactTooltipShown)
+                    ToolTip.delay: isPseudo ? 250 : 0
+                    ToolTip.text: isPseudo
+                                  ? ((modelData.title || "") + ((modelData.lastPublishedLabel || "").length > 0 ? ("\n" + modelData.lastPublishedLabel) : ""))
+                                  : (modelData.title || "")
 
                     MouseArea {
                         id: chRowMouse
@@ -532,23 +583,30 @@ RowLayout {
                             }
                         }
 
-                        // Avatar or Pseudo-channel icon
+                        // Avatar or compact monochromatic Pseudo-channel icon
                         Rectangle {
                             property bool isFavPseudo: modelData.id === playerController.favoritesChannelId
                             property bool isHistPseudo: modelData.id === playerController.historyChannelId
+                            property bool isSearchPseudo: modelData.id === playerController.searchChannelId
+                            property bool isHighVolPseudo: modelData.id === playerController.highVolumeChannelId
                             Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                            width: 34
-                            height: 34
-                            radius: isPseudo ? 8 : 17
-                            color: isFavPseudo ? "#854d0e" : (isHistPseudo ? "#0f766e" : (isPseudo ? "#4f46e5" : "#334155"))
+                            width: isPseudo ? 22 : 34
+                            height: isPseudo ? 22 : 34
+                            radius: isPseudo ? 6 : 17
+                            color: isPseudo ? "transparent" : "#334155"
                             clip: true
 
                             Text {
                                 anchors.centerIn: parent
-                                text: parent.isFavPseudo ? "★" : (parent.isHistPseudo ? "↺" : (isPseudo ? "⚡" : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?")))
-                                color: parent.isFavPseudo ? "#facc15" : "#f8fafc"
+                                text: parent.isFavPseudo ? "★"
+                                      : (parent.isHistPseudo ? "↺"
+                                      : (parent.isSearchPseudo ? "⌕"
+                                      : (parent.isHighVolPseudo ? "≋"
+                                      : (isPseudo ? "◷"
+                                      : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?")))))
+                                color: isPseudo ? (isSelected ? "#f8fafc" : "#94a3b8") : "#f8fafc"
                                 font.bold: true
-                                font.pixelSize: isPseudo ? 16 : 13
+                                font.pixelSize: isPseudo ? (parent.isSearchPseudo ? 15 : 13) : 13
                                 visible: isPseudo || avatarImg.status !== Image.Ready
                             }
 
@@ -559,6 +617,26 @@ RowLayout {
                                 source: isPseudo ? "" : thumbnailCache.url(modelData.avatar || "")
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                            }
+
+                            Rectangle {
+                                visible: !isPseudo && chDelegate.isHighVolume
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: "#0f172a"
+                                border.color: "#f59e0b"
+                                border.width: 1
+                                z: 2
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "≋"
+                                    color: "#fbbf24"
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                }
                             }
                         }
 
@@ -578,11 +656,12 @@ RowLayout {
 
                             Text {
                                 property string subMeta: {
-                                    if (isPseudo) return modelData.lastPublishedLabel || "Latest uploads";
+                                    if (isPseudo) return "";
                                     var parts = [];
                                     var lp = modelData.lastPublishedLabel || "";
                                     if (lp.length > 0) parts.push("Last: " + lp);
                                     else if ((modelData.subscribers || "").length > 0) parts.push(modelData.subscribers);
+                                    if (chDelegate.isHighVolume) parts.push("High Vol");
                                     if (chDelegate.isExcluded) parts.push("Muted from Latest");
                                     return parts.join(" • ");
                                 }
@@ -605,34 +684,64 @@ RowLayout {
                             }
                         }
 
-                        // Hover Edit (pencil icon) button for real FCs
-                        Button {
-                            id: editBtn
-                            visible: !root.compactMode && !isPseudo && (chRowMouse.containsMouse || editBtn.hovered)
-                            text: "✎"
-                            implicitWidth: 24
-                            implicitHeight: 24
+                        // Hover Edit (pencil) + 3-dot menu button for real FCs
+                        Row {
+                            visible: !root.compactMode && !isPseudo && (chRowMouse.containsMouse || editBtn.hovered || chMoreBtn.hovered)
+                            spacing: 3
                             Layout.alignment: Qt.AlignVCenter
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Edit"
-                            background: Rectangle {
-                                color: parent.hovered ? "#334155" : "#1e293b"
-                                border.color: "#475569"
-                                border.width: 1
-                                radius: 5
+
+                            Button {
+                                id: editBtn
+                                text: "✎"
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Channel Settings"
+                                background: Rectangle {
+                                    color: parent.hovered ? "#334155" : "#1e293b"
+                                    border.color: "#475569"
+                                    border.width: 1
+                                    radius: 5
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: tagChannelDialog.openForChannel(
+                                               modelData.id,
+                                               modelData.title,
+                                               chDelegate.chTags,
+                                               chDelegate.isExcluded)
                             }
-                            contentItem: Text {
-                                text: parent.text
-                                color: "#e2e8f0"
-                                font.pixelSize: 13
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+
+                            Button {
+                                id: chMoreBtn
+                                text: "⋮"
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Channel options"
+                                background: Rectangle {
+                                    color: parent.hovered ? "#334155" : "#1e293b"
+                                    border.color: "#475569"
+                                    border.width: 1
+                                    radius: 5
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#e2e8f0"
+                                    font.pixelSize: 13
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    fcChannelContextMenu.targetChannel = modelData;
+                                    fcChannelContextMenu.popup();
+                                }
                             }
-                            onClicked: tagChannelDialog.openForChannel(
-                                           modelData.id,
-                                           modelData.title,
-                                           chDelegate.chTags,
-                                           chDelegate.isExcluded)
                         }
                     }
                 }
@@ -716,7 +825,13 @@ RowLayout {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.rightMargin: 10
+                property bool isSearchChannel: playerController.selectedChannelId === playerController.searchChannelId
                 property string selectedTitle: {
+                    if (isSearchChannel) {
+                        return playerController.videoSearchActive
+                               ? ("Search: " + playerController.videoSearchQuery)
+                               : "YouTube Search";
+                    }
                     var list = playerController.followedChannels;
                     for (var i = 0; i < list.length; i++) {
                         if (list[i].id === playerController.selectedChannelId) {
@@ -736,6 +851,7 @@ RowLayout {
                 }
 
                 Button {
+                    visible: !parent.isSearchChannel
                     text: playerController.channelVideosLoading ? "..." : "↻"
                     enabled: !playerController.channelVideosLoading && playerController.selectedChannelId.length > 0
                     implicitWidth: 28
@@ -757,18 +873,129 @@ RowLayout {
                 }
             }
 
+            RowLayout {
+                id: ytSearchBarRow
+                Layout.fillWidth: true
+                Layout.rightMargin: 10
+                spacing: 6
+                readonly property bool isGlobalSearch: playerController.selectedChannelId === playerController.searchChannelId
+
+                TextField {
+                    id: videoSearchField
+                    Layout.fillWidth: true
+                    implicitHeight: 30
+                    placeholderText: ytSearchBarRow.isGlobalSearch
+                                     ? "Search all of YouTube..."
+                                     : "Filter videos in this channel..."
+                    color: "#f8fafc"
+                    placeholderTextColor: "#64748b"
+                    font.pixelSize: 12
+                    background: Rectangle {
+                        color: "#0f172a"
+                        border.color: videoSearchField.activeFocus ? "#ef4444" : "#334155"
+                        border.width: 1
+                        radius: 6
+                    }
+                    onTextChanged: {
+                        if (!ytSearchBarRow.isGlobalSearch) {
+                            playerController.setChannelVideoFilter(text);
+                        }
+                    }
+                    onAccepted: {
+                        if (ytSearchBarRow.isGlobalSearch) {
+                            if (text.trim().length > 0) {
+                                playerController.searchVideos(text.trim());
+                            } else {
+                                playerController.clearVideoSearch();
+                            }
+                        } else {
+                            playerController.setChannelVideoFilter(text);
+                        }
+                    }
+                }
+
+                Button {
+                    visible: videoSearchField.text.length > 0 || (ytSearchBarRow.isGlobalSearch && playerController.videoSearchActive)
+                    text: "✕"
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Clear"
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#cbd5e1"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        videoSearchField.text = "";
+                        if (ytSearchBarRow.isGlobalSearch) {
+                            playerController.clearVideoSearch();
+                        } else {
+                            playerController.setChannelVideoFilter("");
+                        }
+                    }
+                }
+
+                Button {
+                    visible: ytSearchBarRow.isGlobalSearch
+                    text: playerController.videoSearchLoading ? "..." : "⌕"
+                    enabled: !playerController.videoSearchLoading && videoSearchField.text.trim().length > 0
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Search YouTube"
+                    background: Rectangle {
+                        color: parent.enabled ? (parent.hovered ? "#dc2626" : "#991b1b") : "#1e293b"
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: parent.enabled ? "#f8fafc" : "#64748b"
+                        font.pixelSize: 14
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: playerController.searchVideos(videoSearchField.text.trim())
+                }
+            }
+
+            Connections {
+                target: playerController
+                function onSelectedChannelIdChanged() {
+                    if (playerController.selectedChannelId === playerController.searchChannelId) {
+                        videoSearchField.text = playerController.videoSearchQuery;
+                        playerController.setChannelVideoFilter("");
+                    } else {
+                        videoSearchField.text = "";
+                        playerController.setChannelVideoFilter("");
+                    }
+                }
+            }
+
             Text {
-                visible: playerController.channelVideosLoading && playerController.channelVideos.length === 0
-                text: "Loading videos..."
-                color: "#38bdf8"
+                visible: ytSearchBarRow.isGlobalSearch
+                         ? (playerController.videoSearchLoading && playerController.videoSearchResults.length === 0)
+                         : (playerController.channelVideosLoading && playerController.channelVideos.length === 0)
+                text: ytSearchBarRow.isGlobalSearch ? "Searching YouTube..." : "Loading videos..."
+                color: "#ef4444"
                 font.pixelSize: 12
             }
 
             Text {
-                visible: !playerController.channelVideosLoading && playerController.channelVideos.length === 0
-                text: playerController.followedChannelCount === 0
-                      ? "Follow channels using the + button to see latest videos."
-                      : (playerController.selectedChannelId ? "No videos found." : "Select a channel on the left.")
+                visible: ytSearchBarRow.isGlobalSearch
+                         ? (!playerController.videoSearchLoading && playerController.videoSearchResults.length === 0)
+                         : (!playerController.channelVideosLoading && videosListView.count === 0)
+                text: ytSearchBarRow.isGlobalSearch
+                      ? (playerController.videoSearchActive ? "No videos found." : "Type a query and press Enter to search YouTube.")
+                      : (playerController.followedChannelCount === 0
+                         ? "Follow channels using the + button to see latest videos."
+                         : (playerController.selectedChannelId ? "No matching videos found." : "Select a channel on the left."))
                 color: "#64748b"
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
@@ -782,10 +1009,37 @@ RowLayout {
                 clip: true
                 spacing: 8
                 rightMargin: 10
-                model: playerController.channelVideos
+                model: {
+                    if (ytSearchBarRow.isGlobalSearch) {
+                        return playerController.videoSearchResults;
+                    }
+                    var list = playerController.channelVideos;
+                    var q = (playerController.channelVideoFilter || "").trim().toLowerCase();
+                    if (q.length === 0) return list;
+                    var out = [];
+                    for (var i = 0; i < list.length; i++) {
+                        var item = list[i];
+                        var t = (item.title || "").toLowerCase();
+                        var ch = (item.channelTitle || "").toLowerCase();
+                        if (t.indexOf(q) !== -1 || ch.indexOf(q) !== -1) {
+                            out.push(item);
+                        }
+                    }
+                    return out;
+                }
                 boundsBehavior: Flickable.StopAtBounds
-                flickDeceleration: 3000
-                maximumFlickVelocity: 4000
+                flickDeceleration: 4000
+                maximumFlickVelocity: 6000
+                WheelHandler {
+                    target: parent
+                    onWheel: function(event) {
+                        var lv = parent;
+                        var maxY = Math.max(0, lv.contentHeight - lv.height);
+                        var delta = event.angleDelta.y * 2.2;
+                        lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                        event.accepted = true;
+                    }
+                }
                 cacheBuffer: 600
                 activeFocusOnTab: true
 
@@ -908,8 +1162,8 @@ RowLayout {
                         var _dep = playerController.favoriteVideosCount;
                         return playerController.isFavoriteVideo(modelData.videoId || "");
                     }
-                    color: isCurrentPlaying ? "#1e3a8a" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#1e293b" : "#111827")
-                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#3b82f6" : "#1e293b")
+                    color: isCurrentPlaying ? "#450a0a" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#1e293b" : "#111827")
+                    border.color: isCurrentPlaying ? "#ef4444" : (vidMouse.containsMouse || thumbHover.hovered || vidMoreBtn.hovered ? "#f87171" : "#1e293b")
                     border.width: 1
 
                     MouseArea {
@@ -956,6 +1210,26 @@ RowLayout {
                             MenuItem {
                                 text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
                                 onTriggered: playerController.toggleFavoriteVideo(modelData)
+                            }
+                            MenuItem {
+                                property string chId: modelData.channelId || ""
+                                property string chTitle: modelData.channelTitle || "channel"
+                                property bool alreadyFollowed: chId.length > 0 && playerController.isChannelFollowed(chId)
+                                visible: chId.length > 0 && (playerController.selectedChannelId === playerController.searchChannelId || !alreadyFollowed)
+                                height: visible ? implicitHeight : 0
+                                text: alreadyFollowed ? ("Unfollow " + chTitle) : ("Follow " + chTitle)
+                                onTriggered: {
+                                    if (alreadyFollowed) {
+                                        playerController.unfollowChannel(chId);
+                                    } else {
+                                        playerController.followChannel({
+                                            id: chId,
+                                            title: chTitle,
+                                            url: "https://www.youtube.com/channel/" + chId,
+                                            avatar: ""
+                                        });
+                                    }
+                                }
                             }
                             MenuItem {
                                 text: "Sync to local (" + remoteWatchedPct + "%)"
@@ -1114,6 +1388,8 @@ RowLayout {
                                 color: isCurrentPlaying ? "#60a5fa" : (watchedPct >= 90 ? "#10b981" : "#f87171")
                                 font.pixelSize: 10
                                 font.bold: true
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }

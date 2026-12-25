@@ -12,6 +12,8 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --own-name=org.mpris.MediaPlayer2.SckdIn
+  - --own-name=org.mpris.MediaPlayer2.SckdIn.*
+  - --talk-name=org.freedesktop.Avahi
   - --filesystem=~/.mozilla/firefox:ro
   - --filesystem=~/.config/google-chrome:ro
   - --filesystem=~/.config/chromium:ro

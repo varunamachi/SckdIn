@@ -43,7 +43,8 @@ private slots:
 
 private:
     void log(const QString &msg);
-    void ensureScreenId(std::function<void()> onDone);
+    void ensureScreenId(std::function<void()> onDone, bool forceNew = false);
+    void regenerateScreenAndReconnect();
     void fetchPairingCode(std::function<void()> onDone = nullptr);
     void fetchLoungeToken(std::function<void(bool)> onDone = nullptr);
     void doInitialBind();
@@ -71,5 +72,7 @@ private:
     int m_rid = 0;
     int m_aid = 0;
     int m_ofs = 0;
+    int m_secretErrorCount = 0;
+    bool m_regeneratingScreen = false;
     QByteArray m_streamBuffer;
 };

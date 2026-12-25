@@ -55,14 +55,21 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(bool fcCompactMode READ fcCompactMode NOTIFY fcCompactModeChanged)
     Q_PROPERTY(int seekStepSeconds READ seekStepSeconds WRITE setSeekStepSeconds NOTIFY seekStepSecondsChanged)
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
+    Q_PROPERTY(QString highVolumeChannelId READ highVolumeChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
     Q_PROPERTY(QString historyChannelId READ historyChannelId CONSTANT)
+    Q_PROPERTY(QString searchChannelId READ searchChannelId CONSTANT)
+    Q_PROPERTY(QString channelVideoFilter READ channelVideoFilter NOTIFY channelVideoFilterChanged)
     Q_PROPERTY(int favoriteVideosCount READ favoriteVideosCount NOTIFY favoritesChanged)
     Q_PROPERTY(int historyVideosCount READ historyVideosCount NOTIFY historyChanged)
     Q_PROPERTY(QVariantList favoriteVideos READ favoriteVideos NOTIFY favoritesChanged)
     Q_PROPERTY(bool currentVideoIsFavorite READ currentVideoIsFavorite NOTIFY favoritesChanged)
     Q_PROPERTY(QVariantList channelSearchResults READ channelSearchResults NOTIFY channelSearchResultsChanged)
     Q_PROPERTY(bool channelSearchLoading READ channelSearchLoading NOTIFY channelSearchLoadingChanged)
+    Q_PROPERTY(QVariantList videoSearchResults READ videoSearchResults NOTIFY videoSearchResultsChanged)
+    Q_PROPERTY(bool videoSearchLoading READ videoSearchLoading NOTIFY videoSearchLoadingChanged)
+    Q_PROPERTY(QString videoSearchQuery READ videoSearchQuery NOTIFY videoSearchQueryChanged)
+    Q_PROPERTY(bool videoSearchActive READ videoSearchActive NOTIFY videoSearchQueryChanged)
     Q_PROPERTY(QString selectedChannelId READ selectedChannelId NOTIFY selectedChannelIdChanged)
     Q_PROPERTY(QVariantList channelVideos READ channelVideos NOTIFY channelVideosChanged)
     Q_PROPERTY(bool hasMoreVideos READ hasMoreVideos NOTIFY channelVideosChanged)
@@ -102,7 +109,7 @@ public:
     // ServiceInterface overrides
     QString serviceId() const override { return QStringLiteral("youtube"); }
     QString displayName() const override { return QStringLiteral("YouTube"); }
-    QString description() const override { return QStringLiteral("DIAL cast receiver, local followed channels, favourites, and optional account sync"); }
+    QString description() const override { return QStringLiteral("Local followed channels, video search, favourites, and optional account sync"); }
     QString iconUrl() const override { return appIconUrl(); }
     QVariantMap diagnostics() const override;
 
@@ -146,14 +153,21 @@ public:
     int seekStepSeconds() const { return m_seekStepSeconds; }
     Q_INVOKABLE void setSeekStepSeconds(int seconds);
     QString allLatestChannelId() const;
+    QString highVolumeChannelId() const;
     QString favoritesChannelId() const;
     QString historyChannelId() const;
+    QString searchChannelId() const;
+    QString channelVideoFilter() const { return m_channelVideoFilter; }
     int favoriteVideosCount() const { return m_favoriteVideoIds.size(); }
     int historyVideosCount() const;
     QVariantList favoriteVideos() const;
     bool currentVideoIsFavorite() const { return !m_videoId.isEmpty() && m_favoriteVideoIds.contains(m_videoId); }
     QVariantList channelSearchResults() const { return m_channelSearchResults; }
     bool channelSearchLoading() const { return m_channelSearchLoading; }
+    QVariantList videoSearchResults() const { return m_videoSearchResults; }
+    bool videoSearchLoading() const { return m_videoSearchLoading; }
+    QString videoSearchQuery() const { return m_videoSearchQuery; }
+    bool videoSearchActive() const { return !m_videoSearchQuery.isEmpty(); }
     QString selectedChannelId() const { return m_selectedChannelId; }
     QVariantList channelVideos() const { return m_channelVideos; }
     bool hasMoreVideos() const { return (m_channelVideos.size() < m_allChannelVideos.size()) || !m_channelContinuationToken.isEmpty(); }
@@ -219,10 +233,15 @@ public slots:
     void removeChannelTag(const QString &channelId, const QString &tag);
     void setChannelTags(const QString &channelId, const QStringList &tags);
     void setChannelExcludeFromLatest(const QString &channelId, bool excluded);
+    void setChannelHighVolume(const QString &channelId, bool highVolume);
     void searchChannels(const QString &query);
     void clearChannelSearch();
+    void searchVideos(const QString &query);
+    void clearVideoSearch();
+    void setChannelVideoFilter(const QString &query);
     void followChannel(const QVariantMap &channel);
     void followChannelWithTags(const QVariantMap &channel, const QStringList &tags);
+    Q_INVOKABLE void fetchChannelThumbnail(const QString &channelId);
     void unfollowChannel(const QString &channelId);
     void openCurrentVideoInBrowser();
     void toggleFavoriteVideo(const QVariantMap &video);
@@ -237,7 +256,11 @@ public slots:
     Q_INVOKABLE void scanBrowserHistory(const QString &browser = QStringLiteral("all"), int days = 30);
     Q_INVOKABLE void clearBrowserHistoryResults();
     Q_INVOKABLE QString exportConfigJson(const QString &filePathOrUrl);
+    Q_INVOKABLE QString exportConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections);
     Q_INVOKABLE QString importConfigJson(const QString &filePathOrUrl);
+    Q_INVOKABLE QString importConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections);
+    Q_INVOKABLE QVariantList exportSectionDefinitions() const;
+    Q_INVOKABLE QVariantList inspectImportJsonSections(const QString &filePathOrUrl) const;
     Q_INVOKABLE bool isFavoriteVideo(const QString &videoId) const;
     Q_INVOKABLE bool isChannelFollowed(const QString &channelId) const;
     Q_INVOKABLE QStringList tagsForChannel(const QString &channelId) const;
@@ -271,6 +294,7 @@ signals:
     void isRemoteCastChanged(bool isRemoteCast);
     void logsChanged();
     void toastRequested(const QString &message, bool isError);
+    void configImported();
     void lastVideoIdChanged(const QString &lastVideoId);
     void senderConnectedChanged(bool senderConnected);
     void senderNameChanged(const QString &senderName);
@@ -301,6 +325,10 @@ signals:
     void browserHistoryStatusChanged(const QString &status);
     void channelSearchResultsChanged();
     void channelSearchLoadingChanged(bool loading);
+    void videoSearchResultsChanged();
+    void videoSearchLoadingChanged(bool loading);
+    void videoSearchQueryChanged();
+    void channelVideoFilterChanged();
     void selectedChannelIdChanged(const QString &selectedChannelId);
     void channelVideosChanged();
     void subscriptionsLoadingChanged(bool loading);
@@ -327,7 +355,7 @@ private:
     void finalizeSubscribedChannels();
     void reloadFollowedFromDb(bool autoSelectIfEmpty = false);
     void rebuildFilteredFollowedChannels();
-    void fetchAllLatestVideos();
+    void fetchAllLatestVideos(bool highVolumeOnly = false);
     void fetchDurationsForVideos(const QStringList &videoIds);
     void fetchNextChannelVideosPage();
     void applyChannelVideos(const QVariantList &allVideos, bool resetLimit = true);
@@ -388,6 +416,12 @@ private:
     QString m_selectedTag;
     QVariantList m_channelSearchResults;
     bool m_channelSearchLoading = false;
+    QVariantList m_videoSearchResults;
+    bool m_videoSearchLoading = false;
+    QString m_videoSearchQuery;
+    QString m_channelVideoFilter;
+    QProcess *m_videoSearchProc = nullptr;
+    quint64 m_latestFetchGeneration = 0;
     QString m_selectedChannelId;
     QVariantList m_allChannelVideos;
     QVariantList m_channelVideos;
@@ -421,6 +455,7 @@ private:
     QNetworkAccessManager *m_nam = nullptr;
     QElapsedTimer m_loungeReportTimer;
     QTimer *m_browserLoginPollTimer = nullptr;
+    QTimer *m_durationEmitTimer = nullptr;
     QProcess *m_cookieImportProc = nullptr;
     int m_browserLoginPollAttempts = 0;
     int m_browserCandidateIndex = 0;

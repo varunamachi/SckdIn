@@ -28,8 +28,12 @@ endif()
 
 set(CPP_SOURCES
     src/main.cpp
+    src/core/chromecastservice.h
+    src/core/chromecastservice.cpp
     src/core/equalizercontroller.h
     src/core/equalizercontroller.cpp
+    src/core/globalhistoryservice.h
+    src/core/globalhistoryservice.cpp
     src/core/mprisservice.h
     src/core/mprisservice.cpp
     src/core/serviceinterface.h
@@ -49,12 +53,15 @@ set(CPP_SOURCES
     src/services/youtube/playercontroller.cpp
     src/services/audioaddict/audioaddictservice.h
     src/services/audioaddict/audioaddictservice.cpp
+    src/services/localaudio/localaudioservice.h
+    src/services/localaudio/localaudioservice.cpp
 )
 
 set(QML_SOURCES
     qml/Main.qml
     qml/DebugView.qml
     qml/FavouritesView.qml
+    qml/GlobalHistoryView.qml
     qml/GlobalPlayerBar.qml
     qml/SettingsView.qml
     qml/services/youtube/AddChannelDialog.qml
@@ -65,6 +72,7 @@ set(QML_SOURCES
     qml/services/youtube/TagChannelDialog.qml
     qml/services/youtube/TVCodeCard.qml
     qml/services/audioaddict/AudioAddictView.qml
+    qml/services/localaudio/LocalAudioView.qml
 )
 
 set(DOC_FILES
@@ -121,6 +129,32 @@ if(MPV_FOUND)
     target_link_directories(SckdIn PRIVATE ${MPV_LIBRARY_DIRS})
     target_link_libraries(SckdIn PRIVATE ${MPV_LIBRARIES})
     target_compile_definitions(SckdIn PRIVATE HAVE_LIBMPV)
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/third_party/taglib/CMakeLists.txt")
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(WITH_ZLIB OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${CMAKE_SOURCE_DIR}/third_party/taglib" "${CMAKE_BINARY_DIR}/taglib" EXCLUDE_FROM_ALL)
+    target_link_libraries(SckdIn PRIVATE tag)
+    target_include_directories(SckdIn PRIVATE
+        "${CMAKE_SOURCE_DIR}/third_party/taglib"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/toolkit"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/mpeg"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/mpeg/id3v2"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/mpeg/id3v2/frames"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/flac"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/mp4"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/ogg"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/ogg/vorbis"
+        "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/ogg/opus"
+        "${CMAKE_BINARY_DIR}/taglib"
+    )
+    target_compile_definitions(SckdIn PRIVATE HAVE_TAGLIB)
+    message(STATUS "Embedded TagLib enabled from third_party/taglib")
 endif()
 
 if(Qt6DBus_FOUND)

@@ -10,6 +10,25 @@ Rectangle {
     border.width: 1
     clip: true
 
+    property color accentColor: {
+        var nk = audioAddictService.activeNetworkKey;
+        if (nk === "classicalradio") return "#facc15";
+        if (nk === "radiotunes") return "#60a5fa";
+        if (nk === "rockradio") return "#ef4444";
+        if (nk === "jazzradio") return "#fb923c";
+        if (nk === "zenradio") return "#2dd4bf";
+        return "#38bdf8";
+    }
+    property color accentBg: {
+        var nk = audioAddictService.activeNetworkKey;
+        if (nk === "classicalradio") return "#3b2f0b";
+        if (nk === "radiotunes") return "#102a56";
+        if (nk === "rockradio") return "#450a0a";
+        if (nk === "jazzradio") return "#3d1e07";
+        if (nk === "zenradio") return "#0b3b39";
+        return "#0b3a66";
+    }
+
     Component.onCompleted: {
         if (audioAddictService.hasListenKey && audioAddictService.channels.length === 0 && !audioAddictService.loading) {
             audioAddictService.refreshChannels();
@@ -190,7 +209,7 @@ Rectangle {
                     implicitHeight: 32
                     background: Rectangle {
                         color: "#1e293b"
-                        border.color: searchInput.activeFocus ? "#38bdf8" : "#334155"
+                        border.color: searchInput.activeFocus ? root.accentColor : "#334155"
                         border.width: 1
                         radius: 6
                     }
@@ -357,6 +376,18 @@ Rectangle {
                         clip: true
                         spacing: 4
                         boundsBehavior: Flickable.StopAtBounds
+                        flickDeceleration: 4000
+                        maximumFlickVelocity: 6000
+                        WheelHandler {
+                            target: parent
+                            onWheel: function(event) {
+                                var lv = parent;
+                                var maxY = Math.max(0, lv.contentHeight - lv.height);
+                                var delta = event.angleDelta.y * 2.2;
+                                lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                                event.accepted = true;
+                            }
+                        }
                         model: audioAddictService.networks
 
                         property string dragNetworkKey: ""
@@ -393,7 +424,7 @@ Rectangle {
                             height: 34
                             radius: 8
                             color: "#e60c4a6e"
-                            border.color: "#38bdf8"
+                            border.color: root.accentColor
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -541,6 +572,18 @@ Rectangle {
                         spacing: 3
                         model: audioAddictService.categories
                         boundsBehavior: Flickable.StopAtBounds
+                        flickDeceleration: 4000
+                        maximumFlickVelocity: 6000
+                        WheelHandler {
+                            target: parent
+                            onWheel: function(event) {
+                                var lv = parent;
+                                var maxY = Math.max(0, lv.contentHeight - lv.height);
+                                var delta = event.angleDelta.y * 2.2;
+                                lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                                event.accepted = true;
+                            }
+                        }
 
                         WheelHandler {
                             target: null
@@ -563,8 +606,8 @@ Rectangle {
                             property bool isSelected: audioAddictService.selectedCategoryId === modelData.id
                             property bool isFavCat: modelData.id === "__favorites__"
                             property bool isLikedCat: modelData.id === "__liked_tracks__"
-                            color: isSelected ? "#0c4a6e" : (catMouse.containsMouse ? "#1e293b" : "transparent")
-                            border.color: isSelected ? "#38bdf8" : "transparent"
+                            color: isSelected ? root.accentBg : (catMouse.containsMouse ? "#1e293b" : "transparent")
+                            border.color: isSelected ? root.accentColor : "transparent"
                             border.width: isSelected ? 1 : 0
 
                             RowLayout {
@@ -576,7 +619,7 @@ Rectangle {
                                 Text {
                                     text: isFavCat ? "★" : (isLikedCat ? "♥" : (modelData.id === "__all__" ? "♫" : ""))
                                     visible: text.length > 0
-                                    color: isFavCat ? "#facc15" : (isLikedCat ? "#fb7185" : "#38bdf8")
+                                    color: isFavCat ? "#facc15" : (isLikedCat ? "#fb7185" : root.accentColor)
                                     font.pixelSize: 11
                                 }
 
@@ -815,8 +858,8 @@ Rectangle {
                                             radius: 10
                                             property bool isCurrent: audioAddictService.currentChannelNetworkKey === stationSection.sectionNetKey
                                                                      && audioAddictService.currentChannelKey === modelData.key
-                                            color: isCurrent ? "#0c4a6e" : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#1e293b" : "#111827")
-                                            border.color: isCurrent ? "#38bdf8" : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#475569" : "#1e293b")
+                                            color: isCurrent ? root.accentBg : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#1e293b" : "#111827")
+                                            border.color: isCurrent ? root.accentColor : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#475569" : "#1e293b")
                                             border.width: 1
 
                                             MouseArea {
@@ -921,7 +964,7 @@ Rectangle {
                     anchors.centerIn: parent
                     visible: audioAddictService.loading && audioAddictService.channels.length === 0
                     text: "Loading " + audioAddictService.activeNetworkName + " channels..."
-                    color: "#38bdf8"
+                    color: root.accentColor
                     font.pixelSize: 14
                 }
 
@@ -1006,7 +1049,7 @@ Rectangle {
                         height: 36
                         radius: 8
                         color: "#e60c4a6e"
-                        border.color: "#38bdf8"
+                        border.color: root.accentColor
                         border.width: 1
 
                         RowLayout {
@@ -1065,8 +1108,8 @@ Rectangle {
                             anchors.margins: 4
                             radius: 10
                             opacity: isDraggingThis ? 0.35 : 1.0
-                            color: isCurrent ? "#0c4a6e" : (chMouse.containsMouse || chFollowBtn.hovered || aaDragHandleMouse.containsMouse ? "#1e293b" : "#111827")
-                            border.color: isDropTarget ? "#38bdf8" : (isCurrent ? "#38bdf8" : (chMouse.containsMouse || chFollowBtn.hovered || aaDragHandleMouse.containsMouse ? "#475569" : "#1e293b"))
+                            color: isCurrent ? root.accentBg : (chMouse.containsMouse || chFollowBtn.hovered || aaDragHandleMouse.containsMouse ? "#1e293b" : "#111827")
+                            border.color: isDropTarget ? root.accentColor : (isCurrent ? root.accentColor : (chMouse.containsMouse || chFollowBtn.hovered || aaDragHandleMouse.containsMouse ? "#475569" : "#1e293b"))
                             border.width: isDropTarget ? 2 : 1
 
                             MouseArea {

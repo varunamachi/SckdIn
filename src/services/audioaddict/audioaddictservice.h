@@ -106,6 +106,7 @@ public:
     QString currentChannelNetworkName() const;
     QString currentChannelNetworkLogoUrl() const;
     QString currentChannelArt() const { return m_currentChannelArt; }
+    QString currentStreamUrl() const { return m_currentStreamUrl; }
     int currentTrackId() const { return m_currentTrackId; }
     QString currentTrackTitle() const { return m_currentTrackTitle; }
     QString currentTrackArtist() const { return m_currentTrackArtist; }
@@ -217,6 +218,7 @@ private:
     QString m_currentChannelName;
     QString m_currentChannelNetworkKey;
     QString m_currentChannelArt;
+    QString m_currentStreamUrl;
     int m_currentTrackId = 0;
     QString m_currentTrackTitle;
     QString m_currentTrackArtist;

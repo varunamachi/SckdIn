@@ -77,11 +77,11 @@ Item {
         color: "#000000"
     }
 
-    // Native libmpv + yt-dlp Video Player
+    // Native libmpv + yt-dlp Video Player (hidden while casting audio; re-enabled when casting stops)
     MpvVideoItem {
         id: mpvPlayer
         anchors.fill: parent
-        visible: !playerController.tvCastMode && mpvAvailable
+        visible: !playerController.tvCastMode && mpvAvailable && !chromecastService.castingYouTube
         audioFilter: equalizerController.filterString
 
         onPlaybackStateChanged: function(isPlay, cur, dur) {
@@ -106,6 +106,70 @@ Item {
         }
     }
 
+    // Audio-casting screen shown while YouTube audio is cast to Chromecast Audio (video disabled)
+    Rectangle {
+        anchors.fill: parent
+        color: "#020617"
+        visible: chromecastService.castingYouTube
+        z: 10
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 64, 460)
+            spacing: 12
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                width: 240
+                height: 135
+                radius: 10
+                color: "#0f172a"
+                border.color: "#2dd4bf"
+                border.width: 1
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    source: playerController.videoId.length > 0
+                            ? ("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg")
+                            : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+            }
+
+            Text {
+                text: "◉ Audio is being cast to " + chromecastService.connectedDeviceName
+                color: "#5eead4"
+                font.pixelSize: 13
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
+
+            Text {
+                text: playerController.videoTitle
+                color: "#f8fafc"
+                font.pixelSize: 15
+                font.bold: true
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                text: "Stop Casting"
+                implicitHeight: 32
+                leftPadding: 18
+                rightPadding: 18
+                background: Rectangle { color: parent.hovered ? "#991b1b" : "#7f1d1d"; border.color: "#ef4444"; border.width: 1; radius: 8 }
+                contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                onClicked: chromecastService.disconnectFromDevice()
+            }
+        }
+    }
+
     // Notice shown when libmpv isn't compiled in on the host
     Rectangle {
         anchors.fill: parent
@@ -117,7 +181,7 @@ Item {
             spacing: 10
             Text {
                 text: playerController.tvCastMode
-                      ? "Waiting for video ID from YouTube cast..."
+                      ? "Waiting for video..."
                       : "libmpv playback backend not compiled in"
                 color: "#f8fafc"
                 font.pixelSize: 18
@@ -128,7 +192,7 @@ Item {
             }
             Text {
                 text: playerController.tvCastMode
-                      ? "TV Leanback browser UI is disabled without WebView. Cast a video directly or link via TV Code."
+                      ? "Select a video from your channels or search to start playback."
                       : "Install libmpv development headers (Fedora: sudo dnf install mpv-devel, Debian/Ubuntu: sudo apt install libmpv-dev) and rebuild SckdIn."
                 color: "#94a3b8"
                 font.pixelSize: 13
@@ -289,26 +353,6 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: playerController.stopCast()
-            }
-
-            Rectangle {
-                height: 28
-                radius: 14
-                color: "#ff0000"
-                implicitWidth: castBadgeRow.implicitWidth + 16
-
-                RowLayout {
-                    id: castBadgeRow
-                    anchors.centerIn: parent
-                    spacing: 6
-                    Text { text: "📺"; font.pixelSize: 13 }
-                    Text {
-                        text: playerController.senderName ? ("Casting from " + playerController.senderName) : ("Casting to " + playerController.deviceName)
-                        color: "white"
-                        font.bold: true
-                        font.pixelSize: 12
-                    }
-                }
             }
 
             Text {
@@ -667,35 +711,6 @@ Item {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    // Casting Notification Toast
-    Rectangle {
-        anchors.top: parent.top
-        anchors.topMargin: 80
-        anchors.horizontalCenter: parent.horizontalCenter
-        height: 44
-        radius: 22
-        color: "#d00f172a"
-        border.color: "#3b82f6"
-        border.width: 1
-        visible: root.castToastVisible && playerController.isRemoteCast
-        opacity: (root.castToastVisible && playerController.isRemoteCast) ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 300 } }
-        implicitWidth: toastRow.implicitWidth + 32
-
-        RowLayout {
-            id: toastRow
-            anchors.centerIn: parent
-            spacing: 10
-            Text { text: "▶"; color: "#38bdf8"; font.pixelSize: 14 }
-            Text {
-                text: "Casting started: " + playerController.videoId + (playerController.senderName ? (" from " + playerController.senderName) : "")
-                color: "#f8fafc"
-                font.bold: true
-                font.pixelSize: 13
             }
         }
     }
