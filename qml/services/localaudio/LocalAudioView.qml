@@ -1027,8 +1027,8 @@ Rectangle {
                             visible: localAudioService.viewMode === "cleanup" && localAudioService.cleanupIssues.length > 0
                             text: "Apply All Fixes"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#0f766e" : "#115e59"; border.color: "#2dd4bf"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#ccfbf1"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
                             onClicked: localAudioService.applyAllCleanupFixes()
                         }
                         Button {
@@ -1036,24 +1036,24 @@ Rectangle {
                             text: localAudioService.optimizing ? "Scanning..." : "Optimize DB"
                             enabled: !localAudioService.optimizing && !localAudioService.scanning
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#5b21b6" : "#1e293b"; border.color: "#4c1d95"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
                             onClicked: localAudioService.optimizeDatabase()
                         }
                         Button {
                             visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
                             text: "Queue Playlist"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#5b21b6" : "#1e293b"; border.color: "#4c1d95"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
                             onClicked: localAudioService.enqueuePlaylist(localAudioService.selectedPlaylistId)
                         }
                         Button {
                             visible: localAudioService.viewMode === "queue" && localAudioService.playQueue.length > 0
                             text: "Clear Queue"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#7f1d1d" : "#1e293b"; border.color: "#7f1d1d"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#fca5a5"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle { color: parent.hovered ? "#991b1b" : "#7f1d1d"; border.color: "#ef4444"; border.width: 1; radius: 6 }
+                            contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
                             onClicked: localAudioService.clearQueue()
                         }
                     }
@@ -1418,8 +1418,8 @@ Rectangle {
                                 Button {
                                     text: "Apply Fix"
                                     implicitHeight: 28
-                                    background: Rectangle { color: parent.hovered ? "#0f766e" : "#115e59"; border.color: "#2dd4bf"; border.width: 1; radius: 6 }
-                                    contentItem: Text { text: parent.text; color: "#ccfbf1"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 10; rightPadding: 10 }
+                                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
+                                    contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 10; rightPadding: 10 }
                                     onClicked: localAudioService.applyCleanupFix(modelData.filePath, modelData.suggestedArtist, modelData.suggestedAlbum)
                                 }
                             }
@@ -1434,7 +1434,7 @@ Rectangle {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 4
-                        model: localAudioService.viewMode === "queue" ? localAudioService.playQueue : localAudioService.tracks
+                        model: localAudioService.viewMode === "queue" ? localAudioService.queueModel : localAudioService.trackModel
                         boundsBehavior: Flickable.StopAtBounds
                         flickDeceleration: 4000
                         maximumFlickVelocity: 6000
@@ -1471,8 +1471,8 @@ Rectangle {
                             property bool isQueueMode: localAudioService.viewMode === "queue"
                             property bool isCurrent: isQueueMode
                                                      ? (index === localAudioService.playQueueIndex)
-                                                     : (localAudioService.currentTrackPath === modelData.filePath)
-                            property bool isFav: (localAudioService.favoritesCount >= 0) && localAudioService.isTrackFavorite(modelData.filePath)
+                                                     : (localAudioService.currentTrackPath === model.filePath)
+                            property bool isFav: model.isFavorite || ((localAudioService.favoritesCount >= 0) && localAudioService.isTrackFavorite(model.filePath))
                             color: isCurrent ? "#3b0764" : (trackMouse.containsMouse ? "#1e293b" : "#111827")
                             border.color: isCurrent ? "#a78bfa" : "#1e293b"
                             border.width: 1
@@ -1486,7 +1486,7 @@ Rectangle {
                                     if (isQueueMode) {
                                         localAudioService.playTrackInQueue(index);
                                     } else {
-                                        localAudioService.playTrack(modelData.filePath);
+                                        localAudioService.playTrack(model.filePath);
                                     }
                                 }
                             }
@@ -1505,7 +1505,7 @@ Rectangle {
 
                                     Image {
                                         anchors.fill: parent
-                                        source: modelData.artUrl || ""
+                                        source: model.artUrl || ""
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         cache: true
@@ -1516,13 +1516,13 @@ Rectangle {
                                         text: isCurrent && localAudioService.isPlaying ? "▶" : "♫"
                                         color: "#a78bfa"
                                         font.pixelSize: 16
-                                        visible: !(modelData.artUrl && modelData.artUrl.length > 0)
+                                        visible: !(model.artUrl && model.artUrl.length > 0)
                                     }
                                 }
 
                                 Text {
                                     Layout.preferredWidth: 26
-                                    text: isQueueMode ? String(index + 1) : (modelData.trackNumber > 0 ? String(modelData.trackNumber) : "•")
+                                    text: isQueueMode ? String(index + 1) : (model.trackNumber > 0 ? String(model.trackNumber) : "•")
                                     color: isCurrent ? "#c4b5fd" : "#64748b"
                                     font.pixelSize: 11
                                     horizontalAlignment: Text.AlignHCenter
@@ -1533,7 +1533,7 @@ Rectangle {
                                     spacing: 2
                                     Text {
                                         id: trkTitleTxt
-                                        text: modelData.title || ""
+                                        text: model.title || ""
                                         color: isCurrent ? "#f5f3ff" : "#f8fafc"
                                         font.pixelSize: 13
                                         font.bold: isCurrent || false
@@ -1541,12 +1541,12 @@ Rectangle {
                                         Layout.fillWidth: true
                                         ToolTip.visible: trkTitleTxt.truncated && trackMouse.containsMouse
                                         ToolTip.delay: 400
-                                        ToolTip.text: modelData.title || ""
+                                        ToolTip.text: model.title || ""
                                     }
                                     Text {
-                                        text: (modelData.artist || "Unknown Artist")
-                                              + " — " + (modelData.album || "Unknown Album")
-                                              + (modelData.genre ? ("  [" + modelData.genre + "]") : "")
+                                        text: (model.artist || "Unknown Artist")
+                                              + " — " + (model.album || "Unknown Album")
+                                              + (model.genre ? ("  [" + model.genre + "]") : "")
                                         color: "#94a3b8"
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
@@ -1567,12 +1567,12 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: localAudioService.toggleFavoriteTrack(modelData.filePath)
+                                    onClicked: localAudioService.toggleFavoriteTrack(model.filePath)
                                 }
 
                                 // Play count badge
                                 Rectangle {
-                                    visible: (modelData.playCount || 0) > 0
+                                    visible: (model.playCount || 0) > 0
                                     implicitHeight: 18
                                     implicitWidth: playCntTxt.implicitWidth + 10
                                     radius: 9
@@ -1582,7 +1582,7 @@ Rectangle {
                                     Text {
                                         id: playCntTxt
                                         anchors.centerIn: parent
-                                        text: (modelData.playCount || 0) + "×"
+                                        text: (model.playCount || 0) + "×"
                                         color: localAudioService.viewMode === "mostplayed" ? "#e9d5ff" : "#94a3b8"
                                         font.pixelSize: 10
                                         font.family: "Monospace"
@@ -1591,15 +1591,15 @@ Rectangle {
 
                                 // Format badge
                                 Text {
-                                    visible: (modelData.format || "").length > 0
-                                    text: modelData.format || ""
+                                    visible: (model.format || "").length > 0
+                                    text: model.format || ""
                                     color: "#a78bfa"
                                     font.pixelSize: 10
                                     font.family: "Monospace"
                                 }
 
                                 Text {
-                                    text: root.formatDuration(modelData.duration)
+                                    text: root.formatDuration(model.duration)
                                     color: "#94a3b8"
                                     font.pixelSize: 11
                                     font.family: "Monospace"
@@ -1641,29 +1641,29 @@ Rectangle {
                                         id: trackMenu
                                         MenuItem {
                                             text: "Play Next"
-                                            onTriggered: localAudioService.enqueueTrackNext(modelData.filePath)
+                                            onTriggered: localAudioService.enqueueTrackNext(model.filePath)
                                         }
                                         MenuItem {
                                             text: "Add to Queue"
-                                            onTriggered: localAudioService.enqueueTrack(modelData.filePath)
+                                            onTriggered: localAudioService.enqueueTrack(model.filePath)
                                         }
                                         MenuItem {
                                             text: "Add to Playlist..."
-                                            onTriggered: root.openAddToPlaylist("track", modelData.filePath, modelData.artist, modelData.album)
+                                            onTriggered: root.openAddToPlaylist("track", model.filePath, model.artist, model.album)
                                         }
                                         MenuItem {
                                             visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
                                             text: "Remove from Playlist"
-                                            onTriggered: localAudioService.removeTrackFromPlaylist(localAudioService.selectedPlaylistId, modelData.filePath)
+                                            onTriggered: localAudioService.removeTrackFromPlaylist(localAudioService.selectedPlaylistId, model.filePath)
                                         }
                                         MenuItem {
                                             text: isFav ? "Unfavourite Track" : "Favourite Track"
-                                            onTriggered: localAudioService.toggleFavoriteTrack(modelData.filePath)
+                                            onTriggered: localAudioService.toggleFavoriteTrack(model.filePath)
                                         }
                                         MenuItem {
-                                            visible: (modelData.lastPosition || 0) > 0
+                                            visible: (model.lastPosition || 0) > 0
                                             text: "Reset Progress"
-                                            onTriggered: localAudioService.resetTrackProgress(modelData.filePath)
+                                            onTriggered: localAudioService.resetTrackProgress(model.filePath)
                                         }
                                     }
                                 }
@@ -1671,9 +1671,9 @@ Rectangle {
 
                             // Subtle track progress indicator at bottom edge
                             Rectangle {
-                                visible: (modelData.duration || 0) > 0 && (
+                                visible: (model.duration || 0) > 0 && (
                                              (isCurrent && localAudioService.currentTime > 0.5)
-                                             || (modelData.lastPosition || 0) > 0.5
+                                             || (model.lastPosition || 0) > 0.5
                                          )
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -1689,8 +1689,8 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     radius: 1
                                     color: "#a78bfa"
-                                    property real pos: isCurrent ? localAudioService.currentTime : (modelData.lastPosition || 0)
-                                    width: Math.max(0, Math.min(parent.width, parent.width * (pos / Math.max(1, modelData.duration))))
+                                    property real pos: isCurrent ? localAudioService.currentTime : (model.lastPosition || 0)
+                                    width: Math.max(0, Math.min(parent.width, parent.width * (pos / Math.max(1, model.duration))))
                                 }
                             }
                         }

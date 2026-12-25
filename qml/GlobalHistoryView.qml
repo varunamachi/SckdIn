@@ -4,11 +4,9 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "globalHistoryView"
     color: "#020617"
     radius: 12
-
-    property string serviceFilter: "all" // "all" | "youtube" | "difm" | "localaudio"
-    property string searchQuery: ""
 
     signal playItemRequested(var item)
 
@@ -35,22 +33,6 @@ Rectangle {
         if (sid === "difm") return "#2dd4bf";
         if (sid === "localaudio") return "#a78bfa";
         return "#94a3b8";
-    }
-
-    function filteredItems() {
-        var src = globalHistory.items || [];
-        var q = root.searchQuery.trim().toLowerCase();
-        var out = [];
-        for (var i = 0; i < src.length; i++) {
-            var it = src[i];
-            if (root.serviceFilter !== "all" && it.serviceId !== root.serviceFilter) continue;
-            if (q.length > 0) {
-                var hay = ((it.title || "") + " " + (it.subtitle || "")).toLowerCase();
-                if (hay.indexOf(q) === -1) continue;
-            }
-            out.push(it);
-        }
-        return out;
     }
 
     ColumnLayout {
@@ -89,7 +71,8 @@ Rectangle {
                         font.bold: true
                     }
                     Text {
-                        text: "Last 30 days • " + root.filteredItems().length + " item" + (root.filteredItems().length === 1 ? "" : "s")
+                        objectName: "historyCountLabel"
+                        text: "Last 30 days • " + globalHistory.filteredModel.count + " item" + (globalHistory.filteredModel.count === 1 ? "" : "s")
                         color: "#64748b"
                         font.pixelSize: 10
                     }
@@ -106,31 +89,33 @@ Rectangle {
                         { id: "localaudio", label: "Local Audio" }
                     ]
                     delegate: Button {
+                        objectName: "filterBtn_" + modelData.id
                         text: modelData.label
                         implicitHeight: 28
                         leftPadding: 10
                         rightPadding: 10
                         background: Rectangle {
                             radius: 14
-                            property bool active: root.serviceFilter === modelData.id
+                            property bool active: globalHistory.filteredModel.serviceFilter === modelData.id
                             color: active ? "#0c4a6e" : (parent.hovered ? "#1e293b" : "transparent")
                             border.color: active ? "#38bdf8" : "#334155"
                             border.width: 1
                         }
                         contentItem: Text {
                             text: parent.text
-                            color: root.serviceFilter === modelData.id ? "#e0f2fe" : "#94a3b8"
+                            color: globalHistory.filteredModel.serviceFilter === modelData.id ? "#e0f2fe" : "#94a3b8"
                             font.pixelSize: 11
-                            font.bold: root.serviceFilter === modelData.id
+                            font.bold: globalHistory.filteredModel.serviceFilter === modelData.id
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: root.serviceFilter = modelData.id
+                        onClicked: globalHistory.filteredModel.serviceFilter = modelData.id
                     }
                 }
 
                 TextField {
                     id: histSearch
+                    objectName: "historySearchField"
                     Layout.preferredWidth: 200
                     implicitHeight: 30
                     placeholderText: "Filter history..."
@@ -143,18 +128,19 @@ Rectangle {
                         border.width: 1
                         radius: 6
                     }
-                    onTextChanged: root.searchQuery = text
+                    onTextChanged: globalHistory.filteredModel.searchQuery = text
                 }
 
                 Button {
+                    objectName: "clearHistoryBtn"
                     text: "Clear All"
                     enabled: globalHistory.count > 0
                     implicitHeight: 30
                     leftPadding: 10
                     rightPadding: 10
                     background: Rectangle {
-                        color: parent.hovered ? "#7f1d1d" : "#1e293b"
-                        border.color: "#7f1d1d"
+                        color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                        border.color: "#ef4444"
                         border.width: 1
                         radius: 6
                         opacity: parent.enabled ? 1 : 0.4
@@ -181,8 +167,9 @@ Rectangle {
             border.width: 1
 
             Text {
+                objectName: "emptyHistoryLabel"
                 anchors.centerIn: parent
-                visible: root.filteredItems().length === 0
+                visible: globalHistory.filteredModel.count === 0
                 text: "No recently played items yet."
                 color: "#64748b"
                 font.pixelSize: 13
@@ -190,12 +177,13 @@ Rectangle {
 
             ListView {
                 id: histList
+                objectName: "historyListView"
                 anchors.fill: parent
                 anchors.margins: 10
                 clip: true
                 spacing: 5
                 rightMargin: 12
-                model: root.filteredItems()
+                model: globalHistory.filteredModel
                 boundsBehavior: Flickable.StopAtBounds
                 flickDeceleration: 4000
                 maximumFlickVelocity: 6000
@@ -221,19 +209,21 @@ Rectangle {
                 }
 
                 delegate: Rectangle {
+                    objectName: "historyRow_" + index
                     width: Math.max(0, histList.width - 14)
                     height: 58
                     radius: 8
                     color: rowMouse.containsMouse ? "#1e293b" : "#111827"
-                    border.color: rowMouse.containsMouse ? root.serviceColor(modelData.serviceId) : "#1e293b"
+                    border.color: rowMouse.containsMouse ? root.serviceColor(model.serviceId) : "#1e293b"
                     border.width: 1
 
                     MouseArea {
                         id: rowMouse
+                        objectName: "historyRowMouse_" + index
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.playItemRequested(modelData)
+                        onClicked: root.playItemRequested(globalHistory.filteredModel.get(index))
                     }
 
                     RowLayout {
@@ -251,7 +241,7 @@ Rectangle {
 
                             Image {
                                 anchors.fill: parent
-                                source: modelData.thumbnailUrl || ""
+                                source: model.thumbnailUrl || ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 cache: true
@@ -259,9 +249,9 @@ Rectangle {
 
                             Text {
                                 anchors.centerIn: parent
-                                visible: !(modelData.thumbnailUrl && modelData.thumbnailUrl.length > 0)
-                                text: modelData.serviceId === "youtube" ? "▶" : (modelData.serviceId === "difm" ? "◎" : "♫")
-                                color: root.serviceColor(modelData.serviceId)
+                                visible: !(model.thumbnailUrl && model.thumbnailUrl.length > 0)
+                                text: model.serviceId === "youtube" ? "▶" : (model.serviceId === "difm" ? "◎" : "♫")
+                                color: root.serviceColor(model.serviceId)
                                 font.pixelSize: 16
                             }
                         }
@@ -271,7 +261,7 @@ Rectangle {
                             Layout.fillWidth: true
                             spacing: 2
                             Text {
-                                text: modelData.title || modelData.itemKey || ""
+                                text: model.title || model.itemKey || ""
                                 color: "#f8fafc"
                                 font.pixelSize: 13
                                 font.bold: true
@@ -279,7 +269,7 @@ Rectangle {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: modelData.subtitle || ""
+                                text: model.subtitle || ""
                                 visible: text.length > 0
                                 color: "#94a3b8"
                                 font.pixelSize: 11
@@ -294,13 +284,13 @@ Rectangle {
                             implicitWidth: svcTxt.implicitWidth + 12
                             radius: 10
                             color: "#0f172a"
-                            border.color: root.serviceColor(modelData.serviceId)
+                            border.color: root.serviceColor(model.serviceId)
                             border.width: 1
                             Text {
                                 id: svcTxt
                                 anchors.centerIn: parent
-                                text: root.serviceLabel(modelData.serviceId)
-                                color: root.serviceColor(modelData.serviceId)
+                                text: root.serviceLabel(model.serviceId)
+                                color: root.serviceColor(model.serviceId)
                                 font.pixelSize: 10
                                 font.bold: true
                             }
@@ -309,7 +299,7 @@ Rectangle {
                         // Relative timestamp
                         Text {
                             Layout.preferredWidth: 74
-                            text: root.relativeTime(modelData.playedAt)
+                            text: root.relativeTime(model.playedAt)
                             color: "#64748b"
                             font.pixelSize: 10
                             horizontalAlignment: Text.AlignRight
@@ -317,6 +307,7 @@ Rectangle {
 
                         // Remove entry
                         Button {
+                            objectName: "removeHistoryBtn_" + index
                             text: "×"
                             implicitWidth: 26
                             implicitHeight: 26
@@ -328,7 +319,7 @@ Rectangle {
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
-                            onClicked: globalHistory.removeItem(modelData.serviceId, modelData.itemKey)
+                            onClicked: globalHistory.removeItem(model.serviceId, model.itemKey)
                         }
                     }
                 }

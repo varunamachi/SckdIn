@@ -1,4 +1,5 @@
 #include "chromecastservice.h"
+#include "casthttpserver.h"
 
 #include "../services/audioaddict/audioaddictservice.h"
 #include "../services/localaudio/localaudioservice.h"
@@ -94,7 +95,9 @@ ChromecastService::ChromecastService(QObject *parent)
     , m_heartbeatTimer(new QTimer(this))
     , m_statusPollTimer(new QTimer(this))
     , m_eqReloadTimer(new QTimer(this))
+    , m_httpServer(new CastHttpServer(m_nam, this))
 {
+    connect(m_httpServer, &CastHttpServer::statusError, this, &ChromecastService::setStatus);
     m_mdnsTimer->setSingleShot(true);
     connect(m_mdnsTimer, &QTimer::timeout, this, [this]() {
         m_discovering = false;
@@ -133,7 +136,7 @@ ChromecastService::~ChromecastService()
 {
     disconnectFromDevice();
     if (m_httpServer) {
-        m_httpServer->close();
+        m_httpServer->stop();
     }
 }
 
@@ -173,7 +176,7 @@ void ChromecastService::setServices(AudioAddictService *aa, LocalAudioService *l
             const QString chKey = m_audioAddict->currentChannelKey();
             const QString key = QStringLiteral("aa:") + chKey;
             if (chKey.isEmpty() || key == m_lastCastKey) return;
-            const QString prevUrl = m_proxyUpstreamUrl;
+            const QString prevUrl = m_httpServer ? m_httpServer->proxyUpstreamUrl() : QString();
             auto tryCast = std::make_shared<std::function<void(int)>>();
             *tryCast = [this, key, prevUrl, tryCast](int attempt) {
                 if (!m_connected || !m_audioAddict) return;
@@ -186,11 +189,10 @@ void ChromecastService::setServices(AudioAddictService *aa, LocalAudioService *l
                 m_lastCastKey = key;
                 m_castingYouTube = false;
                 emit connectionChanged();
-                m_proxyUpstreamUrl = streamUrl;
-                m_proxyContentType = QStringLiteral("audio/mpeg");
-                m_servedToken = QUuid::createUuid().toString(QUuid::Id128);
+                const QString token = QUuid::createUuid().toString(QUuid::Id128);
+                m_httpServer->setProxyUpstream(token, streamUrl, QStringLiteral("audio/mpeg"));
                 const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
-                const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(m_httpServer->serverPort()).arg(m_servedToken);
+                const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(m_httpServer->serverPort()).arg(token);
                 castStreamUrl(proxyUrl, QStringLiteral("audio/mpeg"),
                               m_audioAddict->currentTrackTitle().isEmpty() ? m_audioAddict->currentChannelName() : m_audioAddict->currentTrackTitle(),
                               m_audioAddict->currentTrackArtist().isEmpty() ? m_audioAddict->currentChannelNetworkName() : m_audioAddict->currentTrackArtist(),
@@ -235,18 +237,12 @@ void ChromecastService::setEqualizerFilter(const QString &filterString)
     const QString next = filterString.trimmed();
     if (m_equalizerFilter == next) return;
     m_equalizerFilter = next;
+    if (m_httpServer) {
+        m_httpServer->setEqualizerFilter(next);
+    }
     if (m_connected && m_pendingMedia.valid && !m_transportId.isEmpty() && m_eqReloadTimer) {
         m_eqReloadTimer->start();
     }
-}
-
-QString ChromecastService::stripLavfiWrapper(const QString &af)
-{
-    QString s = af.trimmed();
-    if (s.startsWith(QStringLiteral("lavfi=[")) && s.endsWith(QLatin1Char(']'))) {
-        s = s.mid(7, s.size() - 8).trimmed();
-    }
-    return s;
 }
 
 void ChromecastService::setStatus(const QString &msg)
@@ -507,282 +503,9 @@ QString ChromecastService::bestLocalIpForTarget(const QString &targetHost) const
     return m_localIp.isEmpty() ? QStringLiteral("127.0.0.1") : m_localIp;
 }
 
-QString ChromecastService::mimeTypeForFile(const QString &filePath)
-{
-    const QString ext = QFileInfo(filePath).suffix().toLower();
-    if (ext == QLatin1String("mp3")) return QStringLiteral("audio/mpeg");
-    if (ext == QLatin1String("flac")) return QStringLiteral("audio/flac");
-    if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")) return QStringLiteral("audio/mp4");
-    if (ext == QLatin1String("aac")) return QStringLiteral("audio/aac");
-    if (ext == QLatin1String("ogg")) return QStringLiteral("audio/ogg");
-    if (ext == QLatin1String("opus")) return QStringLiteral("audio/ogg; codecs=opus");
-    if (ext == QLatin1String("wav")) return QStringLiteral("audio/wav");
-    if (ext == QLatin1String("jpg") || ext == QLatin1String("jpeg")) return QStringLiteral("image/jpeg");
-    if (ext == QLatin1String("png")) return QStringLiteral("image/png");
-    return QStringLiteral("application/octet-stream");
-}
-
 bool ChromecastService::ensureHttpServer()
 {
-    if (!m_httpServer) {
-        m_httpServer = new QTcpServer(this);
-        connect(m_httpServer, &QTcpServer::newConnection, this, &ChromecastService::onHttpNewConnection);
-    }
-    if (m_httpServer->isListening()) {
-        return true;
-    }
-    return m_httpServer->listen(QHostAddress::AnyIPv4, 0);
-}
-
-void ChromecastService::onHttpNewConnection()
-{
-    while (m_httpServer && m_httpServer->hasPendingConnections()) {
-        QTcpSocket *sock = m_httpServer->nextPendingConnection();
-        connect(sock, &QTcpSocket::readyRead, this, [this, sock]() {
-            const QByteArray req = sock->readAll();
-            const QList<QByteArray> lines = req.split('\n');
-            if (lines.isEmpty()) {
-                sock->disconnectFromHost();
-                return;
-            }
-            const QList<QByteArray> parts = lines.first().trimmed().split(' ');
-            const QByteArray method = (parts.size() >= 1) ? parts[0] : QByteArray("GET");
-            const QString reqPath = (parts.size() >= 2) ? QString::fromUtf8(parts[1]) : QString();
-            const QUrl reqUrl(QStringLiteral("http://localhost") + reqPath);
-            const QUrlQuery reqQuery(reqUrl);
-            const double reqStartOffset = qMax(0.0, reqQuery.queryItemValue(QStringLiteral("ss")).toDouble());
-            qWarning() << "[Chromecast] HTTP request:" << method << reqPath;
-            QByteArray rangeHeader;
-            for (const QByteArray &ln : lines) {
-                if (ln.toLower().startsWith("range:")) {
-                    rangeHeader = ln.mid(6).trimmed();
-                    break;
-                }
-            }
-            if (reqPath.startsWith(QStringLiteral("/media/")) && reqPath.contains(m_servedToken)) {
-                const QString rawAf = stripLavfiWrapper(m_equalizerFilter);
-                const bool useEq = !rawAf.isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty();
-                if (method == "HEAD") {
-                    const QString ct = useEq ? QStringLiteral("audio/mpeg") : mimeTypeForFile(m_servedAudioPath);
-                    const QByteArray ranges = useEq ? QByteArray("none") : QByteArray("bytes");
-                    const QByteArray hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + ct.toUtf8()
-                                           + "\r\nAccept-Ranges: " + ranges
-                                           + "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-                    sock->write(hdr);
-                    sock->disconnectFromHost();
-                } else if (useEq) {
-                    serveHttpFfmpegEq(sock, m_servedAudioPath, false, reqStartOffset);
-                } else {
-                    serveHttpFile(sock, m_servedAudioPath, rangeHeader, mimeTypeForFile(m_servedAudioPath));
-                }
-            } else if (reqPath.startsWith(QStringLiteral("/art/")) && reqPath.contains(m_servedToken) && !m_servedArtPath.isEmpty()) {
-                serveHttpFile(sock, m_servedArtPath, QByteArray(), mimeTypeForFile(m_servedArtPath));
-            } else if (reqPath.startsWith(QStringLiteral("/proxy/")) && reqPath.contains(m_servedToken) && !m_proxyUpstreamUrl.isEmpty()) {
-                const QString rawAf = stripLavfiWrapper(m_equalizerFilter);
-                const bool useEq = !rawAf.isEmpty() && !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty();
-                if (method == "HEAD") {
-                    const QString ct = useEq ? QStringLiteral("audio/mpeg") : m_proxyContentType;
-                    const QByteArray ranges = useEq ? QByteArray("none") : QByteArray("bytes");
-                    const QByteArray hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + ct.toUtf8()
-                                           + "\r\nAccept-Ranges: " + ranges
-                                           + "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
-                    sock->write(hdr);
-                    sock->disconnectFromHost();
-                } else if (useEq) {
-                    serveHttpFfmpegEq(sock, m_proxyUpstreamUrl, true, reqStartOffset);
-                } else {
-                    serveHttpProxy(sock, rangeHeader);
-                }
-            } else {
-                sock->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                sock->disconnectFromHost();
-            }
-        });
-        connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
-    }
-}
-
-void ChromecastService::serveHttpFile(QTcpSocket *sock, const QString &path,
-                                      const QByteArray &rangeHeader, const QString &contentType)
-{
-    QFile f(path);
-    if (path.isEmpty() || !f.open(QIODevice::ReadOnly)) {
-        sock->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        sock->disconnectFromHost();
-        return;
-    }
-
-    const qint64 total = f.size();
-    qint64 start = 0;
-    qint64 end = qMax<qint64>(0, total - 1);
-    bool partial = false;
-
-    if (rangeHeader.startsWith("bytes=")) {
-        const QList<QByteArray> r = rangeHeader.mid(6).split('-');
-        if (!r.isEmpty() && !r[0].isEmpty()) start = r[0].toLongLong();
-        if (r.size() > 1 && !r[1].isEmpty()) end = qMin(end, r[1].toLongLong());
-        start = qBound<qint64>(0, start, qMax<qint64>(0, total - 1));
-        partial = true;
-    }
-
-    const qint64 len = qMax<qint64>(0, end - start + 1);
-    QByteArray hdr;
-    hdr += partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
-    hdr += "Content-Type: " + contentType.toUtf8() + "\r\n";
-    hdr += "Accept-Ranges: bytes\r\n";
-    hdr += "Content-Length: " + QByteArray::number(len) + "\r\n";
-    if (partial) {
-        hdr += "Content-Range: bytes " + QByteArray::number(start) + "-" + QByteArray::number(end) + "/" + QByteArray::number(total) + "\r\n";
-    }
-    hdr += "Access-Control-Allow-Origin: *\r\n";
-    hdr += "Connection: close\r\n\r\n";
-    sock->write(hdr);
-
-    f.seek(start);
-    qint64 remaining = len;
-    while (remaining > 0 && sock->state() == QAbstractSocket::ConnectedState) {
-        const QByteArray chunk = f.read(qMin<qint64>(65536, remaining));
-        if (chunk.isEmpty()) break;
-        sock->write(chunk);
-        remaining -= chunk.size();
-    }
-    sock->disconnectFromHost();
-}
-
-void ChromecastService::serveHttpProxy(QTcpSocket *sock, const QByteArray &rangeHeader)
-{
-    QNetworkRequest req((QUrl(m_proxyUpstreamUrl)));
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    req.setHeader(QNetworkRequest::UserAgentHeader,
-                  QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
-    if (m_proxyUpstreamUrl.contains(QStringLiteral("googlevideo.com")) || m_proxyUpstreamUrl.contains(QStringLiteral("youtube.com"))) {
-        req.setRawHeader("Referer", "https://www.youtube.com/");
-        req.setRawHeader("Origin", "https://www.youtube.com");
-    }
-    if (!rangeHeader.isEmpty()) {
-        req.setRawHeader("Range", rangeHeader);
-    }
-
-    QNetworkReply *reply = m_nam->get(req);
-    auto headersSent = std::make_shared<bool>(false);
-    auto sendHeaders = [sock, reply, headersSent, ct = m_proxyContentType]() {
-        if (*headersSent || !sock || sock->state() != QAbstractSocket::ConnectedState) return;
-        *headersSent = true;
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const bool isPartial = (status == 206);
-        QByteArray hdr;
-        if (status >= 400) {
-            hdr += "HTTP/1.1 " + QByteArray::number(status) + " Upstream Error\r\n";
-        } else {
-            hdr += isPartial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
-        }
-        const QByteArray upstreamCt = reply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
-        hdr += "Content-Type: " + (upstreamCt.isEmpty() ? ct.toUtf8() : upstreamCt) + "\r\n";
-        hdr += "Accept-Ranges: bytes\r\n";
-        const QByteArray cl = reply->rawHeader("Content-Length");
-        if (!cl.isEmpty()) {
-            hdr += "Content-Length: " + cl + "\r\n";
-        }
-        const QByteArray cr = reply->rawHeader("Content-Range");
-        if (!cr.isEmpty()) {
-            hdr += "Content-Range: " + cr + "\r\n";
-        }
-        hdr += "Access-Control-Allow-Origin: *\r\n";
-        hdr += "Connection: close\r\n\r\n";
-        sock->write(hdr);
-    };
-
-    connect(reply, &QNetworkReply::metaDataChanged, sock, sendHeaders);
-    connect(reply, &QNetworkReply::readyRead, sock, [sock, reply, sendHeaders]() {
-        sendHeaders();
-        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-            sock->write(reply->readAll());
-        }
-    });
-    connect(reply, &QNetworkReply::finished, sock, [this, sock, reply, sendHeaders]() {
-        if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::OperationCanceledError) {
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            qWarning() << "[Chromecast] Proxy upstream error HTTP" << status << reply->errorString();
-            setStatus(QString("Proxy upstream error (HTTP %1): %2").arg(status).arg(reply->errorString()));
-        }
-        sendHeaders();
-        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-            const QByteArray tail = reply->readAll();
-            if (!tail.isEmpty()) sock->write(tail);
-            sock->disconnectFromHost();
-        }
-        reply->deleteLater();
-    });
-    connect(sock, &QTcpSocket::disconnected, reply, [reply]() {
-        if (reply && reply->isRunning()) reply->abort();
-    });
-}
-
-void ChromecastService::serveHttpFfmpegEq(QTcpSocket *sock, const QString &inputSource, bool isRemoteUrl, double startOffsetSecs)
-{
-    const QString ffmpegBin = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
-    const QString rawAf = stripLavfiWrapper(m_equalizerFilter);
-    if (ffmpegBin.isEmpty() || rawAf.isEmpty()) {
-        if (isRemoteUrl) serveHttpProxy(sock, QByteArray());
-        else serveHttpFile(sock, inputSource, QByteArray(), mimeTypeForFile(inputSource));
-        return;
-    }
-
-    auto *proc = new QProcess(this);
-    QStringList args;
-    args << QStringLiteral("-loglevel") << QStringLiteral("warning");
-    if (isRemoteUrl) {
-        args << QStringLiteral("-reconnect") << QStringLiteral("1")
-             << QStringLiteral("-reconnect_streamed") << QStringLiteral("1")
-             << QStringLiteral("-reconnect_delay_max") << QStringLiteral("5")
-             << QStringLiteral("-user_agent")
-             << QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-        if (inputSource.contains(QStringLiteral("googlevideo.com")) || inputSource.contains(QStringLiteral("youtube.com"))) {
-            args << QStringLiteral("-headers")
-                 << QStringLiteral("Referer: https://www.youtube.com/\r\nOrigin: https://www.youtube.com\r\n");
-        }
-    }
-    if (startOffsetSecs > 1.0) {
-        args << QStringLiteral("-ss") << QString::number(startOffsetSecs, 'f', 2);
-    }
-    args << QStringLiteral("-i") << inputSource
-         << QStringLiteral("-vn")
-         << QStringLiteral("-af") << rawAf
-         << QStringLiteral("-c:a") << QStringLiteral("libmp3lame")
-         << QStringLiteral("-b:a") << QStringLiteral("192k")
-         << QStringLiteral("-f") << QStringLiteral("mp3")
-         << QStringLiteral("pipe:1");
-
-    const QByteArray hdr = "HTTP/1.1 200 OK\r\n"
-                           "Content-Type: audio/mpeg\r\n"
-                           "Accept-Ranges: none\r\n"
-                           "Access-Control-Allow-Origin: *\r\n"
-                           "Connection: close\r\n\r\n";
-    sock->write(hdr);
-
-    connect(proc, &QProcess::readyReadStandardOutput, sock, [sock, proc]() {
-        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-            sock->write(proc->readAllStandardOutput());
-        }
-    });
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), sock, [sock, proc](int exitCode, QProcess::ExitStatus) {
-        const QByteArray err = proc->readAllStandardError().trimmed();
-        if (exitCode != 0 && !err.isEmpty()) {
-            qWarning() << "[Chromecast] FFmpeg EQ failed (" << exitCode << "):" << err;
-        }
-        if (sock && sock->state() == QAbstractSocket::ConnectedState) {
-            const QByteArray tail = proc->readAllStandardOutput();
-            if (!tail.isEmpty()) sock->write(tail);
-            sock->disconnectFromHost();
-        }
-        proc->deleteLater();
-    });
-    connect(sock, &QTcpSocket::disconnected, proc, [proc]() {
-        if (proc && proc->state() != QProcess::NotRunning) proc->kill();
-    });
-
-    qWarning() << "[Chromecast] Streaming with FFmpeg EQ:" << rawAf << "startOffset=" << startOffsetSecs;
-    proc->start(ffmpegBin, args);
+    return m_httpServer && m_httpServer->ensureRunning();
 }
 
 void ChromecastService::connectAndCastCurrent(const QString &host, int port, const QString &name)
@@ -850,7 +573,7 @@ void ChromecastService::disconnectFromDevice()
     m_lastCastKey.clear();
     m_currentTime = 0.0;
     m_duration = 0.0;
-    m_proxyUpstreamUrl.clear();
+    if (m_httpServer) m_httpServer->setProxyUpstream(QString(), QString(), QString());
     m_transportId.clear();
     m_mediaSessionId = 0;
     m_connectedDeviceName.clear();
@@ -905,7 +628,7 @@ void ChromecastService::onSslDisconnected()
     m_lastCastKey.clear();
     m_currentTime = 0.0;
     m_duration = 0.0;
-    m_proxyUpstreamUrl.clear();
+    if (m_httpServer) m_httpServer->setProxyUpstream(QString(), QString(), QString());
     m_transportId.clear();
     m_mediaSessionId = 0;
     emit connectionChanged();
@@ -1045,11 +768,10 @@ bool ChromecastService::castCurrentMedia()
         const QString streamUrl = m_audioAddict->currentStreamUrl();
         if (!streamUrl.isEmpty() && ensureHttpServer()) {
             m_lastCastKey = QStringLiteral("aa:") + m_audioAddict->currentChannelKey();
-            m_proxyUpstreamUrl = streamUrl;
-            m_proxyContentType = QStringLiteral("audio/mpeg");
-            m_servedToken = QUuid::createUuid().toString(QUuid::Id128);
+            const QString token = QUuid::createUuid().toString(QUuid::Id128);
+            m_httpServer->setProxyUpstream(token, streamUrl, QStringLiteral("audio/mpeg"));
             const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
-            const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(m_httpServer->serverPort()).arg(m_servedToken);
+            const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(m_httpServer->serverPort()).arg(token);
             castStreamUrl(proxyUrl,
                           QStringLiteral("audio/mpeg"),
                           m_audioAddict->currentTrackTitle().isEmpty()
@@ -1119,6 +841,15 @@ void ChromecastService::castYouTubeAudio(const QString &videoId, const QString &
     auto *proc = new QProcess(this);
     m_ytdlpProc = proc;
     qWarning() << "[Chromecast] Resolving YouTube audio:" << bin << args;
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart) {
+            if (m_ytdlpProc == proc) m_ytdlpProc = nullptr;
+            proc->deleteLater();
+            m_castingYouTube = false;
+            emit connectionChanged();
+            setStatus(QStringLiteral("Failed to launch yt-dlp for audio casting."));
+        }
+    });
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this, proc, title, thumbnailUrl, startPos](int exitCode, QProcess::ExitStatus) {
         const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
@@ -1139,17 +870,17 @@ void ChromecastService::castYouTubeAudio(const QString &videoId, const QString &
             return;
         }
 
-        m_proxyUpstreamUrl = resolvedUrl;
-        m_proxyContentType = resolvedUrl.contains(QStringLiteral("mime=audio%2Fwebm"))
-                                 ? QStringLiteral("audio/webm")
-                                 : QStringLiteral("audio/mp4");
-        m_servedToken = QUuid::createUuid().toString(QUuid::Id128);
+        const QString ct = resolvedUrl.contains(QStringLiteral("mime=audio%2Fwebm"))
+                               ? QStringLiteral("audio/webm")
+                               : QStringLiteral("audio/mp4");
+        const QString token = QUuid::createUuid().toString(QUuid::Id128);
+        m_httpServer->setProxyUpstream(token, resolvedUrl, ct);
 
         const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
         const quint16 port = m_httpServer->serverPort();
-        const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(port).arg(m_servedToken);
-        qWarning() << "[Chromecast] Casting YouTube proxy URL:" << proxyUrl << "ct=" << m_proxyContentType << "start=" << startPos;
-        castStreamUrl(proxyUrl, m_proxyContentType, title, QStringLiteral("YouTube"), QString(), thumbnailUrl, false, startPos);
+        const QString proxyUrl = QString("http://%1:%2/proxy/%3").arg(ip).arg(port).arg(token);
+        qWarning() << "[Chromecast] Casting YouTube proxy URL:" << proxyUrl << "ct=" << ct << "start=" << startPos;
+        castStreamUrl(proxyUrl, ct, title, QStringLiteral("YouTube"), QString(), thumbnailUrl, false, startPos);
     });
     proc->start(bin, args);
 }
@@ -1162,17 +893,17 @@ void ChromecastService::castLocalFile(const QString &filePath, const QString &ti
         setStatus(QStringLiteral("Could not start local HTTP server for casting."));
         return;
     }
-    m_servedAudioPath = filePath;
-    m_servedArtPath = (artFilePath.isEmpty() || !QFile::exists(artFilePath)) ? QString() : artFilePath;
-    m_servedToken = QUuid::createUuid().toString(QUuid::Id128);
+    const QString token = QUuid::createUuid().toString(QUuid::Id128);
+    const bool hasArt = !artFilePath.isEmpty() && QFile::exists(artFilePath);
+    m_httpServer->setLocalMedia(token, filePath, hasArt ? artFilePath : QString());
 
     const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
     const quint16 port = m_httpServer->serverPort();
-    const QString mediaUrl = QString("http://%1:%2/media/%3").arg(ip).arg(port).arg(m_servedToken);
-    const QString artUrl = m_servedArtPath.isEmpty()
-                               ? QString()
-                               : QString("http://%1:%2/art/%3").arg(ip).arg(port).arg(m_servedToken);
-    castStreamUrl(mediaUrl, mimeTypeForFile(filePath), title, artist, album, artUrl, false, startTime);
+    const QString mediaUrl = QString("http://%1:%2/media/%3").arg(ip).arg(port).arg(token);
+    const QString artUrl = hasArt
+                               ? QString("http://%1:%2/art/%3").arg(ip).arg(port).arg(token)
+                               : QString();
+    castStreamUrl(mediaUrl, CastHttpServer::mimeTypeForFile(filePath), title, artist, album, artUrl, false, startTime);
 }
 
 void ChromecastService::castStreamUrl(const QString &url, const QString &contentType,
@@ -1201,9 +932,7 @@ void ChromecastService::sendLoadPendingMedia()
 
     const bool isLocalOrProxy = m_pendingMedia.url.contains(QStringLiteral("/media/"))
                                 || m_pendingMedia.url.contains(QStringLiteral("/proxy/"));
-    const bool useFfmpegEq = isLocalOrProxy
-                             && !stripLavfiWrapper(m_equalizerFilter).isEmpty()
-                             && !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty();
+    const bool useFfmpegEq = isLocalOrProxy && m_httpServer && m_httpServer->isFfmpegEqActive();
 
     QString contentId = m_pendingMedia.url;
     QString contentType = m_pendingMedia.contentType;
@@ -1294,9 +1023,7 @@ void ChromecastService::seek(double seconds)
     const bool isLocalOrProxy = m_pendingMedia.valid
                                 && (m_pendingMedia.url.contains(QStringLiteral("/media/"))
                                     || m_pendingMedia.url.contains(QStringLiteral("/proxy/")));
-    const bool useFfmpegEq = isLocalOrProxy
-                             && !stripLavfiWrapper(m_equalizerFilter).isEmpty()
-                             && !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty();
+    const bool useFfmpegEq = isLocalOrProxy && m_httpServer && m_httpServer->isFfmpegEqActive();
     if (useFfmpegEq && !m_pendingMedia.isLive) {
         m_pendingMedia.startTime = m_currentTime;
         QUrl u(m_pendingMedia.url);

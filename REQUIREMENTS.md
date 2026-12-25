@@ -1,0 +1,92 @@
+# SckdIn — Software Requirements Specification
+
+This document consolidates the functional and non-functional requirements for **SckdIn**, derived from `new_plan.txt` and the implemented desktop application.
+
+---
+
+## 1. Vision & Scope
+
+**SckdIn** (*"Get sucked into content blackhole!"*) is a native Linux Qt 6 / C++17 / QML desktop media player and aggregator that unifies **YouTube**, **AudioAddict** internet radio networks, and **Local Audio** libraries under a single, distraction-free interface with a shared `libmpv` playback engine, a 10-band graphic equalizer, native Chromecast Audio output, and local SQLite persistence.
+
+---
+
+## 2. Core Platform Requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| **CORE-01** | **Service Group Framework**: Abstract media providers behind a common `ServiceInterface` and `ServiceRegistry` (`ServiceGroup`). Each exported service is individually toggleable via checkbox in **Settings → Services** (disabled rows are grayed out) with immediate UI effect. |
+| **CORE-02** | **Single Active Playback**: Only one media source may play at a time. Starting playback on another service automatically pauses AudioAddict/Local Audio and disconnects/stops YouTube video playback. |
+| **CORE-03** | **Unified Playback Engine**: All video and audio playback across all services runs on `libmpv` (zero dependency on QtWebEngine/Chromium or QtMultimedia). |
+| **CORE-04** | **Global 10-Band Graphic Equalizer**: Provide a shared 10-band equalizer with preamp, draggable sliders, fixed-width dB readouts, and custom presets stored in SQLite (`eq_presets`), applied live across all services and FFmpeg-transcoded Chromecast streams. |
+| **CORE-05** | **Global Player Bar**: Display a consistent `88px` floating bottom player bar across all pages with service-specific accent coloring, full controls for the active service, and auto-dismissing popups on focus loss or outside click. |
+| **CORE-06** | **Startup Resume State**: On launch, load the single most recently played item from Global History into the player bar in a **paused** state with its saved progress bar and timestamps, ready to resume with one click. |
+| **CORE-07** | **Global Play History & Back Navigation**: Persist last-played items across all services for 30 days in SQLite (`global_play_history`), deduplicated by `(service_id, item_key)` and ordered descending by `played_at`. Provide a **Recently Played** view with service filters/search and a global **Back (`←` / `Alt+Left`)** navigation action. |
+| **CORE-08** | **Shared Thumbnail Cache**: Provide a disk- and memory-backed thumbnail cache (`ThumbnailCache`) reusable across services, with manual invalidation support. |
+| **CORE-09** | **Global Media Controls (MPRIS2)**: Expose `org.mpris.MediaPlayer2.SckdIn` over Linux D-Bus (including Flatpak `--own-name`) for YouTube, AudioAddict, and Local Audio, ignoring media keys when idle. |
+| **CORE-10** | **Services Sidebar & Visual Consistency**: Display an icon-only left Services Sidebar with consistent per-service accent colors (including persistent colored icons when unselected, e.g., red YouTube icon) and a subtle hover tooltip delay. |
+| **CORE-11** | **Database & Configuration Storage**: Store all service/app configuration in a single SQLite database (`sckdin.db`), keeping only the active DB path in a standard config file. Support loading, moving/saving DB paths, and a clean temporary **Test Mode** DB. |
+| **CORE-12** | **Selective JSON Export / Import**: Support exporting and importing all non-derivable DB data via JSON v3. Provide checkboxes to choose sections to export/import, disabling sections absent from a chosen import file and ignoring missing/extra fields safely. |
+| **CORE-13** | **Consistent List Scrolling**: Provide fast, uniform mouse-wheel scrolling across all list views without horizontal scrollbar clipping or scroll-event bleed into parent widgets. |
+| **CORE-14** | **Optional Debug Page**: Hide the Debug diagnostics/logs page from the left sidebar by default; allow toggling it on/off only from **General Settings** (persisted in `app_config`). |
+
+---
+
+## 3. YouTube Service Requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| **YT-01** | **Followed Channels (FCs)**: Store followed channels locally in SQLite with drag-and-drop reordering, multi-tag categorization, tag filtering (sorted by channel count), and a collapsible compact icon-only mode (persisted across launches). |
+| **YT-02** | **Pseudo Channels**: Provide compact monochromatic pseudo channels separated from real channels: **Latest from Followed**, **High Volume**, **Favourites**, **Watch History** (last 20 videos, removable), and **Search**. |
+| **YT-03** | **High Volume & Exclusion Controls**: Allow marking channels as *Exclude from Latest* or *High Volume* via Channel Settings or 3-dot menu; High Volume channels appear in their own pseudo channel with an indicator badge and are excluded from default Latest. |
+| **YT-04** | **Channel Discovery & Import**: Support adding channels by search query or URL (with inline tagging), following channels directly from video search results (auto-fetching channel thumbnails), refetching thumbnails in Channel Settings, syncing account subscriptions on demand (one-way merge), and importing channels from Firefox/Chrome history and bookmarks (configurable day window). |
+| **YT-05** | **Video Browsing & Search**: Load reliable RSS-backed Latest feeds (excluding YouTube Shorts), progressively load more channel videos without losing scroll position, filter current channel videos locally, and run `yt-dlp`-backed global YouTube video search in the Search pseudo channel. |
+| **YT-06** | **Playback Controls**: Support native `libmpv` + `yt-dlp` playback, quality selection with configurable global max quality, playback speed, closed captions, chapter markers & drawer, configurable jump forward/backward step, single-click play/pause, double-click fullscreen (without toggling play/pause), fullscreen exit on video end, and opening current video in browser (pausing locally). |
+| **YT-07** | **Local Video Progress**: Persist local progress for the last 1,000 videos, auto-resume from saved position, support per-video manual progress sync from account and progress erasure via the video 3-dot menu. |
+| **YT-08** | **External Browser Auth & `yt-dlp` Management**: Authenticate via system browser with automatic cookie polling or Netscape `cookies.txt` import; support checking and downloading updated `yt-dlp` binaries. |
+| **YT-09** | **DIAL / Lounge Cast Receiver**: Maintain background SSDP/DIAL discovery and YouTube Lounge pairing/control (including automatic `screen_id` regeneration on repeated 401/403 secret errors). |
+
+---
+
+## 4. AudioAddict Service Group Requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| **AA-01** | **Multi-Network Service Group**: Support all 6 AudioAddict networks (`DI.FM`, `Classical Radio`, `RadioTunes`, `ROCKRADIO.COM`, `JazzRadio`, `Zen Radio`), each exported as an individually toggleable high-level service with its own icon and accent color. |
+| **AA-02** | **Native API & Listen Key Auth**: Authenticate via AudioAddict listen key (stored in DB, removable in Settings). When no key is configured, prompt for it instead of showing channels. |
+| **AA-03** | **Categories, Pseudo Categories & Reordering**: Display category sidebar with **Followed** and **Liked Tracks** pseudo categories (persisted per station across sessions), drag-reorderable channels, and one-way remote-to-local followed channel sync. |
+| **AA-04** | **Playback & Track Feedback**: Stream via `libmpv` with quality selector in the player bar, live track progress bar, star/favourite toggling (like/dislike), and next-track skipping. |
+| **AA-05** | **Persistent Caching & Dedicated Tables**: Store followed channels, liked/disliked tracks, station/channel order, and selected categories in dedicated SQLite tables (`aa_*`), and cache all channel thumbnails on disk and in memory with cache invalidation in Settings. |
+
+---
+
+## 5. Local Audio Service Requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| **LA-01** | **Multi-Directory Background Scanning**: Configure and persist multiple music directories in Settings; scan recursively for supported audio formats (MP3, FLAC, OGG, OPUS, M4A, AAC, WAV, WMA, APE, WV, MKA, AIFF) on a background FIFO queue with live progress UI and single-transaction batch DB upserts. |
+| **LA-02** | **Metadata & Artwork Pipeline**: Parse tags via embedded **TagLib 2.0.2** (`third_party/taglib/`), guess missing tags from folder/file paths, extract embedded/folder art, and fetch missing album art online (iTunes + MusicBrainz / Cover Art Archive fallback) with a rate-limited bulk fetcher in Settings. |
+| **LA-03** | **Library Browsing & Filtering**: Provide Artist → Album → Tracks hierarchy (with `"All"` pseudo entries), unified search across artist/album/track/genre, inline artist/album filters with clear buttons, album art thumbnails, truncated-text tooltips, sorting by Name or Track Count (default: track count descending), and persisted UI selection state. |
+| **LA-04** | **Playlists & Play Queue**: Support named playlists (including non-deletable `"Favourites"` synced with starred tracks), adding/removing tracks/albums/artists, persistent play queue, *Add to Queue*, *Play Next*, *Add & Play*, *Replace Queue & Play*, non-repeating cycle **Shuffle**, and **Repeat** (`Off` / `All` / `One`) controls on the player bar. |
+| **LA-05** | **Favourites**: Support favouriting artists, albums (via 3-dot menus), and tracks (star button + Favourites playlist), with a dedicated Favourites view linking directly to Library filters and the Favourites playlist. |
+| **LA-06** | **Track Progress & Most Played**: Remember per-track playback position (including while Chromecast audio-casting), render subtle progress bars on track rows immediately on launch, offer *Reset Progress*, count plays per track, and provide a **Most Played** view sorted by play count. |
+| **LA-07** | **Database Optimization & Cleanup**: Provide a background **Optimize Database** workflow that checkpoints WAL + vacuums, prunes missing/0-byte tracks, computes SHA-256 hashes for exact duplicate detection/removal, normalizes `primary_artist` (preserving `&` bands and `AC/DC`), flags bad tags in a **Needs Cleanup** view with one-click folder-path fix suggestions, and removes legacy config keys. |
+
+---
+
+## 6. Native Chromecast Audio Casting Requirements
+
+| ID | Requirement |
+| :--- | :--- |
+| **CC-01** | **Zero-Dependency Discovery & Control**: Discover Chromecast / Chromecast Audio devices via native mDNS (`_googlecast._tcp.local`) or manual IP, and communicate via Cast v2 protobuf over TLS (`8009`). |
+| **CC-02** | **Unified Audio Casting**: Cast Local Audio files, proxied AudioAddict streams, and proxied YouTube audio-only streams (`yt-dlp -g`) via an embedded asynchronous LAN HTTP server (`CastHttpServer`). |
+| **CC-03** | **Player Bar Integration & Auto-Follow**: Control play/pause, seek, progress display, and volume from `GlobalPlayerBar`. Switching tracks/channels/videos while connected automatically casts the new item while keeping local playback paused. |
+| **CC-04** | **Live Equalizer Transcoding**: When EQ is enabled and `ffmpeg` is available, pipe cast audio through `ffmpeg -af <filter> -c:a libmp3lame` with server-side `-ss` seeking and live cache-busted reload on EQ changes. |
+| **CC-05** | **YouTube Video Hiding & Handoff**: Hide YouTube video while casting audio (displaying an audio-casting screen with Stop Casting), and seamlessly resume local playback with video at the current cast position when casting stops. |
+
+---
+
+## 7. Non-Functional Requirements
+
+- **Responsiveness**: Disk scanning, SHA-256 hashing, database optimization, HTTP file streaming, and network fetches must never block the Qt UI thread.
+- **SQLite Reliability**: Use WAL mode (`PRAGMA journal_mode = WAL`, `synchronous = NORMAL`), indexed lookups, and single-transaction batch writes.
+- **Portability & Packaging**: Build cleanly with C++17 (`-Wall -Wextra`) on Linux (Fedora, Debian/Ubuntu, Arch) and support both **Flatpak** (`in.amachi.SckdIn`, reading `$HOME/.config/SckdIn/device.json` and pinning the default font to the current system font `Noto Sans` with read-only host fontconfig/fonts access) and **AppImage** distribution under `packaging/`.

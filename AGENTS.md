@@ -1,1 +1,4 @@
 - Update ARCHITECTURE.md if there is an update at architecture level
+- Based on prompts, update or extend the REQUIREMENTS.md
+- Run clang-format (use .clang-format config)   and qmlformat-qt6 whenever and wherever they are applicable after making the changes
+- Add or update tests before implementing a new feature or an update in the app. Make sure the test fails before the implmentation and succeeds after the implementation. Ignore this guidence when making changes that are not part of main application (i.e changing build or packaging)

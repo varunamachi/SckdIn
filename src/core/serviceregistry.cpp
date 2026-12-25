@@ -1,4 +1,5 @@
 #include "serviceregistry.h"
+#include "apppaths.h"
 
 #include <QDir>
 #include <QFile>
@@ -13,10 +14,7 @@ ServiceRegistry::ServiceRegistry(QObject *parent)
 
 QString ServiceRegistry::configPath()
 {
-    const QString cfgBase = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    const QString dir = QDir(cfgBase).filePath("SckdIn");
-    QDir().mkpath(dir);
-    return QDir(dir).filePath("device.json");
+    return SckdPaths::deviceConfigPath();
 }
 
 void ServiceRegistry::registerService(ServiceInterface *service, bool defaultEnabled)
@@ -32,6 +30,10 @@ void ServiceRegistry::registerService(ServiceInterface *service, bool defaultEna
         appendLog(service->displayName(), msg);
     });
     connect(service, &ServiceInterface::playbackStarted, this, [this, service]() {
+        if (m_activeService != service) {
+            m_activeService = service;
+            emit activeServiceChanged(service);
+        }
         for (ServiceInterface *other : m_services) {
             if (other != service) {
                 other->pausePlayback();
@@ -340,6 +342,15 @@ void ServiceRegistry::setGroupEnabled(const QString &groupId, bool enabled)
         appendLog(groupId, enabled ? QStringLiteral("Service group enabled.") : QStringLiteral("Service group disabled."));
         emit serviceGroupsChanged();
         emit servicesChanged();
+    }
+}
+
+void ServiceRegistry::applyAudioFilter(const QString &af)
+{
+    for (ServiceInterface *s : m_services) {
+        if (s) {
+            s->setAudioFilter(af);
+        }
     }
 }
 

@@ -81,6 +81,17 @@ public:
     QString iconUrl() const override;
     QVariantMap diagnostics() const override;
 
+    // Unified playback contract overrides
+    bool isPlaybackActive() const override { return m_isPlaying; }
+    double playbackPosition() const override { return m_currentTrackElapsed; }
+    double playbackDuration() const override { return m_currentTrackDuration; }
+    int playbackVolume() const override { return m_volume; }
+    QString mediaTitle() const override { return m_currentTrackTitle.isEmpty() ? m_currentChannelName : m_currentTrackTitle; }
+    QString mediaSubtitle() const override { return m_currentTrackArtist.isEmpty() ? currentChannelNetworkName() : m_currentTrackArtist; }
+    QString mediaArtUrl() const override { return m_currentChannelArt; }
+    QString mediaItemId() const override { return m_currentChannelKey; }
+    bool isLiveStream() const override { return true; }
+
     QString listenKey() const { return m_listenKey; }
     bool hasListenKey() const { return !m_listenKey.isEmpty(); }
     QString quality() const { return m_quality; }
@@ -133,14 +144,18 @@ public slots:
     Q_INVOKABLE bool isChannelFollowed(int channelId) const;
     Q_INVOKABLE bool isScopedChannelFollowed(const QString &networkKey, int channelId) const;
     void togglePlayPause();
+    void togglePlayback() override { togglePlayPause(); }
     void pausePlayback() override;
     void nextTrack();
+    void nextItem() override { nextTrack(); }
     void likeCurrentTrack();
     void dislikeCurrentTrack();
     void removeLikedTrack(const QString &trackKey);
     void stop();
+    void stopPlayback() override { stop(); }
     void setVolume(int vol);
-    void setAudioFilter(const QString &af);
+    void setPlaybackVolume(int vol) override { setVolume(vol); }
+    void setAudioFilter(const QString &af) override;
 
 signals:
     void listenKeyChanged(const QString &key);

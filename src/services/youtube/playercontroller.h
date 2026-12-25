@@ -16,10 +16,12 @@ class FollowedChannelsDb;
 class LoungeService;
 class QProcess;
 class QTimer;
+class TestYoutubeParsers;
 
 class PlayerController : public ServiceInterface
 {
     Q_OBJECT
+    friend class TestYoutubeParsers;
     Q_PROPERTY(QString videoId READ videoId NOTIFY videoIdChanged)
     Q_PROPERTY(QString videoTitle READ videoTitle NOTIFY videoTitleChanged)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
@@ -54,6 +56,8 @@ class PlayerController : public ServiceInterface
     Q_PROPERTY(QString selectedTag READ selectedTag NOTIFY selectedTagChanged)
     Q_PROPERTY(bool fcCompactMode READ fcCompactMode NOTIFY fcCompactModeChanged)
     Q_PROPERTY(int seekStepSeconds READ seekStepSeconds WRITE setSeekStepSeconds NOTIFY seekStepSecondsChanged)
+    Q_PROPERTY(QString maxVideoQuality READ maxVideoQuality WRITE setMaxVideoQuality NOTIFY maxVideoQualityChanged)
+    Q_PROPERTY(bool debugPageEnabled READ debugPageEnabled WRITE setDebugPageEnabled NOTIFY debugPageEnabledChanged)
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
     Q_PROPERTY(QString highVolumeChannelId READ highVolumeChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
@@ -113,6 +117,17 @@ public:
     QString iconUrl() const override { return appIconUrl(); }
     QVariantMap diagnostics() const override;
 
+    // Unified playback contract overrides
+    bool isPlaybackActive() const override { return m_isPlaying; }
+    double playbackPosition() const override { return m_currentTime; }
+    double playbackDuration() const override { return m_duration; }
+    int playbackVolume() const override { return m_volume; }
+    QString mediaTitle() const override { return m_videoTitle; }
+    QString mediaSubtitle() const override { return QStringLiteral("YouTube"); }
+    QString mediaArtUrl() const override { return m_videoId.isEmpty() ? QString() : QStringLiteral("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(m_videoId); }
+    QString mediaItemId() const override { return m_videoId; }
+    bool isLiveStream() const override { return false; }
+
     void setDialServer(DialServer *dial) { m_dialServer = dial; }
     void setLoungeService(LoungeService *lounge) { m_loungeService = lounge; }
     FollowedChannelsDb *followedDb() const { return m_followedDb; }
@@ -152,6 +167,11 @@ public:
     bool fcCompactMode() const { return m_fcCompactMode; }
     int seekStepSeconds() const { return m_seekStepSeconds; }
     Q_INVOKABLE void setSeekStepSeconds(int seconds);
+    QString maxVideoQuality() const { return m_maxVideoQuality; }
+    Q_INVOKABLE void setMaxVideoQuality(const QString &quality);
+    Q_INVOKABLE QString effectiveVideoQuality(const QString &requested) const;
+    bool debugPageEnabled() const { return m_debugPageEnabled; }
+    Q_INVOKABLE void setDebugPageEnabled(bool enabled);
     QString allLatestChannelId() const;
     QString highVolumeChannelId() const;
     QString favoritesChannelId() const;
@@ -209,8 +229,12 @@ public slots:
     void pause();
     void pausePlayback() override;
     void togglePlay();
+    void togglePlayback() override { togglePlay(); }
+    void stopPlayback() override { stopCast(); }
     void seek(double seconds);
+    void seekTo(double seconds) override { seek(seconds); }
     void setVolume(int vol);
+    void setPlaybackVolume(int vol) override { setVolume(vol); }
     void setPlaybackSpeed(double rate);
     void setQuality(const QString &quality);
     void updateQualityInfo(const QString &currentQ, const QStringList &availableList);
@@ -315,6 +339,8 @@ signals:
     void selectedTagChanged(const QString &tag);
     void fcCompactModeChanged(bool compact);
     void seekStepSecondsChanged(int seconds);
+    void maxVideoQualityChanged(const QString &quality);
+    void debugPageEnabledChanged(bool enabled);
     void favoritesChanged();
     void historyChanged();
     void databasePathChanged(const QString &path);
@@ -434,6 +460,8 @@ private:
     bool m_difmEnabled = false;
     bool m_fcCompactMode = false;
     int m_seekStepSeconds = 10;
+    QString m_maxVideoQuality = QStringLiteral("auto");
+    bool m_debugPageEnabled = false;
     QString m_difmIconPath;
     QVariantList m_browserHistoryResults;
     bool m_browserHistoryLoading = false;

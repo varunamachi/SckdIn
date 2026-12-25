@@ -432,6 +432,12 @@ void MpvVideoItem::loadVideo(const QString &videoId,
     if (!m_ytdlpPath.isEmpty()) {
         auto *proc = new QProcess(this);
         m_formatsProc = proc;
+        connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+            if (err == QProcess::FailedToStart) {
+                if (m_formatsProc == proc) m_formatsProc = nullptr;
+                proc->deleteLater();
+            }
+        });
         QStringList args = {
             QStringLiteral("-J"),
             QStringLiteral("--no-playlist"),

@@ -83,6 +83,11 @@ ApplicationWindow {
                 window.activeService = playerController.youtubeEnabled ? "youtube" : "settings";
             }
         }
+        function onDebugPageEnabledChanged(enabled) {
+            if (!enabled && window.activeService === "debug") {
+                window.activeService = "settings";
+            }
+        }
         function onIsCastingChanged() {
             if (!playerController.isCasting && window.visibility === Window.FullScreen) {
                 window.showNormal();
@@ -166,11 +171,10 @@ ApplicationWindow {
                         radius: 8
                         color: "#dc2626"
                         visible: playerController.appIconUrl.length === 0
-                        Text {
+                        SvgIcon {
                             anchors.centerIn: parent
-                            text: "▶"
-                            color: "#ffffff"
-                            font.pixelSize: 16
+                            iconName: "play-white"
+                            iconSize: 16
                         }
                     }
                 }
@@ -202,7 +206,6 @@ ApplicationWindow {
 
                     Button {
                         anchors.fill: parent
-                        text: "▶"
                         ToolTip.visible: hovered
                         ToolTip.text: "YouTube"
                         ToolTip.delay: 900
@@ -214,12 +217,12 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: window.activeService === "youtube" ? "#f87171" : "#ef4444"
-                            font.pixelSize: 16
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                iconName: "youtube-play"
+                                iconSize: 18
+                            }
                         }
                         onClicked: window.activeService = "youtube"
                     }
@@ -310,7 +313,6 @@ ApplicationWindow {
 
                     Button {
                         anchors.fill: parent
-                        text: "♫"
                         ToolTip.visible: hovered
                         ToolTip.text: "Local Audio"
                         ToolTip.delay: 900
@@ -322,13 +324,12 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: window.activeService === "localaudio" ? "#c4b5fd" : "#a78bfa"
-                            font.pixelSize: 17
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                iconName: "local-audio"
+                                iconSize: 18
+                            }
                         }
                         onClicked: window.activeService = "localaudio"
                     }
@@ -360,7 +361,6 @@ ApplicationWindow {
                     width: 40
                     height: 34
                     enabled: globalHistory.canGoBack
-                    text: "←"
                     ToolTip.visible: hovered
                     ToolTip.text: "Back in Global History (Alt+Left)"
                     ToolTip.delay: 700
@@ -369,13 +369,12 @@ ApplicationWindow {
                         radius: 9
                         opacity: parent.enabled ? 1 : 0.35
                     }
-                    contentItem: Text {
-                        text: parent.text
-                        color: parent.enabled ? "#38bdf8" : "#64748b"
-                        font.pixelSize: 17
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                    contentItem: Item {
+                        SvgIcon {
+                            anchors.centerIn: parent
+                            iconName: parent.parent.enabled ? "back" : "back-muted"
+                            iconSize: 18
+                        }
                     }
                     onClicked: window.goBackGlobalHistory()
                 }
@@ -399,7 +398,6 @@ ApplicationWindow {
 
                     Button {
                         anchors.fill: parent
-                        text: "◷"
                         ToolTip.visible: hovered
                         ToolTip.text: "Recently Played"
                         ToolTip.delay: 900
@@ -411,19 +409,20 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: window.activeService === "history" ? "#e0f2fe" : "#38bdf8"
-                            font.pixelSize: 17
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                iconName: "history"
+                                iconSize: 18
+                            }
                         }
                         onClicked: window.activeService = "history"
                     }
                 }
 
-                // Mode: Debug
+                // Mode: Debug (optional, disabled by default)
                 Item {
+                    visible: playerController.debugPageEnabled
                     Layout.alignment: Qt.AlignHCenter
                     width: 40
                     height: 38
@@ -441,7 +440,6 @@ ApplicationWindow {
 
                     Button {
                         anchors.fill: parent
-                        text: "🛠"
                         ToolTip.visible: hovered
                         ToolTip.text: "Debug"
                         ToolTip.delay: 900
@@ -453,12 +451,12 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: window.activeService === "debug" ? "#bae6fd" : "#38bdf8"
-                            font.pixelSize: 16
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                iconName: "debug"
+                                iconSize: 18
+                            }
                         }
                         onClicked: window.activeService = "debug"
                     }
@@ -483,7 +481,6 @@ ApplicationWindow {
 
                     Button {
                         anchors.fill: parent
-                        text: "⚙"
                         ToolTip.visible: hovered
                         ToolTip.text: "Settings"
                         ToolTip.delay: 900
@@ -495,12 +492,12 @@ ApplicationWindow {
                             border.width: 1
                             radius: 9
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: window.activeService === "settings" ? "#bfdbfe" : "#60a5fa"
-                            font.pixelSize: 17
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            SvgIcon {
+                                anchors.centerIn: parent
+                                iconName: "settings"
+                                iconSize: 18
+                            }
                         }
                         onClicked: window.activeService = "settings"
                     }
@@ -585,7 +582,7 @@ ApplicationWindow {
 
         // Debug Screen
         DebugView {
-            visible: window.activeService === "debug"
+            visible: playerController.debugPageEnabled && window.activeService === "debug"
             Layout.fillWidth: true
             Layout.fillHeight: true
         }

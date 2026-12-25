@@ -275,8 +275,15 @@ QVariantMap MprisService::metadata() const
     const ActiveTarget t = currentTarget();
 #ifdef HAVE_QT_DBUS
     if (t == ActiveTarget::YouTube) {
+        QString safeId = m_youtube->videoId();
+        for (QChar &ch : safeId) {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')) {
+                ch = '_';
+            }
+        }
+        if (safeId.isEmpty()) safeId = QStringLiteral("unknown");
         meta.insert(QStringLiteral("mpris:trackid"),
-                    QVariant::fromValue(QDBusObjectPath(QStringLiteral("/org/mpris/MediaPlayer2/Track/yt_") + m_youtube->videoId())));
+                    QVariant::fromValue(QDBusObjectPath(QStringLiteral("/org/mpris/MediaPlayer2/Track/yt_") + safeId)));
         meta.insert(QStringLiteral("xesam:title"), m_youtube->videoTitle());
         meta.insert(QStringLiteral("xesam:artist"), QStringList{QStringLiteral("YouTube")});
         meta.insert(QStringLiteral("mpris:length"), static_cast<qlonglong>(m_youtube->duration() * 1000000.0));

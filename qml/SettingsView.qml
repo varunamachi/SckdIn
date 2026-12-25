@@ -391,8 +391,8 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
-                                        border.color: "#3b82f6"
+                                        color: parent.hovered ? "#3b82f6" : "#2563eb"
+                                        border.color: "#60a5fa"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -489,6 +489,46 @@ RowLayout {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 onClicked: root.setFeedback(playerController.setTestMode(!playerController.isTestMode))
+                            }
+                        }
+                    }
+
+                    // Debug Page Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: dbgOptRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: dbgOptRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Debug Page"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Show the diagnostics and live logs page in the left sidebar (disabled by default)."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Switch {
+                                checked: playerController.debugPageEnabled
+                                onToggled: playerController.setDebugPageEnabled(checked)
                             }
                         }
                     }
@@ -608,6 +648,7 @@ RowLayout {
                                 width: 42
                                 height: 42
                                 radius: 10
+                                opacity: playerController.youtubeEnabled ? 1.0 : 0.45
                                 color: "#450a0a"
                                 border.color: "#dc2626"
                                 border.width: 1
@@ -621,6 +662,7 @@ RowLayout {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                opacity: playerController.youtubeEnabled ? 1.0 : 0.45
                                 spacing: 2
                                 Text {
                                     text: "YouTube"
@@ -637,45 +679,10 @@ RowLayout {
                                 }
                             }
 
-                            Rectangle {
-                                height: 24
-                                radius: 12
-                                color: playerController.youtubeEnabled ? "#064e3b" : "#1e293b"
-                                border.color: playerController.youtubeEnabled ? "#10b981" : "#475569"
-                                border.width: 1
-                                implicitWidth: supTxt.implicitWidth + 16
-                                Text {
-                                    id: supTxt
-                                    anchors.centerIn: parent
-                                    text: playerController.youtubeEnabled ? "Enabled" : "Disabled"
-                                    color: playerController.youtubeEnabled ? "#6ee7b7" : "#94a3b8"
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-                            }
-
-                            Button {
-                                text: playerController.youtubeEnabled ? "Disable" : "Enable"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: playerController.youtubeEnabled
-                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
-                                           : (parent.hovered ? "#047857" : "#065f46")
-                                    border.color: playerController.youtubeEnabled ? "#7f1d1d" : "#10b981"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: playerController.youtubeEnabled ? "#fca5a5" : "#ecfdf5"
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: serviceRegistry.setExportedServiceEnabled("youtube", !playerController.youtubeEnabled)
+                            CheckBox {
+                                checked: playerController.youtubeEnabled
+                                text: ""
+                                onToggled: serviceRegistry.setExportedServiceEnabled("youtube", checked)
                             }
 
                             Button {
@@ -723,6 +730,7 @@ RowLayout {
                                     Layout.preferredWidth: 42
                                     Layout.preferredHeight: 42
                                     radius: 10
+                                    opacity: aaSvcCard.stEnabled ? 1.0 : 0.45
                                     color: "#0b3a66"
                                     border.color: aaSvcCard.stEnabled ? "#38bdf8" : "#334155"
                                     border.width: 1
@@ -749,6 +757,7 @@ RowLayout {
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
+                                    opacity: aaSvcCard.stEnabled ? 1.0 : 0.45
                                     spacing: 2
                                     Text {
                                         text: modelData.name || ""
@@ -765,45 +774,10 @@ RowLayout {
                                     }
                                 }
 
-                                Rectangle {
-                                    height: 24
-                                    radius: 12
-                                    color: aaSvcCard.stEnabled ? "#064e3b" : "#1e293b"
-                                    border.color: aaSvcCard.stEnabled ? "#10b981" : "#475569"
-                                    border.width: 1
-                                    implicitWidth: aaStTxt.implicitWidth + 16
-                                    Text {
-                                        id: aaStTxt
-                                        anchors.centerIn: parent
-                                        text: aaSvcCard.stEnabled ? "Enabled" : "Disabled"
-                                        color: aaSvcCard.stEnabled ? "#6ee7b7" : "#94a3b8"
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                    }
-                                }
-
-                                Button {
-                                    text: aaSvcCard.stEnabled ? "Disable" : "Enable"
-                                    implicitHeight: 32
-                                    leftPadding: 12
-                                    rightPadding: 12
-                                    background: Rectangle {
-                                        color: aaSvcCard.stEnabled
-                                               ? (parent.hovered ? "#7f1d1d" : "#1e293b")
-                                               : (parent.hovered ? "#047857" : "#065f46")
-                                        border.color: aaSvcCard.stEnabled ? "#7f1d1d" : "#10b981"
-                                        border.width: 1
-                                        radius: 6
-                                    }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: aaSvcCard.stEnabled ? "#fca5a5" : "#ecfdf5"
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    onClicked: serviceRegistry.setExportedServiceEnabled(modelData.id, !aaSvcCard.stEnabled)
+                                CheckBox {
+                                    checked: aaSvcCard.stEnabled
+                                    text: ""
+                                    onToggled: serviceRegistry.setExportedServiceEnabled(modelData.id, checked)
                                 }
 
                                 Button {
@@ -848,6 +822,7 @@ RowLayout {
                                 Layout.preferredWidth: 42
                                 Layout.preferredHeight: 42
                                 radius: 10
+                                opacity: localAudioService.enabled ? 1.0 : 0.45
                                 color: "#3b0764"
                                 border.color: localAudioService.enabled ? "#a78bfa" : "#334155"
                                 border.width: 1
@@ -862,6 +837,7 @@ RowLayout {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                opacity: localAudioService.enabled ? 1.0 : 0.45
                                 spacing: 2
                                 Text { text: "Local Audio"; color: "#f8fafc"; font.pixelSize: 15; font.bold: true }
                                 Text {
@@ -873,45 +849,10 @@ RowLayout {
                                 }
                             }
 
-                            Rectangle {
-                                height: 24
-                                radius: 12
-                                color: localAudioService.enabled ? "#064e3b" : "#1e293b"
-                                border.color: localAudioService.enabled ? "#10b981" : "#475569"
-                                border.width: 1
-                                implicitWidth: laStTxt.implicitWidth + 16
-                                Text {
-                                    id: laStTxt
-                                    anchors.centerIn: parent
-                                    text: localAudioService.enabled ? "Enabled" : "Disabled"
-                                    color: localAudioService.enabled ? "#6ee7b7" : "#94a3b8"
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-                            }
-
-                            Button {
-                                text: localAudioService.enabled ? "Disable" : "Enable"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: localAudioService.enabled
-                                           ? (parent.hovered ? "#7f1d1d" : "#1e293b")
-                                           : (parent.hovered ? "#047857" : "#065f46")
-                                    border.color: localAudioService.enabled ? "#7f1d1d" : "#10b981"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: localAudioService.enabled ? "#fca5a5" : "#ecfdf5"
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: serviceRegistry.setExportedServiceEnabled("localaudio", !localAudioService.enabled)
+                            CheckBox {
+                                checked: localAudioService.enabled
+                                text: ""
+                                onToggled: serviceRegistry.setExportedServiceEnabled("localaudio", checked)
                             }
 
                             Button {
@@ -921,8 +862,8 @@ RowLayout {
                                 leftPadding: 12
                                 rightPadding: 12
                                 background: Rectangle {
-                                    color: parent.hovered ? "#4c1d95" : "#1e293b"
-                                    border.color: "#a78bfa"
+                                    color: parent.hovered ? "#334155" : "#1e293b"
+                                    border.color: "#475569"
                                     border.width: 1
                                     radius: 6
                                 }
@@ -1002,8 +943,8 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.hovered ? "#2563eb" : "#1e3a8a"
-                                        border.color: "#3b82f6"
+                                        color: parent.hovered ? "#3b82f6" : "#2563eb"
+                                        border.color: "#60a5fa"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1028,8 +969,8 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.hovered ? "#047857" : "#065f46"
-                                        border.color: "#10b981"
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1090,8 +1031,8 @@ RowLayout {
                                     leftPadding: 12
                                     rightPadding: 12
                                     background: Rectangle {
-                                        color: parent.hovered ? "#7f1d1d" : "#1e293b"
-                                        border.color: "#7f1d1d"
+                                        color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                                        border.color: "#ef4444"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1154,8 +1095,8 @@ RowLayout {
                                 leftPadding: 14
                                 rightPadding: 14
                                 background: Rectangle {
-                                    color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
-                                    border.color: parent.enabled ? "#3b82f6" : "#334155"
+                                    color: parent.enabled ? (parent.hovered ? "#3b82f6" : "#2563eb") : "#1e293b"
+                                    border.color: parent.enabled ? "#60a5fa" : "#334155"
                                     border.width: 1
                                     radius: 6
                                 }
@@ -1209,6 +1150,40 @@ RowLayout {
                                     to: 300
                                     value: playerController.seekStepSeconds
                                     onValueModified: playerController.setSeekStepSeconds(value)
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                Text {
+                                    text: "Default video quality:"
+                                    color: "#cbd5e1"
+                                    font.pixelSize: 12
+                                }
+                                ComboBox {
+                                    id: maxQualityCombo
+                                    implicitWidth: 190
+                                    model: [
+                                        { id: "auto", label: "Auto (No Limit)" },
+                                        { id: "hd2160", label: "2160p (4K)" },
+                                        { id: "hd1440", label: "1440p (2K)" },
+                                        { id: "hd1080", label: "1080p HD" },
+                                        { id: "hd720", label: "720p HD" },
+                                        { id: "large", label: "480p" },
+                                        { id: "medium", label: "360p" },
+                                        { id: "small", label: "240p" }
+                                    ]
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    currentIndex: {
+                                        var q = playerController.maxVideoQuality;
+                                        for (var i = 0; i < model.length; i++) {
+                                            if (model[i].id === q) return i;
+                                        }
+                                        return 0;
+                                    }
+                                    onActivated: playerController.setMaxVideoQuality(currentValue)
                                 }
                             }
                         }
@@ -1288,8 +1263,8 @@ RowLayout {
                                     leftPadding: 12
                                     rightPadding: 12
                                     background: Rectangle {
-                                        color: parent.enabled ? (parent.hovered ? "#2563eb" : "#1e3a8a") : "#1e293b"
-                                        border.color: parent.enabled ? "#3b82f6" : "#334155"
+                                        color: parent.enabled ? (parent.hovered ? "#3b82f6" : "#2563eb") : "#1e293b"
+                                        border.color: parent.enabled ? "#60a5fa" : "#334155"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1357,8 +1332,8 @@ RowLayout {
                                     leftPadding: 12
                                     rightPadding: 12
                                     background: Rectangle {
-                                        color: parent.hovered ? "#047857" : "#065f46"
-                                        border.color: "#10b981"
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1451,8 +1426,8 @@ RowLayout {
                                                 leftPadding: 10
                                                 rightPadding: 10
                                                 background: Rectangle {
-                                                    color: parent.followed ? "#065f46" : (parent.hovered ? "#2563eb" : "#1e3a8a")
-                                                    border.color: parent.followed ? "#10b981" : "#3b82f6"
+                                                    color: parent.followed ? "#065f46" : (parent.hovered ? "#3b82f6" : "#2563eb")
+                                                    border.color: parent.followed ? "#10b981" : "#60a5fa"
                                                     border.width: 1
                                                     radius: 6
                                                 }
@@ -1571,7 +1546,9 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.hovered ? "#0284c7" : "#0369a1"
+                                        color: parent.hovered ? "#3b82f6" : "#2563eb"
+                                        border.color: "#60a5fa"
+                                        border.width: 1
                                         radius: 6
                                     }
                                     contentItem: Text {
@@ -1594,8 +1571,8 @@ RowLayout {
                                     leftPadding: 12
                                     rightPadding: 12
                                     background: Rectangle {
-                                        color: parent.hovered ? "#7f1d1d" : "#1e293b"
-                                        border.color: "#7f1d1d"
+                                        color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                                        border.color: "#ef4444"
                                         border.width: 1
                                         radius: 6
                                     }
@@ -1652,8 +1629,8 @@ RowLayout {
                                 leftPadding: 14
                                 rightPadding: 14
                                 background: Rectangle {
-                                    color: parent.hovered ? "#7f1d1d" : "#1e293b"
-                                    border.color: "#7f1d1d"
+                                    color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                                    border.color: "#ef4444"
                                     border.width: 1
                                     radius: 6
                                 }
@@ -1751,14 +1728,14 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.enabled ? (parent.hovered ? "#7c3aed" : "#5b21b6") : "#1e293b"
-                                        border.color: "#a78bfa"
+                                        color: parent.enabled ? (parent.hovered ? "#3b82f6" : "#2563eb") : "#1e293b"
+                                        border.color: parent.enabled ? "#60a5fa" : "#334155"
                                         border.width: 1
                                         radius: 6
                                     }
                                     contentItem: Text {
                                         text: parent.text
-                                        color: "#f5f3ff"
+                                        color: parent.enabled ? "#ffffff" : "#64748b"
                                         font.pixelSize: 12
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -1800,14 +1777,14 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.enabled ? (parent.hovered ? "#0f766e" : "#115e59") : "#0f172a"
-                                        border.color: parent.enabled ? "#2dd4bf" : "#334155"
+                                        color: parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a"
+                                        border.color: parent.enabled ? "#475569" : "#334155"
                                         border.width: 1
                                         radius: 6
                                     }
                                     contentItem: Text {
                                         text: parent.text
-                                        color: parent.enabled ? "#ccfbf1" : "#64748b"
+                                        color: parent.enabled ? "#e2e8f0" : "#64748b"
                                         font.pixelSize: 12
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -1825,14 +1802,14 @@ RowLayout {
                                     background: Rectangle {
                                         color: localAudioService.fetchingArt
                                                ? (parent.hovered ? "#991b1b" : "#7f1d1d")
-                                               : (parent.enabled ? (parent.hovered ? "#4338ca" : "#312e81") : "#0f172a")
-                                        border.color: localAudioService.fetchingArt ? "#ef4444" : (parent.enabled ? "#818cf8" : "#334155")
+                                               : (parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a")
+                                        border.color: localAudioService.fetchingArt ? "#ef4444" : (parent.enabled ? "#475569" : "#334155")
                                         border.width: 1
                                         radius: 6
                                     }
                                     contentItem: Text {
                                         text: parent.text
-                                        color: parent.enabled ? "#e0e7ff" : "#64748b"
+                                        color: localAudioService.fetchingArt ? "#fecaca" : (parent.enabled ? "#e2e8f0" : "#64748b")
                                         font.pixelSize: 12
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -1856,7 +1833,7 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: parent.enabled ? (parent.hovered ? "#991b1b" : "#450a0a") : "#0f172a"
+                                        color: parent.enabled ? (parent.hovered ? "#991b1b" : "#7f1d1d") : "#0f172a"
                                         border.color: parent.enabled ? "#ef4444" : "#334155"
                                         border.width: 1
                                         radius: 6
@@ -1951,7 +1928,7 @@ RowLayout {
                                             leftPadding: 10
                                             rightPadding: 10
                                             background: Rectangle {
-                                                color: parent.hovered ? "#7f1d1d" : "#450a0a"
+                                                color: parent.hovered ? "#991b1b" : "#7f1d1d"
                                                 border.color: "#ef4444"
                                                 border.width: 1
                                                 radius: 5
@@ -2139,8 +2116,8 @@ RowLayout {
                                             leftPadding: 10
                                             rightPadding: 10
                                             background: Rectangle {
-                                                color: parent.hovered ? "#4c1d95" : "#1e293b"
-                                                border.color: "#a78bfa"
+                                                color: parent.hovered ? "#334155" : "#1e293b"
+                                                border.color: "#475569"
                                                 border.width: 1
                                                 radius: 6
                                             }
@@ -2164,8 +2141,8 @@ RowLayout {
                                             leftPadding: 10
                                             rightPadding: 10
                                             background: Rectangle {
-                                                color: parent.hovered ? "#7f1d1d" : "#1e293b"
-                                                border.color: "#7f1d1d"
+                                                color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                                                border.color: "#ef4444"
                                                 border.width: 1
                                                 radius: 6
                                             }

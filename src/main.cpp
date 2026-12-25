@@ -1,3 +1,4 @@
+#include "core/apppaths.h"
 #include "core/chromecastservice.h"
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
@@ -17,6 +18,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QFont>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,10 +39,7 @@
 namespace {
 QString deviceConfigPath()
 {
-    const QString cfgBase = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    const QString dir = QDir(cfgBase).filePath("SckdIn");
-    QDir().mkpath(dir);
-    return QDir(dir).filePath("device.json");
+    return SckdPaths::deviceConfigPath();
 }
 
 void savePersistentDeviceInfo(const QString &deviceUuid, const QString &screenId)
@@ -188,6 +187,11 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setApplicationName("SckdIn");
     app.setOrganizationName("amachi.in");
+    if (SckdPaths::isRunningInFlatpak()) {
+        QFont sysFont(QString::fromLatin1(SckdPaths::kFlatpakSystemFontFamily));
+        sysFont.setStyleHint(QFont::SansSerif);
+        app.setFont(sysFont);
+    }
     const QString appIconPath = resolveAppIconPath();
     if (!appIconPath.isEmpty()) {
         app.setWindowIcon(QIcon(appIconPath));
@@ -250,23 +254,21 @@ int main(int argc, char *argv[])
     audioAddictService.setConfigStore(configGetter, configSetter);
 
     EqualizerController equalizerController;
-    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
-                     &audioAddictService, &AudioAddictService::setAudioFilter);
     equalizerController.setConfigStore(configGetter, configSetter);
     equalizerController.setDatabase(controller.followedDb());
 
     LocalAudioService localAudioService;
     localAudioService.setConfigStore(configGetter, configSetter);
     localAudioService.setDatabase(controller.followedDb());
-    localAudioService.setAudioFilter(equalizerController.filterString());
-    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
-                     &localAudioService, &LocalAudioService::setAudioFilter);
 
     ServiceRegistry serviceRegistry;
     serviceRegistry.setConfigStore(configGetter, configSetter);
     serviceRegistry.registerService(&controller, true);
     serviceRegistry.registerService(&audioAddictService, false);
     serviceRegistry.registerService(&localAudioService, true);
+    serviceRegistry.applyAudioFilter(equalizerController.filterString());
+    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
+                     &serviceRegistry, &ServiceRegistry::applyAudioFilter);
 
     // ServiceGroup: YouTube (single exported service)
     serviceRegistry.registerServiceGroup(

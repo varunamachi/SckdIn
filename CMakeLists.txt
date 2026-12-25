@@ -28,10 +28,15 @@ endif()
 
 set(CPP_SOURCES
     src/main.cpp
+    src/core/apppaths.h
+    src/core/casthttpserver.h
+    src/core/casthttpserver.cpp
     src/core/chromecastservice.h
     src/core/chromecastservice.cpp
     src/core/equalizercontroller.h
     src/core/equalizercontroller.cpp
+    src/core/globalhistorymodel.h
+    src/core/globalhistorymodel.cpp
     src/core/globalhistoryservice.h
     src/core/globalhistoryservice.cpp
     src/core/mprisservice.h
@@ -41,29 +46,38 @@ set(CPP_SOURCES
     src/core/serviceregistry.cpp
     src/core/thumbnailcache.h
     src/core/thumbnailcache.cpp
+    src/core/tracklistmodel.h
+    src/core/tracklistmodel.cpp
     src/services/youtube/dialserver.h
     src/services/youtube/dialserver.cpp
     src/services/youtube/followedchannelsdb.h
     src/services/youtube/followedchannelsdb.cpp
+    src/services/youtube/followedchannelsdb_json.cpp
+    src/services/youtube/followedchannelsdb_localaudio.cpp
     src/services/youtube/loungeservice.h
     src/services/youtube/loungeservice.cpp
     src/services/youtube/mpvvideoitem.h
     src/services/youtube/mpvvideoitem.cpp
     src/services/youtube/playercontroller.h
+    src/services/youtube/playercontroller_helpers.h
     src/services/youtube/playercontroller.cpp
+    src/services/youtube/playercontroller_ytdlp.cpp
+    src/services/youtube/playercontroller_channels.cpp
     src/services/audioaddict/audioaddictservice.h
     src/services/audioaddict/audioaddictservice.cpp
     src/services/localaudio/localaudioservice.h
     src/services/localaudio/localaudioservice.cpp
+    src/services/localaudio/localaudioservice_metadata.cpp
+    src/services/localaudio/localaudioservice_queue.cpp
 )
 
 set(QML_SOURCES
     qml/Main.qml
     qml/DebugView.qml
-    qml/FavouritesView.qml
     qml/GlobalHistoryView.qml
     qml/GlobalPlayerBar.qml
     qml/SettingsView.qml
+    qml/SvgIcon.qml
     qml/services/youtube/AddChannelDialog.qml
     qml/services/youtube/PlayerView.qml
     qml/services/youtube/SettingsDialog.qml
@@ -77,6 +91,7 @@ set(QML_SOURCES
 
 set(DOC_FILES
     README.md
+    REQUIREMENTS.md
     ARCHITECTURE.md
     AGENTS.md
     new_plan.txt
@@ -162,6 +177,10 @@ if(Qt6DBus_FOUND)
     target_compile_definitions(SckdIn PRIVATE HAVE_QT_DBUS)
 endif()
 
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(SckdIn PRIVATE -Wall -Wextra)
+endif()
+
 # Install rules (used by Flatpak and system installs)
 include(GNUInstallDirs)
 install(TARGETS SckdIn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -172,3 +191,9 @@ install(FILES packaging/flatpak/in.amachi.SckdIn.svg DESTINATION ${CMAKE_INSTALL
 
 # QML import path for Qt Creator's QML language server
 set(QML_IMPORT_PATH "${CMAKE_SOURCE_DIR}/qml" CACHE STRING "QML import path" FORCE)
+
+option(SCKDIN_BUILD_TESTS "Build C++ unit tests and QML UI tests" ON)
+if(SCKDIN_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

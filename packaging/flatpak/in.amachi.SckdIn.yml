@@ -14,13 +14,7 @@ finish-args:
   - --own-name=org.mpris.MediaPlayer2.SckdIn
   - --own-name=org.mpris.MediaPlayer2.SckdIn.*
   - --talk-name=org.freedesktop.Avahi
-  - --filesystem=~/.mozilla/firefox:ro
-  - --filesystem=~/.config/google-chrome:ro
-  - --filesystem=~/.config/chromium:ro
-  - --filesystem=~/.config/BraveSoftware/Brave-Browser:ro
-  - --filesystem=~/.config/microsoft-edge:ro
-  - --filesystem=~/.config/vivaldi:ro
-  - --filesystem=~/.var/app/org.mozilla.firefox/.mozilla/firefox:ro
+  - --filesystem=host
 
 cleanup:
   - /include

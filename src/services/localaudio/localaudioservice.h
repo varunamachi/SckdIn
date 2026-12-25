@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/serviceinterface.h"
+#include "../../core/tracklistmodel.h"
 
 #include <QHash>
 #include <QNetworkAccessManager>
@@ -17,10 +18,12 @@
 #endif
 
 class FollowedChannelsDb;
+class TestLocalAudioLogic;
 
 class LocalAudioService : public ServiceInterface
 {
     Q_OBJECT
+    friend class TestLocalAudioLogic;
     Q_PROPERTY(QString rootDirectory READ rootDirectory NOTIFY libraryChanged)
     Q_PROPERTY(QStringList savedDirectories READ savedDirectories NOTIFY libraryChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
@@ -37,6 +40,8 @@ class LocalAudioService : public ServiceInterface
     Q_PROPERTY(QString albumSortField READ albumSortField NOTIFY sortChanged)
     Q_PROPERTY(bool albumSortAsc READ albumSortAsc NOTIFY sortChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(TrackListModel *trackModel READ trackModel CONSTANT)
+    Q_PROPERTY(TrackListModel *queueModel READ queueModel CONSTANT)
     Q_PROPERTY(QString selectedArtist READ selectedArtist NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedAlbum READ selectedAlbum NOTIFY selectionChanged)
     Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchQueryChanged)
@@ -86,6 +91,17 @@ public:
     QString iconUrl() const override { return {}; }
     QVariantMap diagnostics() const override;
 
+    // Unified playback contract overrides
+    bool isPlaybackActive() const override { return m_isPlaying; }
+    double playbackPosition() const override { return m_currentTime; }
+    double playbackDuration() const override { return m_duration; }
+    int playbackVolume() const override { return m_volume; }
+    QString mediaTitle() const override { return m_currentTrackTitle; }
+    QString mediaSubtitle() const override { return m_currentTrackArtist; }
+    QString mediaArtUrl() const override { return m_currentTrackArtUrl; }
+    QString mediaItemId() const override { return m_currentTrackPath; }
+    bool isLiveStream() const override { return false; }
+
     void setDatabase(FollowedChannelsDb *db);
     void setConfigStore(ConfigGetter getter, ConfigSetter setter);
 
@@ -105,6 +121,8 @@ public:
     QString albumSortField() const { return m_albumSortField; }
     bool albumSortAsc() const { return m_albumSortAsc; }
     QVariantList tracks() const { return m_filteredTracks; }
+    TrackListModel *trackModel() const { return m_trackModel; }
+    TrackListModel *queueModel() const { return m_queueModel; }
     QString selectedArtist() const { return m_selectedArtist; }
     QString selectedAlbum() const { return m_selectedAlbum; }
     QString searchQuery() const { return m_searchQuery; }
@@ -199,13 +217,19 @@ public slots:
     void reloadAfterImport();
     void playTrack(const QString &filePath);
     void togglePlayPause();
+    void togglePlayback() override { togglePlayPause(); }
     void pausePlayback() override;
     void stop();
+    void stopPlayback() override { stop(); }
     void seek(double seconds);
+    void seekTo(double seconds) override { seek(seconds); }
     void nextTrack(bool autoAdvance = false);
+    void nextItem() override { nextTrack(false); }
     void previousTrack();
+    void previousItem() override { previousTrack(); }
     void setVolume(int vol);
-    void setAudioFilter(const QString &af);
+    void setPlaybackVolume(int vol) override { setVolume(vol); }
+    void setAudioFilter(const QString &af) override;
 
 signals:
     void libraryChanged();
@@ -301,6 +325,8 @@ private:
     QVariantList m_artists;
     QVariantList m_albums;
     QVariantList m_filteredTracks;
+    TrackListModel *m_trackModel = nullptr;
+    TrackListModel *m_queueModel = nullptr;
     QString m_selectedArtist = QStringLiteral("All");
     QString m_selectedAlbum = QStringLiteral("All");
     QString m_artistSortField = QStringLiteral("count"); // "name" | "count"

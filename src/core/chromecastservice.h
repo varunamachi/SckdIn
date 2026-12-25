@@ -3,19 +3,19 @@
 #include <QHostAddress>
 #include <QObject>
 #include <QString>
-#include <QTcpServer>
 #include <QTimer>
 #include <QUdpSocket>
 #include <QVariantList>
 #include <QVariantMap>
 
+class CastHttpServer;
 class QSslSocket;
-class QTcpSocket;
 class QNetworkAccessManager;
 class QProcess;
 class AudioAddictService;
 class LocalAudioService;
 class PlayerController;
+class TestThumbnailAndCastProtocol;
 
 /**
  * Native zero-dependency Chromecast / Chromecast Audio casting client.
@@ -26,6 +26,7 @@ class PlayerController;
 class ChromecastService : public QObject
 {
     Q_OBJECT
+    friend class TestThumbnailAndCastProtocol;
     Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(bool discovering READ discovering NOTIFY discoveringChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectionChanged)
@@ -97,7 +98,6 @@ private slots:
     void onSslDisconnected();
     void onSslReadyRead();
     void onHeartbeatTick();
-    void onHttpNewConnection();
 
 private:
     struct PendingMedia {
@@ -120,10 +120,6 @@ private:
     void sendCastMessage(const QString &destinationId, const QString &ns, const QString &jsonPayload);
     void handleCastPacket(const QByteArray &packet);
     void sendLoadPendingMedia();
-    void serveHttpFile(QTcpSocket *sock, const QString &path, const QByteArray &rangeHeader, const QString &contentType);
-    void serveHttpProxy(QTcpSocket *sock, const QByteArray &rangeHeader);
-    void serveHttpFfmpegEq(QTcpSocket *sock, const QString &inputSource, bool isRemoteUrl, double startOffsetSecs = 0.0);
-    static QString stripLavfiWrapper(const QString &af);
 
     static QByteArray encodeCastMessage(const QString &sourceId, const QString &destinationId,
                                         const QString &ns, const QString &payloadUtf8);
@@ -131,7 +127,6 @@ private:
                                   QString &outNs, QString &outPayload);
     static QByteArray buildMdnsPtrQuery(const QString &serviceName);
     static QString readDnsName(const QByteArray &pkt, int &offset, int depth = 0);
-    static QString mimeTypeForFile(const QString &filePath);
 
     AudioAddictService *m_audioAddict = nullptr;
     LocalAudioService *m_localAudio = nullptr;
@@ -169,12 +164,7 @@ private:
 
     PendingMedia m_pendingMedia;
 
-    QTcpServer *m_httpServer = nullptr;
-    QString m_servedAudioPath;
-    QString m_servedArtPath;
-    QString m_servedToken;
-    QString m_proxyUpstreamUrl;
-    QString m_proxyContentType;
+    CastHttpServer *m_httpServer = nullptr;
     QString m_equalizerFilter;
     QString m_lastCastKey;
 };

@@ -37,6 +37,7 @@ class ServiceRegistry : public QObject
     Q_PROPERTY(QVariantList serviceGroups READ serviceGroups NOTIFY serviceGroupsChanged)
     Q_PROPERTY(QVariantList audioAddictServices READ audioAddictServices NOTIFY serviceGroupsChanged)
     Q_PROPERTY(QVariantList enabledExportedServices READ enabledExportedServices NOTIFY serviceGroupsChanged)
+    Q_PROPERTY(ServiceInterface *activeService READ activeService NOTIFY activeServiceChanged)
     Q_PROPERTY(QStringList allLogs READ allLogs NOTIFY logsChanged)
     Q_PROPERTY(QString fullLogsText READ fullLogsText NOTIFY logsChanged)
 
@@ -52,6 +53,7 @@ public:
     void registerServiceGroup(const ServiceGroupInfo &group, const QList<ExportedServiceInfo> &exportedServices);
 
     ServiceInterface *serviceById(const QString &serviceId) const;
+    ServiceInterface *activeService() const { return m_activeService; }
     QList<ServiceInterface *> serviceList() const { return m_services; }
     QVariantList services() const;
     QVariantList serviceGroups() const;
@@ -72,11 +74,13 @@ public slots:
     void setServiceEnabled(const QString &serviceId, bool enabled);
     void setExportedServiceEnabled(const QString &serviceId, bool enabled);
     void setGroupEnabled(const QString &groupId, bool enabled);
+    void applyAudioFilter(const QString &af);
     void appendLog(const QString &serviceTag, const QString &message);
 
 signals:
     void servicesChanged();
     void serviceGroupsChanged();
+    void activeServiceChanged(ServiceInterface *service);
     void exportedServiceEnabledChanged(const QString &serviceId, bool enabled);
     void logsChanged();
 
@@ -85,6 +89,7 @@ private:
     void syncLegacyServiceEnabled(const QString &groupId);
 
     QList<ServiceInterface *> m_services;
+    ServiceInterface *m_activeService = nullptr;
     QHash<QString, bool> m_defaults;
     QList<ServiceGroupInfo> m_groups;
     QHash<QString, ExportedServiceInfo> m_exportedServices;

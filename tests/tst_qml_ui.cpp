@@ -1,0 +1,94 @@
+#include <QFile>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QTemporaryDir>
+#include <QtQuickTest/quicktest.h>
+
+#include "../src/core/chromecastservice.h"
+#include "../src/core/equalizercontroller.h"
+#include "../src/core/globalhistoryservice.h"
+#include "../src/core/serviceregistry.h"
+#include "../src/core/thumbnailcache.h"
+#include "../src/services/audioaddict/audioaddictservice.h"
+#include "../src/services/localaudio/localaudioservice.h"
+#include "../src/services/youtube/followedchannelsdb.h"
+#include "../src/services/youtube/playercontroller.h"
+
+class QmlUiTestSetup : public QObject
+{
+    Q_OBJECT
+
+public slots:
+    void applicationAvailable()
+    {
+        const QString dbPath = m_tmpDir.filePath(QStringLiteral("ui_test.db"));
+        m_db.open(dbPath);
+
+        m_playerController.reset(new PlayerController(
+            QStringLiteral("SckdIn-Test"), QStringLiteral("127.0.0.1"), 0, dbPath, true));
+        m_audioAddict.setDatabase(&m_db);
+        m_equalizer.setDatabase(&m_db);
+        m_registry.registerService(m_playerController.get(), true);
+        m_registry.registerService(&m_audioAddict, false);
+        m_registry.registerService(&m_localAudio, true);
+        m_registry.appendLog(QStringLiteral("Test"), QStringLiteral("UI test boot"));
+
+        // Seed Global History (newest last -> "The Pretender" ends up at row 0)
+        m_history.setDatabase(&m_db);
+        m_history.record(QStringLiteral("youtube"), QStringLiteral("vid1"),
+                         QStringLiteral("Qt Quick Testing"), QStringLiteral("YouTube"));
+        m_history.record(QStringLiteral("difm"), QStringLiteral("psychill"),
+                         QStringLiteral("PsyChill"), QStringLiteral("DI.FM"));
+        m_history.record(QStringLiteral("localaudio"), QStringLiteral("/music/pretender.flac"),
+                         QStringLiteral("The Pretender"), QStringLiteral("Foo Fighters"));
+
+        // Seed Local Audio with real dummy files
+        const QString f1 = m_tmpDir.filePath(QStringLiteral("pretender.mp3"));
+        const QString f2 = m_tmpDir.filePath(QStringLiteral("everlong.mp3"));
+        const QString f3 = m_tmpDir.filePath(QStringLiteral("aurora.mp3"));
+        for (const QString &fp : {f1, f2, f3}) {
+            QFile f(fp);
+            if (f.open(QIODevice::WriteOnly)) {
+                f.write("dummy");
+                f.close();
+            }
+        }
+        m_db.replaceLocalAudioTracksForDir(m_tmpDir.path(), {
+            QVariantMap{{"filePath", f1}, {"title", "The Pretender"}, {"artist", "Foo Fighters"}, {"primaryArtist", "Foo Fighters"}, {"album", "Echoes"}, {"duration", 269.0}},
+            QVariantMap{{"filePath", f2}, {"title", "Everlong"}, {"artist", "Foo Fighters"}, {"primaryArtist", "Foo Fighters"}, {"album", "TCATS"}, {"duration", 250.0}},
+            QVariantMap{{"filePath", f3}, {"title", "Aurora"}, {"artist", "Foo Fighters"}, {"primaryArtist", "Foo Fighters"}, {"album", "TINLTL"}, {"duration", 350.0}},
+        });
+        m_db.incrementLocalAudioTrackPlayCount(f1);
+
+        m_localAudio.setDatabase(&m_db);
+        m_localAudio.enqueueTrack(f1);
+        m_localAudio.enqueueTrack(f2);
+    }
+
+    void qmlEngineAvailable(QQmlEngine *engine)
+    {
+        engine->rootContext()->setContextProperty(QStringLiteral("globalHistory"), &m_history);
+        engine->rootContext()->setContextProperty(QStringLiteral("localAudioService"), &m_localAudio);
+        engine->rootContext()->setContextProperty(QStringLiteral("audioAddictService"), &m_audioAddict);
+        engine->rootContext()->setContextProperty(QStringLiteral("playerController"), m_playerController.get());
+        engine->rootContext()->setContextProperty(QStringLiteral("equalizerController"), &m_equalizer);
+        engine->rootContext()->setContextProperty(QStringLiteral("chromecastService"), &m_chromecast);
+        engine->rootContext()->setContextProperty(QStringLiteral("serviceRegistry"), &m_registry);
+        engine->rootContext()->setContextProperty(QStringLiteral("thumbnailCache"), &m_thumbCache);
+    }
+
+private:
+    QTemporaryDir m_tmpDir;
+    FollowedChannelsDb m_db;
+    QScopedPointer<PlayerController> m_playerController;
+    AudioAddictService m_audioAddict;
+    LocalAudioService m_localAudio;
+    EqualizerController m_equalizer;
+    ChromecastService m_chromecast;
+    ServiceRegistry m_registry;
+    ThumbnailCache m_thumbCache;
+    GlobalHistoryService m_history;
+};
+
+QUICK_TEST_MAIN_WITH_SETUP(SckdInQmlUiTests, QmlUiTestSetup)
+#include "tst_qml_ui.moc"
