@@ -15,17 +15,25 @@ Rectangle {
     property var startupProgress: (startupItem && startupItem.serviceId) ? globalHistory.itemProgress(startupItem.serviceId, startupItem.itemKey) : ({})
     property bool showResumeBar: !hasStartedPlayback && startupItem !== null
     property bool showLocalAudio: {
-        if (!hasStartedPlayback || !localAudioActive) return false;
-        if (localAudioService.isPlaying && !playerController.isPlaying && !audioAddictService.isPlaying) return true;
-        if (lastActiveService === "localaudio" && !playerController.isPlaying && !audioAddictService.isPlaying) return true;
+        if (!hasStartedPlayback || !localAudioActive)
+            return false;
+        if (localAudioService.isPlaying && !playerController.isPlaying && !audioAddictService.isPlaying)
+            return true;
+        if (lastActiveService === "localaudio" && !playerController.isPlaying && !audioAddictService.isPlaying)
+            return true;
         return !audioAddictActive && !youtubeActive;
     }
     property bool showAudioAddict: {
-        if (!hasStartedPlayback || showLocalAudio || !audioAddictActive) return false;
-        if (audioAddictService.isPlaying && !playerController.isPlaying) return true;
-        if (playerController.isPlaying && !audioAddictService.isPlaying) return false;
-        if (lastActiveService === "difm") return true;
-        if (lastActiveService === "youtube" && youtubeActive) return false;
+        if (!hasStartedPlayback || showLocalAudio || !audioAddictActive)
+            return false;
+        if (audioAddictService.isPlaying && !playerController.isPlaying)
+            return true;
+        if (playerController.isPlaying && !audioAddictService.isPlaying)
+            return false;
+        if (lastActiveService === "difm")
+            return true;
+        if (lastActiveService === "youtube" && youtubeActive)
+            return false;
         return true;
     }
     property bool showYouTube: hasStartedPlayback && youtubeActive && !showAudioAddict && !showLocalAudio
@@ -121,26 +129,14 @@ Rectangle {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            onPressed: function(mouse) {
-                var inside = function(item) {
-                    if (!item || !item.visible) return false;
+            onPressed: function (mouse) {
+                var inside = function (item) {
+                    if (!item || !item.visible)
+                        return false;
                     var lp = mapToItem(item, mouse.x, mouse.y);
                     return lp.x >= 0 && lp.x <= item.width && lp.y >= 0 && lp.y <= item.height;
                 };
-                var insideAny = inside(aaQualDrawer)
-                                || inside(speedDrawer)
-                                || inside(qualityDrawer)
-                                || inside(captionDrawer)
-                                || inside(chapterDrawer)
-                                || inside(eqDrawer)
-                                || inside(castDrawer)
-                                || (root.castMenuOpen && (inside(laCastBtn) || inside(aaCastBtn) || inside(ytCastBtn)))
-                                || (root.aaQualityMenuOpen && inside(aaQualityBtn))
-                                || (root.speedMenuOpen && inside(speedBtn))
-                                || (root.qualityMenuOpen && inside(qualityBtn))
-                                || (root.captionMenuOpen && inside(captionBtn))
-                                || (root.chapterMenuOpen && inside(chapterBtn))
-                                || (root.eqMenuOpen && (inside(aaEqBtn) || inside(ytEqBtn) || inside(laEqBtn)));
+                var insideAny = inside(aaQualDrawer) || inside(speedDrawer) || inside(qualityDrawer) || inside(captionDrawer) || inside(chapterDrawer) || inside(eqDrawer) || inside(castDrawer) || (root.castMenuOpen && (inside(laCastBtn) || inside(aaCastBtn) || inside(ytCastBtn))) || (root.aaQualityMenuOpen && inside(aaQualityBtn)) || (root.speedMenuOpen && inside(speedBtn)) || (root.qualityMenuOpen && inside(qualityBtn)) || (root.captionMenuOpen && inside(captionBtn)) || (root.chapterMenuOpen && inside(chapterBtn)) || (root.eqMenuOpen && (inside(aaEqBtn) || inside(ytEqBtn) || inside(laEqBtn)));
                 if (!insideAny) {
                     root.closeAllMenus();
                 }
@@ -150,7 +146,7 @@ Rectangle {
     }
 
     signal switchToServiceRequested(string serviceId)
-    signal toggleFullscreenRequested()
+    signal toggleFullscreenRequested
 
     property bool hasAaProgress: showAudioAddict && audioAddictService.currentTrackDuration > 0
     property int barHeight: 88
@@ -161,31 +157,48 @@ Rectangle {
     Layout.preferredHeight: barHeight
     Layout.minimumHeight: barHeight
     Layout.maximumHeight: barHeight
-    radius: 14
+    topLeftRadius: 14
+    topRightRadius: 14
+    bottomLeftRadius: 0
+    bottomRightRadius: 0
     color: "#141f35"
     border.color: root.showYouTube ? "#475569" : "#3b4e6b"
     border.width: 1
 
     property color activeAccentHex: {
-        if (root.showLocalAudio) return "#a78bfa";
-        if (root.showYouTube) return "#ef4444";
+        if (root.showLocalAudio)
+            return "#a78bfa";
+        if (root.showYouTube)
+            return "#ef4444";
         var nk = audioAddictService.currentChannelNetworkKey;
-        if (nk === "classicalradio") return "#facc15";
-        if (nk === "radiotunes") return "#60a5fa";
-        if (nk === "rockradio") return "#ef4444";
-        if (nk === "jazzradio") return "#fb923c";
-        if (nk === "zenradio") return "#2dd4bf";
+        if (nk === "classicalradio")
+            return "#facc15";
+        if (nk === "radiotunes")
+            return "#60a5fa";
+        if (nk === "rockradio")
+            return "#ef4444";
+        if (nk === "jazzradio")
+            return "#fb923c";
+        if (nk === "zenradio")
+            return "#2dd4bf";
         return "#38bdf8";
     }
     property color activeAccentDarkBg: {
-        if (root.showLocalAudio) return "#3b0764";
-        if (root.showYouTube) return "#450a0a";
+        if (root.showLocalAudio)
+            return "#3b0764";
+        if (root.showYouTube)
+            return "#450a0a";
         var nk = audioAddictService.currentChannelNetworkKey;
-        if (nk === "classicalradio") return "#3b2f0b";
-        if (nk === "radiotunes") return "#102a56";
-        if (nk === "rockradio") return "#450a0a";
-        if (nk === "jazzradio") return "#3d1e07";
-        if (nk === "zenradio") return "#0b3b39";
+        if (nk === "classicalradio")
+            return "#3b2f0b";
+        if (nk === "radiotunes")
+            return "#102a56";
+        if (nk === "rockradio")
+            return "#450a0a";
+        if (nk === "jazzradio")
+            return "#3d1e07";
+        if (nk === "zenradio")
+            return "#0b3b39";
         return "#0b3a66";
     }
 
@@ -231,8 +244,14 @@ Rectangle {
             anchors.fill: parent
             radius: parent.radius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#1c2a44" }
-                GradientStop { position: 1.0; color: "#11192b" }
+                GradientStop {
+                    position: 0.0
+                    color: "#1c2a44"
+                }
+                GradientStop {
+                    position: 1.0
+                    color: "#11192b"
+                }
             }
             border.color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.30)
             border.width: 1
@@ -251,7 +270,8 @@ Rectangle {
 
     function chapterAt(seconds) {
         var list = playerController.chapters;
-        if (!list || list.length === 0) return "";
+        if (!list || list.length === 0)
+            return "";
         var title = "";
         for (var i = 0; i < list.length; i++) {
             if (seconds >= list[i].startTime) {
@@ -264,13 +284,15 @@ Rectangle {
     }
 
     function formatTime(totalSeconds) {
-        if (!totalSeconds || isNaN(totalSeconds) || totalSeconds < 0) return "00:00";
+        if (!totalSeconds || isNaN(totalSeconds) || totalSeconds < 0)
+            return "00:00";
         var sec = Math.floor(totalSeconds % 60);
         var min = Math.floor((totalSeconds / 60) % 60);
         var hrs = Math.floor(totalSeconds / 3600);
         var s = (sec < 10 ? "0" : "") + sec;
         var m = (min < 10 ? "0" : "") + min;
-        if (hrs > 0) return hrs + ":" + m + ":" + s;
+        if (hrs > 0)
+            return hrs + ":" + m + ":" + s;
         return m + ":" + s;
     }
 
@@ -464,8 +486,10 @@ Rectangle {
                 to: Math.max(1, chromecastService.connected && chromecastService.duration > 0 ? chromecastService.duration : localAudioService.duration)
                 value: pressed ? value : (chromecastService.connected ? chromecastService.currentTime : localAudioService.currentTime)
                 onMoved: {
-                    if (chromecastService.connected) chromecastService.seek(value);
-                    else localAudioService.seek(value);
+                    if (chromecastService.connected)
+                        chromecastService.seek(value);
+                    else
+                        localAudioService.seek(value);
                 }
 
                 background: Rectangle {
@@ -517,7 +541,13 @@ Rectangle {
                 color: "#3b0764"
                 border.color: "#a78bfa"
                 border.width: 1
-                Text { anchors.centerIn: parent; text: "♫"; color: "#c4b5fd"; font.pixelSize: 15; font.bold: true }
+                Text {
+                    anchors.centerIn: parent
+                    text: "♫"
+                    color: "#c4b5fd"
+                    font.pixelSize: 15
+                    font.bold: true
+                }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -529,8 +559,17 @@ Rectangle {
                 text: "⏮"
                 implicitWidth: 30
                 implicitHeight: 30
-                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 15 }
-                contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#1e293b"
+                    radius: 15
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 12
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: localAudioService.previousTrack()
             }
 
@@ -538,11 +577,23 @@ Rectangle {
                 text: (chromecastService.connected ? chromecastService.isPlaying : localAudioService.isPlaying) ? "❚❚" : "▶"
                 implicitWidth: 36
                 implicitHeight: 36
-                background: Rectangle { color: parent.hovered ? "#8b5cf6" : "#7c3aed"; radius: 18 }
-                contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 14; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#8b5cf6" : "#7c3aed"
+                    radius: 18
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#ffffff"
+                    font.pixelSize: 14
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: {
-                    if (chromecastService.connected) chromecastService.togglePlayPause();
-                    else localAudioService.togglePlayPause();
+                    if (chromecastService.connected)
+                        chromecastService.togglePlayPause();
+                    else
+                        localAudioService.togglePlayPause();
                 }
             }
 
@@ -550,8 +601,17 @@ Rectangle {
                 text: "⏭"
                 implicitWidth: 30
                 implicitHeight: 30
-                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 15 }
-                contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#1e293b"
+                    radius: 15
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    font.pixelSize: 12
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: localAudioService.nextTrack()
             }
 
@@ -583,9 +643,7 @@ Rectangle {
                 implicitWidth: 30
                 implicitHeight: 28
                 ToolTip.visible: hovered
-                ToolTip.text: localAudioService.repeatMode === "one"
-                              ? "Repeat: Current Track"
-                              : (localAudioService.repeatMode === "all" ? "Repeat: Entire Queue" : "Repeat: Off")
+                ToolTip.text: localAudioService.repeatMode === "one" ? "Repeat: Current Track" : (localAudioService.repeatMode === "all" ? "Repeat: Entire Queue" : "Repeat: Off")
                 background: Rectangle {
                     color: localAudioService.repeatMode !== "off" ? "#4c1d95" : (parent.hovered ? "#334155" : "#1e293b")
                     border.color: localAudioService.repeatMode !== "off" ? "#a78bfa" : "#334155"
@@ -654,8 +712,7 @@ Rectangle {
                             Layout.fillWidth: true
                         }
                         Text {
-                            text: (localAudioService.currentTrackArtist || "Unknown Artist")
-                                  + (localAudioService.currentTrackAlbum.length > 0 ? (" — " + localAudioService.currentTrackAlbum) : "")
+                            text: (localAudioService.currentTrackArtist || "Unknown Artist") + (localAudioService.currentTrackAlbum.length > 0 ? (" — " + localAudioService.currentTrackAlbum) : "")
                             color: "#94a3b8"
                             font.pixelSize: 10
                             elide: Text.ElideRight
@@ -679,8 +736,10 @@ Rectangle {
                     anchors.centerIn: parent
                     text: {
                         var parts = [];
-                        if (localAudioService.currentTrackFormat.length > 0) parts.push(localAudioService.currentTrackFormat);
-                        if (localAudioService.currentTrackBitrate > 0) parts.push(localAudioService.currentTrackBitrate + " kbps");
+                        if (localAudioService.currentTrackFormat.length > 0)
+                            parts.push(localAudioService.currentTrackFormat);
+                        if (localAudioService.currentTrackBitrate > 0)
+                            parts.push(localAudioService.currentTrackBitrate + " kbps");
                         return parts.join(" · ");
                     }
                     color: "#c4b5fd"
@@ -716,7 +775,8 @@ Rectangle {
                     var next = !root.castMenuOpen;
                     root.closeAllMenus();
                     root.castMenuOpen = next;
-                    if (next) chromecastService.discoverDevices();
+                    if (next)
+                        chromecastService.discoverDevices();
                 }
             }
 
@@ -748,15 +808,21 @@ Rectangle {
                 }
             }
 
-            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+            Text {
+                text: "🔊"
+                font.pixelSize: 13
+                color: "#94a3b8"
+            }
             Slider {
                 Layout.preferredWidth: 92
                 from: 0
                 to: 100
                 value: chromecastService.connected ? Math.round(chromecastService.volume * 100) : localAudioService.volume
                 onMoved: {
-                    if (chromecastService.connected) chromecastService.setVolume(value / 100.0);
-                    else localAudioService.setVolume(Math.round(value));
+                    if (chromecastService.connected)
+                        chromecastService.setVolume(value / 100.0);
+                    else
+                        localAudioService.setVolume(Math.round(value));
                 }
             }
         }
@@ -797,10 +863,12 @@ Rectangle {
                     height: parent.height
                     radius: parent.radius
                     color: root.activeAccentHex
-                    width: parent.width * Math.min(1.0, audioAddictService.currentTrackDuration > 0
-                                                   ? (audioAddictService.currentTrackElapsed / audioAddictService.currentTrackDuration)
-                                                   : 0)
-                    Behavior on width { NumberAnimation { duration: 400 } }
+                    width: parent.width * Math.min(1.0, audioAddictService.currentTrackDuration > 0 ? (audioAddictService.currentTrackElapsed / audioAddictService.currentTrackDuration) : 0)
+                    Behavior on width {
+                        NumberAnimation {
+                            duration: 400
+                        }
+                    }
                 }
             }
 
@@ -876,8 +944,10 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
-                    if (chromecastService.connected) chromecastService.togglePlayPause();
-                    else audioAddictService.togglePlayPause();
+                    if (chromecastService.connected)
+                        chromecastService.togglePlayPause();
+                    else
+                        audioAddictService.togglePlayPause();
                 }
             }
 
@@ -888,8 +958,17 @@ Rectangle {
                 implicitHeight: 32
                 ToolTip.visible: hovered
                 ToolTip.text: "Next Channel"
-                background: Rectangle { color: parent.enabled && parent.hovered ? "#334155" : "transparent"; radius: 16 }
-                contentItem: Text { text: parent.text; color: parent.enabled ? "#e2e8f0" : "#475569"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.enabled && parent.hovered ? "#334155" : "transparent"
+                    radius: 16
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.enabled ? "#e2e8f0" : "#475569"
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: audioAddictService.nextTrack()
             }
 
@@ -899,8 +978,17 @@ Rectangle {
                 implicitHeight: 30
                 ToolTip.visible: hovered
                 ToolTip.text: "Stop"
-                background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 15 }
-                contentItem: Text { text: parent.text; color: "#cbd5e1"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "transparent"
+                    radius: 15
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#cbd5e1"
+                    font.pixelSize: 12
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: audioAddictService.stop()
             }
 
@@ -949,11 +1037,7 @@ Rectangle {
                         spacing: 2
 
                         Text {
-                            text: audioAddictService.currentTrackTitle.length > 0
-                                  ? (audioAddictService.currentTrackArtist.length > 0
-                                     ? (audioAddictService.currentTrackArtist + " — " + audioAddictService.currentTrackTitle)
-                                     : audioAddictService.currentTrackTitle)
-                                  : audioAddictService.currentChannelName
+                            text: audioAddictService.currentTrackTitle.length > 0 ? (audioAddictService.currentTrackArtist.length > 0 ? (audioAddictService.currentTrackArtist + " — " + audioAddictService.currentTrackTitle) : audioAddictService.currentTrackTitle) : audioAddictService.currentChannelName
                             color: "#f8fafc"
                             font.pixelSize: 13
                             font.bold: true
@@ -962,9 +1046,7 @@ Rectangle {
                         }
 
                         Text {
-                            text: audioAddictService.currentChannelNetworkName + " • "
-                                  + audioAddictService.currentChannelName
-                                  + (audioAddictService.isPlaying ? " • LIVE" : " • PAUSED")
+                            text: audioAddictService.currentChannelNetworkName + " • " + audioAddictService.currentChannelName + (audioAddictService.isPlaying ? " • LIVE" : " • PAUSED")
                             color: "#94a3b8"
                             font.pixelSize: 11
                             elide: Text.ElideRight
@@ -983,9 +1065,7 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: audioAddictService.currentTrackLiked ? "Unlike track" : "Like track"
                 background: Rectangle {
-                    color: audioAddictService.currentTrackLiked
-                           ? (parent.hovered ? "#78350f" : "#451a03")
-                           : (parent.enabled && parent.hovered ? "#334155" : "#1e293b")
+                    color: audioAddictService.currentTrackLiked ? (parent.hovered ? "#78350f" : "#451a03") : (parent.enabled && parent.hovered ? "#334155" : "#1e293b")
                     border.color: audioAddictService.currentTrackLiked ? "#f59e0b" : "#475569"
                     border.width: 1
                     radius: 16
@@ -1004,8 +1084,7 @@ Rectangle {
             // Clickable Quality Selector Button
             Button {
                 id: aaQualityBtn
-                text: audioAddictService.quality === "premium_high" ? "320k MP3 ▾"
-                    : (audioAddictService.quality === "premium" ? "128k AAC ▾" : "64k AAC ▾")
+                text: audioAddictService.quality === "premium_high" ? "320k MP3 ▾" : (audioAddictService.quality === "premium" ? "128k AAC ▾" : "64k AAC ▾")
                 implicitHeight: 28
                 implicitWidth: aaQualLabel.implicitWidth + 18
                 ToolTip.visible: hovered
@@ -1054,7 +1133,8 @@ Rectangle {
                     var next = !root.castMenuOpen;
                     root.closeAllMenus();
                     root.castMenuOpen = next;
-                    if (next) chromecastService.discoverDevices();
+                    if (next)
+                        chromecastService.discoverDevices();
                 }
             }
 
@@ -1066,9 +1146,7 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: "10-band Audio Equalizer"
                 background: Rectangle {
-                    color: (root.eqMenuOpen || equalizerController.enabled)
-                           ? root.activeAccentDarkBg
-                           : (parent.hovered ? "#334155" : "#1e293b")
+                    color: (root.eqMenuOpen || equalizerController.enabled) ? root.activeAccentDarkBg : (parent.hovered ? "#334155" : "#1e293b")
                     border.color: (root.eqMenuOpen || equalizerController.enabled) ? root.activeAccentHex : "#475569"
                     border.width: 1
                     radius: 6
@@ -1088,7 +1166,11 @@ Rectangle {
                 }
             }
 
-            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+            Text {
+                text: "🔊"
+                font.pixelSize: 13
+                color: "#94a3b8"
+            }
 
             Slider {
                 Layout.preferredWidth: 92
@@ -1096,8 +1178,10 @@ Rectangle {
                 to: 100
                 value: chromecastService.connected ? Math.round(chromecastService.volume * 100) : audioAddictService.volume
                 onMoved: {
-                    if (chromecastService.connected) chromecastService.setVolume(value / 100.0);
-                    else audioAddictService.setVolume(Math.round(value));
+                    if (chromecastService.connected)
+                        chromecastService.setVolume(value / 100.0);
+                    else
+                        audioAddictService.setVolume(Math.round(value));
                 }
             }
         }
@@ -1135,8 +1219,10 @@ Rectangle {
                 property bool isHovering: false
                 property real hoverX: 0
                 property real previewTime: {
-                    if (timeSlider.pressed) return timeSlider.value;
-                    if (timeSlider.availableWidth <= 0) return 0;
+                    if (timeSlider.pressed)
+                        return timeSlider.value;
+                    if (timeSlider.availableWidth <= 0)
+                        return 0;
                     var ratio = Math.max(0, Math.min(1, (hoverX - timeSlider.leftPadding) / timeSlider.availableWidth));
                     return ratio * Math.max(1, playerController.duration);
                 }
@@ -1147,9 +1233,7 @@ Rectangle {
                     visible: (sliderContainer.isHovering || timeSlider.pressed) && playerController.duration > 0
                     y: -height - 8
                     x: {
-                        var targetX = timeSlider.pressed
-                            ? (timeSlider.leftPadding + timeSlider.visualPosition * timeSlider.availableWidth)
-                            : sliderContainer.hoverX;
+                        var targetX = timeSlider.pressed ? (timeSlider.leftPadding + timeSlider.visualPosition * timeSlider.availableWidth) : sliderContainer.hoverX;
                         return Math.max(0, Math.min(sliderContainer.width - width, targetX - width / 2));
                     }
                     implicitWidth: tooltipCol.implicitWidth + 20
@@ -1198,8 +1282,10 @@ Rectangle {
                         if (pressed) {
                             root.isSeeking = true;
                         } else {
-                            if (chromecastService.castingYouTube) chromecastService.seek(value);
-                            else playerController.seek(value);
+                            if (chromecastService.castingYouTube)
+                                chromecastService.seek(value);
+                            else
+                                playerController.seek(value);
                             root.isSeeking = false;
                         }
                     }
@@ -1213,7 +1299,11 @@ Rectangle {
                         height: implicitHeight
                         radius: height / 2
                         color: "#334155"
-                        Behavior on implicitHeight { NumberAnimation { duration: 120 } }
+                        Behavior on implicitHeight {
+                            NumberAnimation {
+                                duration: 120
+                            }
+                        }
 
                         Rectangle {
                             width: timeSlider.visualPosition * parent.width
@@ -1243,7 +1333,11 @@ Rectangle {
                         implicitHeight: implicitWidth
                         radius: implicitWidth / 2
                         color: timeSlider.pressed ? "#dc2626" : "#ffffff"
-                        Behavior on implicitWidth { NumberAnimation { duration: 120 } }
+                        Behavior on implicitWidth {
+                            NumberAnimation {
+                                duration: 120
+                            }
+                        }
                     }
                 }
 
@@ -1254,7 +1348,9 @@ Rectangle {
                     cursorShape: Qt.PointingHandCursor
                     onEntered: sliderContainer.isHovering = true
                     onExited: sliderContainer.isHovering = false
-                    onPositionChanged: function(mouse) { sliderContainer.hoverX = mouse.x; }
+                    onPositionChanged: function (mouse) {
+                        sliderContainer.hoverX = mouse.x;
+                    }
                 }
             }
 
@@ -1307,8 +1403,16 @@ Rectangle {
                 implicitHeight: 32
                 ToolTip.visible: hovered
                 ToolTip.text: "Jump back " + playerController.seekStepSeconds + "s"
-                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
-                contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#1e293b"
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: playerController.seek(Math.max(0, playerController.currentTime - playerController.seekStepSeconds))
             }
 
@@ -1319,11 +1423,21 @@ Rectangle {
                 font.bold: true
                 implicitWidth: 38
                 implicitHeight: 38
-                background: Rectangle { color: parent.hovered ? "#dc2626" : "#ef4444"; radius: 19 }
-                contentItem: Text { text: parent.text; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#dc2626" : "#ef4444"
+                    radius: 19
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#ffffff"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: {
-                    if (chromecastService.castingYouTube) chromecastService.togglePlayPause();
-                    else playerController.togglePlay();
+                    if (chromecastService.castingYouTube)
+                        chromecastService.togglePlayPause();
+                    else
+                        playerController.togglePlay();
                 }
             }
 
@@ -1335,8 +1449,16 @@ Rectangle {
                 implicitHeight: 32
                 ToolTip.visible: hovered
                 ToolTip.text: "Jump forward " + playerController.seekStepSeconds + "s"
-                background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
-                contentItem: Text { text: parent.text; color: "#e2e8f0"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#334155" : "#1e293b"
+                    radius: 6
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#e2e8f0"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: playerController.seek(Math.min(playerController.duration, playerController.currentTime + playerController.seekStepSeconds))
             }
 
@@ -1368,9 +1490,7 @@ Rectangle {
                         Image {
                             id: ytBarThumb
                             anchors.fill: parent
-                            source: playerController.videoId.length > 0
-                                    ? thumbnailCache.url("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg")
-                                    : ""
+                            source: playerController.videoId.length > 0 ? thumbnailCache.url("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg") : ""
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: true
@@ -1441,15 +1561,21 @@ Rectangle {
             }
 
             // Volume
-            Text { text: "🔊"; font.pixelSize: 13; color: "#94a3b8" }
+            Text {
+                text: "🔊"
+                font.pixelSize: 13
+                color: "#94a3b8"
+            }
             Slider {
                 Layout.preferredWidth: 72
                 from: 0
                 to: 100
                 value: chromecastService.castingYouTube ? Math.round(chromecastService.volume * 100) : playerController.volume
                 onMoved: {
-                    if (chromecastService.castingYouTube) chromecastService.setVolume(value / 100.0);
-                    else playerController.setVolume(Math.round(value));
+                    if (chromecastService.castingYouTube)
+                        chromecastService.setVolume(value / 100.0);
+                    else
+                        playerController.setVolume(Math.round(value));
                 }
             }
 
@@ -1490,7 +1616,8 @@ Rectangle {
                 property string qualityLabel: {
                     var opts = playerController.availableQualities;
                     for (var i = 0; i < opts.length; i++) {
-                        if (opts[i].id === playerController.selectedQuality) return opts[i].label;
+                        if (opts[i].id === playerController.selectedQuality)
+                            return opts[i].label;
                     }
                     return "Auto";
                 }
@@ -1524,10 +1651,12 @@ Rectangle {
             Button {
                 id: captionBtn
                 property string captionLabel: {
-                    if (playerController.selectedCaption === "off") return "Off";
+                    if (playerController.selectedCaption === "off")
+                        return "Off";
                     var opts = playerController.availableCaptions;
                     for (var i = 0; i < opts.length; i++) {
-                        if (opts[i].id === playerController.selectedCaption) return opts[i].label;
+                        if (opts[i].id === playerController.selectedCaption)
+                            return opts[i].label;
                     }
                     return playerController.selectedCaption;
                 }
@@ -1567,9 +1696,7 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: playerController.currentVideoIsFavorite ? "Remove from Favourites" : "Add to Favourites"
                 background: Rectangle {
-                    color: playerController.currentVideoIsFavorite
-                           ? (parent.hovered ? "#78350f" : "#451a03")
-                           : (parent.hovered ? "#1e293b" : "#0f172a")
+                    color: playerController.currentVideoIsFavorite ? (parent.hovered ? "#78350f" : "#451a03") : (parent.hovered ? "#1e293b" : "#0f172a")
                     radius: 8
                     border.color: playerController.currentVideoIsFavorite ? "#f59e0b" : "#334155"
                     border.width: 1
@@ -1610,7 +1737,8 @@ Rectangle {
                     var next = !root.castMenuOpen;
                     root.closeAllMenus();
                     root.castMenuOpen = next;
-                    if (next) chromecastService.discoverDevices();
+                    if (next)
+                        chromecastService.discoverDevices();
                 }
             }
 
@@ -1623,9 +1751,7 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: "10-band Audio Equalizer"
                 background: Rectangle {
-                    color: (root.eqMenuOpen || equalizerController.enabled)
-                           ? "#7f1d1d"
-                           : (parent.hovered ? "#1e293b" : "#0f172a")
+                    color: (root.eqMenuOpen || equalizerController.enabled) ? "#7f1d1d" : (parent.hovered ? "#1e293b" : "#0f172a")
                     radius: 8
                     border.color: (root.eqMenuOpen || equalizerController.enabled) ? "#ef4444" : "#334155"
                     border.width: 1
@@ -1715,13 +1841,28 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Stream Quality"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Text {
+                    text: "Stream Quality"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
                 Button {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.aaQualityMenuOpen = false
                 }
             }
@@ -1733,9 +1874,18 @@ Rectangle {
                 clip: true
                 spacing: 4
                 model: [
-                    { id: "premium_high", label: "320k MP3" },
-                    { id: "premium", label: "128k AAC" },
-                    { id: "premium_medium", label: "64k AAC-HE" }
+                    {
+                        id: "premium_high",
+                        label: "320k MP3"
+                    },
+                    {
+                        id: "premium",
+                        label: "128k AAC"
+                    },
+                    {
+                        id: "premium_medium",
+                        label: "64k AAC-HE"
+                    }
                 ]
 
                 delegate: Rectangle {
@@ -1752,8 +1902,20 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Text { text: isSelected ? "✓" : ""; color: root.activeAccentHex; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
-                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                        Text {
+                            text: isSelected ? "✓" : ""
+                            color: root.activeAccentHex
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.preferredWidth: 14
+                        }
+                        Text {
+                            text: modelData.label
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: isSelected
+                            Layout.fillWidth: true
+                        }
                     }
 
                     MouseArea {
@@ -1793,13 +1955,28 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Speed"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Text {
+                    text: "Speed"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
                 Button {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.speedMenuOpen = false
                 }
             }
@@ -1826,8 +2003,20 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
-                        Text { text: modelData === 1.0 ? "1x (Normal)" : (modelData + "x"); color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                        Text {
+                            text: isSelected ? "✓" : ""
+                            color: "#f87171"
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.preferredWidth: 14
+                        }
+                        Text {
+                            text: modelData === 1.0 ? "1x (Normal)" : (modelData + "x")
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: isSelected
+                            Layout.fillWidth: true
+                        }
                     }
 
                     MouseArea {
@@ -1867,13 +2056,28 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Video Quality"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Text {
+                    text: "Video Quality"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
                 Button {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.qualityMenuOpen = false
                 }
             }
@@ -1900,8 +2104,20 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
-                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; Layout.fillWidth: true }
+                        Text {
+                            text: isSelected ? "✓" : ""
+                            color: "#f87171"
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.preferredWidth: 14
+                        }
+                        Text {
+                            text: modelData.label
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: isSelected
+                            Layout.fillWidth: true
+                        }
                     }
 
                     MouseArea {
@@ -1941,13 +2157,28 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Subtitles / CC"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Text {
+                    text: "Subtitles / CC"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
                 Button {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.captionMenuOpen = false
                 }
             }
@@ -1974,8 +2205,21 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Text { text: isSelected ? "✓" : ""; color: "#f87171"; font.pixelSize: 12; font.bold: true; Layout.preferredWidth: 14 }
-                        Text { text: modelData.label; color: "#f8fafc"; font.pixelSize: 12; font.bold: isSelected; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text {
+                            text: isSelected ? "✓" : ""
+                            color: "#f87171"
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.preferredWidth: 14
+                        }
+                        Text {
+                            text: modelData.label
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: isSelected
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
                     }
 
                     MouseArea {
@@ -2012,7 +2256,9 @@ Rectangle {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            onWheel: function(wheel) { wheel.accepted = true; }
+            onWheel: function (wheel) {
+                wheel.accepted = true;
+            }
         }
 
         ColumnLayout {
@@ -2022,13 +2268,28 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "Chapters (" + playerController.chapters.length + ")"; color: "#f8fafc"; font.pixelSize: 13; font.bold: true; Layout.fillWidth: true }
+                Text {
+                    text: "Chapters (" + playerController.chapters.length + ")"
+                    color: "#f8fafc"
+                    font.pixelSize: 13
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
                 Button {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.chapterMenuOpen = false
                 }
             }
@@ -2045,7 +2306,7 @@ Rectangle {
                 WheelHandler {
                     target: null
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var maxY = Math.max(0, chapterListView.contentHeight - chapterListView.height);
                         if (maxY > 0) {
                             var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 90.0;
@@ -2072,8 +2333,21 @@ Rectangle {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 10
-                        Text { text: modelData.timeLabel; color: isCurrent ? "#f87171" : "#38bdf8"; font.pixelSize: 12; font.family: "Monospace"; font.bold: true }
-                        Text { text: modelData.title; color: "#f8fafc"; font.pixelSize: 12; font.bold: isCurrent; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text {
+                            text: modelData.timeLabel
+                            color: isCurrent ? "#f87171" : "#38bdf8"
+                            font.pixelSize: 12
+                            font.family: "Monospace"
+                            font.bold: true
+                        }
+                        Text {
+                            text: modelData.title
+                            color: "#f8fafc"
+                            font.pixelSize: 12
+                            font.bold: isCurrent
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
                     }
 
                     MouseArea {
@@ -2139,7 +2413,9 @@ Rectangle {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 ComboBox {
                     id: eqPresetCombo
@@ -2148,13 +2424,23 @@ Rectangle {
                     model: equalizerController.presetNames
                     currentIndex: Math.max(0, model.indexOf(equalizerController.preset))
                     onActivated: equalizerController.applyPreset(currentText)
-                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 6 }
-                    contentItem: Text {
+                    background: Rectangle {
+                        color: "#1e293b"
+                        border.color: "#334155"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: TextInput {
                         leftPadding: 10
+                        rightPadding: 24
                         text: eqPresetCombo.displayText
                         color: "#e2e8f0"
                         font.pixelSize: 12
-                        verticalAlignment: Text.AlignVCenter
+                        verticalAlignment: TextInput.AlignVCenter
+                        readOnly: true
+                        enabled: false
+                        selectByMouse: false
+                        clip: true
                     }
                 }
 
@@ -2163,11 +2449,24 @@ Rectangle {
                     implicitHeight: 30
                     leftPadding: 12
                     rightPadding: 12
-                    background: Rectangle { color: parent.hovered ? "#1d4ed8" : "#1e3a8a"; border.color: "#3b82f6"; border.width: 1; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#eff6ff"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#1d4ed8" : "#1e3a8a"
+                        border.color: "#3b82f6"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#eff6ff"
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: {
                         eqDrawer.showSaveInput = !eqDrawer.showSaveInput;
-                        if (eqDrawer.showSaveInput) eqPresetNameInput.forceActiveFocus();
+                        if (eqDrawer.showSaveInput)
+                            eqPresetNameInput.forceActiveFocus();
                     }
                 }
 
@@ -2177,8 +2476,20 @@ Rectangle {
                     implicitHeight: 30
                     leftPadding: 10
                     rightPadding: 10
-                    background: Rectangle { color: parent.hovered ? "#991b1b" : "#450a0a"; border.color: "#ef4444"; border.width: 1; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#991b1b" : "#450a0a"
+                        border.color: "#ef4444"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#fecaca"
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: equalizerController.deleteCustomPreset(equalizerController.preset)
                 }
 
@@ -2187,8 +2498,19 @@ Rectangle {
                     implicitHeight: 30
                     leftPadding: 12
                     rightPadding: 12
-                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        border.color: "#475569"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#e2e8f0"
+                        font.pixelSize: 11
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: equalizerController.reset()
                 }
             }
@@ -2207,7 +2529,12 @@ Rectangle {
                     color: "#f8fafc"
                     placeholderTextColor: "#64748b"
                     font.pixelSize: 12
-                    background: Rectangle { color: "#1e293b"; border.color: "#3b82f6"; border.width: 1; radius: 6 }
+                    background: Rectangle {
+                        color: "#1e293b"
+                        border.color: "#3b82f6"
+                        border.width: 1
+                        radius: 6
+                    }
                     onAccepted: savePresetConfirmBtn.clicked()
                 }
 
@@ -2217,8 +2544,20 @@ Rectangle {
                     implicitHeight: 30
                     leftPadding: 14
                     rightPadding: 14
-                    background: Rectangle { color: parent.hovered ? "#047857" : "#065f46"; border.color: "#10b981"; border.width: 1; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#ecfdf5"; font.pixelSize: 11; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#047857" : "#065f46"
+                        border.color: "#10b981"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#ecfdf5"
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: {
                         if (equalizerController.saveCustomPreset(eqPresetNameInput.text)) {
                             eqPresetNameInput.text = "";
@@ -2232,8 +2571,19 @@ Rectangle {
                     implicitHeight: 30
                     leftPadding: 10
                     rightPadding: 10
-                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#cbd5e1"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        border.color: "#475569"
+                        border.width: 1
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#cbd5e1"
+                        font.pixelSize: 11
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: {
                         eqPresetNameInput.text = "";
                         eqDrawer.showSaveInput = false;
@@ -2432,7 +2782,12 @@ Rectangle {
                     color: "#f8fafc"
                     placeholderTextColor: "#64748b"
                     font.pixelSize: 11
-                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 5 }
+                    background: Rectangle {
+                        color: "#1e293b"
+                        border.color: "#334155"
+                        border.width: 1
+                        radius: 5
+                    }
                     onAccepted: {
                         if (text.trim().length > 0) {
                             chromecastService.addManualDevice(text.trim());

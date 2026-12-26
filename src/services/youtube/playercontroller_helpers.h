@@ -17,6 +17,16 @@ constexpr const char* kHighVolumeChannelId = "__high_volume__";
 constexpr const char* kFavoritesChannelId = "__favorite_videos__";
 constexpr const char* kHistoryChannelId = "__watch_history__";
 constexpr const char* kSearchChannelId = "__youtube_search__";
+constexpr qint64 kHighVolumeMaxAgeSecs = 3LL * 86400LL;
+
+inline bool isWithinMaxAge(const QDateTime& pubDt,
+                           const QDateTime& nowUtc,
+                           qint64 maxAgeSecs) {
+    if (!pubDt.isValid()) {
+        return false;
+    }
+    return pubDt.secsTo(nowUtc) <= maxAgeSecs;
+}
 
 inline QString formatAgeLabel(const QDateTime& dt) {
     if (!dt.isValid()) {

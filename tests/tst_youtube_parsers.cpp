@@ -108,6 +108,23 @@ private slots:
                                                           "Episode 1")));
     }
 
+    void highVolumeMaxAgeFilter() {
+        const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+        QCOMPARE(SckdYouTube::kHighVolumeMaxAgeSecs, 3LL * 86400LL);
+        QVERIFY(SckdYouTube::isWithinMaxAge(
+            nowUtc.addSecs(-3600), nowUtc, SckdYouTube::kHighVolumeMaxAgeSecs));
+        QVERIFY(
+            SckdYouTube::isWithinMaxAge(nowUtc.addSecs(-3LL * 86400LL),
+                                        nowUtc,
+                                        SckdYouTube::kHighVolumeMaxAgeSecs));
+        QVERIFY(
+            !SckdYouTube::isWithinMaxAge(nowUtc.addSecs(-3LL * 86400LL - 60),
+                                         nowUtc,
+                                         SckdYouTube::kHighVolumeMaxAgeSecs));
+        QVERIFY(!SckdYouTube::isWithinMaxAge(
+            QDateTime(), nowUtc, SckdYouTube::kHighVolumeMaxAgeSecs));
+    }
+
     void debugPageDisabledByDefaultAndToggleable() {
         PlayerController pc(QStringLiteral("Test"),
                             QStringLiteral("127.0.0.1"),
@@ -143,7 +160,8 @@ private slots:
         QCOMPARE(pc.maxVideoQuality(), QStringLiteral("hd720"));
         QCOMPARE(spy.count(), 1);
 
-        // Default video quality applies to each new video; user can override higher per video
+        // Default video quality applies to each new video; user can override
+        // higher per video
         QCOMPARE(pc.effectiveVideoQuality(QStringLiteral("auto")),
                  QStringLiteral("auto"));
         QCOMPARE(pc.effectiveVideoQuality(QStringLiteral("hd1080")),

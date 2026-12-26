@@ -36,18 +36,23 @@
 using namespace SckdYouTube;
 
 namespace {
-void walkForChapters(const QJsonValue &node, QSet<double> &seenTimes, QVariantList &out,
-                     double (*parseTs)(const QString &, bool *),
-                     QString (*formatTs)(double))
-{
+void walkForChapters(const QJsonValue& node,
+                     QSet<double>& seenTimes,
+                     QVariantList& out,
+                     double (*parseTs)(const QString&, bool*),
+                     QString (*formatTs)(double)) {
     if (node.isObject()) {
         const QJsonObject obj = node.toObject();
-        if (obj.contains("chapterRenderer") && obj.value("chapterRenderer").isObject()) {
+        if (obj.contains("chapterRenderer")
+            && obj.value("chapterRenderer").isObject()) {
             const QJsonObject ch = obj.value("chapterRenderer").toObject();
             const QString title = extractJsonText(ch.value("title"));
             if (!title.isEmpty() && ch.contains("timeRangeStartMillis")) {
                 bool ok = false;
-                const double sec = ch.value("timeRangeStartMillis").toVariant().toDouble(&ok) / 1000.0;
+                const double sec = ch.value("timeRangeStartMillis")
+                                       .toVariant()
+                                       .toDouble(&ok)
+                    / 1000.0;
                 if (ok && !seenTimes.contains(sec)) {
                     seenTimes.insert(sec);
                     out.append(QVariantMap{
@@ -59,14 +64,20 @@ void walkForChapters(const QJsonValue &node, QSet<double> &seenTimes, QVariantLi
             }
         } else if (obj.contains("macroMarkersListItemRenderer")
                    && obj.value("macroMarkersListItemRenderer").isObject()) {
-            const QJsonObject mk = obj.value("macroMarkersListItemRenderer").toObject();
+            const QJsonObject mk = obj.value("macroMarkersListItemRenderer")
+                                       .toObject();
             const QString title = extractJsonText(mk.value("title"));
             bool ok = false;
-            double sec = mk.value("onTap").toObject()
-                             .value("watchEndpoint").toObject()
-                             .value("startTimeSeconds").toVariant().toDouble(&ok);
+            double sec = mk.value("onTap")
+                             .toObject()
+                             .value("watchEndpoint")
+                             .toObject()
+                             .value("startTimeSeconds")
+                             .toVariant()
+                             .toDouble(&ok);
             if (!ok) {
-                sec = parseTs(extractJsonText(mk.value("timeDescription")), &ok);
+                sec = parseTs(extractJsonText(mk.value("timeDescription")),
+                              &ok);
             }
             if (!title.isEmpty() && ok && !seenTimes.contains(sec)) {
                 seenTimes.insert(sec);
@@ -82,19 +93,19 @@ void walkForChapters(const QJsonValue &node, QSet<double> &seenTimes, QVariantLi
         }
     } else if (node.isArray()) {
         const QJsonArray arr = node.toArray();
-        for (const QJsonValue &v : arr) {
+        for (const QJsonValue& v : arr) {
             walkForChapters(v, seenTimes, out, parseTs, formatTs);
         }
     }
 }
 } // namespace
 
-PlayerController::PlayerController(const QString &friendlyName,
-                                   const QString &localIp,
+PlayerController::PlayerController(const QString& friendlyName,
+                                   const QString& localIp,
                                    int port,
-                                   const QString &dbPathOverride,
+                                   const QString& dbPathOverride,
                                    bool testMode,
-                                   QObject *parent)
+                                   QObject* parent)
     : ServiceInterface(parent)
     , m_availableQualities(buildQualityOptions({}))
     , m_availableCaptions({QVariantMap{{"id", "off"}, {"label", "Off"}}})
@@ -103,11 +114,12 @@ PlayerController::PlayerController(const QString &friendlyName,
     , m_dialPort(port)
     , m_isTestMode(testMode)
     , m_followedDb(new FollowedChannelsDb(this))
-    , m_nam(new QNetworkAccessManager(this))
-{
+    , m_nam(new QNetworkAccessManager(this)) {
     QString configuredDb;
     if (m_isTestMode) {
-        m_testDbPath = QDir::temp().filePath(QString("sckdin_test_%1.db").arg(QCoreApplication::applicationPid()));
+        m_testDbPath = QDir::temp().filePath(
+            QString("sckdin_test_%1.db")
+                .arg(QCoreApplication::applicationPid()));
         QFile::remove(m_testDbPath);
         configuredDb = m_testDbPath;
     } else {
@@ -117,12 +129,16 @@ PlayerController::PlayerController(const QString &friendlyName,
     }
     if (m_followedDb->open(configuredDb)) {
         const QString activeDb = m_followedDb->databasePath();
-        // Ensure config file always explicitly stores the active database path (never overwrite in test mode)
-        if (!m_isTestMode && (configuredDb.isEmpty() || !dbPathOverride.trimmed().isEmpty())) {
+        // Ensure config file always explicitly stores the active database path
+        // (never overwrite in test mode)
+        if (!m_isTestMode
+            && (configuredDb.isEmpty()
+                || !dbPathOverride.trimmed().isEmpty())) {
             saveConfiguredDbPath(activeDb);
         }
         addLog(m_isTestMode
-                   ? QString("Test Mode active — using temporary empty DB: %1").arg(activeDb)
+                   ? QString("Test Mode active — using temporary empty DB: %1")
+                         .arg(activeDb)
                    : QString("Opened followed channels DB: %1").arg(activeDb));
     } else {
         addLog("Warning: Could not open followed channels SQLite DB.");
@@ -138,37 +154,36 @@ PlayerController::PlayerController(const QString &friendlyName,
     refreshYtdlpVersion();
 }
 
-QString PlayerController::appIconUrl() const
-{
+QString PlayerController::appIconUrl() const {
     if (!m_appIconPath.isEmpty() && QFile::exists(m_appIconPath)) {
         return QUrl::fromLocalFile(m_appIconPath).toString();
     }
     return {};
 }
 
-QString PlayerController::difmIconUrl() const
-{
+QString PlayerController::difmIconUrl() const {
     if (!m_difmIconPath.isEmpty() && QFile::exists(m_difmIconPath)) {
         return QUrl::fromLocalFile(m_difmIconPath).toString();
     }
     return {};
 }
 
-QString PlayerController::getConfigValue(const QString &key, const QString &defaultValue) const
-{
-    return m_followedDb ? m_followedDb->getConfigValue(key, defaultValue) : defaultValue;
+QString PlayerController::getConfigValue(const QString& key,
+                                         const QString& defaultValue) const {
+    return m_followedDb ? m_followedDb->getConfigValue(key, defaultValue)
+                        : defaultValue;
 }
 
-void PlayerController::setConfigValue(const QString &key, const QString &value)
-{
+void PlayerController::setConfigValue(const QString& key,
+                                      const QString& value) {
     if (m_followedDb) {
         m_followedDb->setConfigValue(key, value);
     }
 }
 
-void PlayerController::loadServiceSettings()
-{
-    const QString raw = getConfigValue(QStringLiteral("enabled_services"), QString());
+void PlayerController::loadServiceSettings() {
+    const QString raw = getConfigValue(QStringLiteral("enabled_services"),
+                                       QString());
     if (!raw.isEmpty()) {
         const QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
         if (doc.isObject()) {
@@ -181,20 +196,35 @@ void PlayerController::loadServiceSettings()
             }
         }
     }
-    const QString compactRaw = getConfigValue(QStringLiteral("yt_fc_compact_mode"), QStringLiteral("false"));
-    m_fcCompactMode = (compactRaw.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 || compactRaw == QStringLiteral("1"));
+    const QString compactRaw = getConfigValue(QStringLiteral("yt_fc_compact_"
+                                                             "mode"),
+                                              QStringLiteral("false"));
+    m_fcCompactMode = (compactRaw.compare(QStringLiteral("true"),
+                                          Qt::CaseInsensitive)
+                           == 0
+                       || compactRaw == QStringLiteral("1"));
     bool okSeek = false;
-    const int storedSeek = getConfigValue(QStringLiteral("yt_seek_step_seconds"), QStringLiteral("10")).toInt(&okSeek);
+    const int storedSeek = getConfigValue(QStringLiteral("yt_seek_step_"
+                                                         "seconds"),
+                                          QStringLiteral("10"))
+                               .toInt(&okSeek);
     m_seekStepSeconds = okSeek ? qBound(1, storedSeek, 300) : 10;
-    const QString maxQRaw = getConfigValue(QStringLiteral("yt_max_video_quality"), QStringLiteral("auto")).trimmed();
+    const QString maxQRaw = getConfigValue(QStringLiteral("yt_max_video_"
+                                                          "quality"),
+                                           QStringLiteral("auto"))
+                                .trimmed();
     m_maxVideoQuality = maxQRaw.isEmpty() ? QStringLiteral("auto") : maxQRaw;
-    const QString dbgRaw = getConfigValue(QStringLiteral("debug_page_enabled"), QStringLiteral("false"));
-    m_debugPageEnabled = (dbgRaw.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 || dbgRaw == QStringLiteral("1"));
+    const QString dbgRaw = getConfigValue(QStringLiteral("debug_page_enabled"),
+                                          QStringLiteral("false"));
+    m_debugPageEnabled = (dbgRaw.compare(QStringLiteral("true"),
+                                         Qt::CaseInsensitive)
+                              == 0
+                          || dbgRaw == QStringLiteral("1"));
 }
 
-void PlayerController::setMaxVideoQuality(const QString &quality)
-{
-    const QString clean = quality.trimmed().isEmpty() ? QStringLiteral("auto") : quality.trimmed();
+void PlayerController::setMaxVideoQuality(const QString& quality) {
+    const QString clean = quality.trimmed().isEmpty() ? QStringLiteral("auto")
+                                                      : quality.trimmed();
     if (m_maxVideoQuality != clean) {
         m_maxVideoQuality = clean;
         setConfigValue(QStringLiteral("yt_max_video_quality"), clean);
@@ -202,41 +232,44 @@ void PlayerController::setMaxVideoQuality(const QString &quality)
     }
 }
 
-QString PlayerController::effectiveVideoQuality(const QString &requested) const
-{
-    return requested.trimmed().isEmpty() ? QStringLiteral("auto") : requested.trimmed();
+QString PlayerController::effectiveVideoQuality(
+    const QString& requested) const {
+    return requested.trimmed().isEmpty() ? QStringLiteral("auto")
+                                         : requested.trimmed();
 }
 
-void PlayerController::setDebugPageEnabled(bool enabled)
-{
+void PlayerController::setDebugPageEnabled(bool enabled) {
     if (m_debugPageEnabled != enabled) {
         m_debugPageEnabled = enabled;
-        setConfigValue(QStringLiteral("debug_page_enabled"), enabled ? QStringLiteral("true") : QStringLiteral("false"));
+        setConfigValue(QStringLiteral("debug_page_enabled"),
+                       enabled ? QStringLiteral("true")
+                               : QStringLiteral("false"));
         emit debugPageEnabledChanged(enabled);
     }
 }
 
-void PlayerController::setSeekStepSeconds(int seconds)
-{
+void PlayerController::setSeekStepSeconds(int seconds) {
     const int clamped = qBound(1, seconds, 300);
     if (m_seekStepSeconds != clamped) {
         m_seekStepSeconds = clamped;
-        setConfigValue(QStringLiteral("yt_seek_step_seconds"), QString::number(clamped));
+        setConfigValue(QStringLiteral("yt_seek_step_seconds"),
+                       QString::number(clamped));
         emit seekStepSecondsChanged(clamped);
     }
 }
 
-void PlayerController::setFcCompactMode(bool compact)
-{
+void PlayerController::setFcCompactMode(bool compact) {
     if (m_fcCompactMode != compact) {
         m_fcCompactMode = compact;
-        setConfigValue(QStringLiteral("yt_fc_compact_mode"), compact ? QStringLiteral("true") : QStringLiteral("false"));
+        setConfigValue(QStringLiteral("yt_fc_compact_mode"),
+                       compact ? QStringLiteral("true")
+                               : QStringLiteral("false"));
         emit fcCompactModeChanged(compact);
     }
 }
 
-void PlayerController::applyServiceStatesFromRegistry(bool youtubeEnabled, bool difmEnabled)
-{
+void PlayerController::applyServiceStatesFromRegistry(bool youtubeEnabled,
+                                                      bool difmEnabled) {
     bool changed = false;
     if (m_youtubeEnabled != youtubeEnabled) {
         m_youtubeEnabled = youtubeEnabled;
@@ -251,10 +284,10 @@ void PlayerController::applyServiceStatesFromRegistry(bool youtubeEnabled, bool 
     }
 }
 
-void PlayerController::saveServiceSettings() const
-{
+void PlayerController::saveServiceSettings() const {
     QJsonObject services;
-    const QString existing = getConfigValue(QStringLiteral("enabled_services"), QString());
+    const QString existing = getConfigValue(QStringLiteral("enabled_services"),
+                                            QString());
     if (!existing.isEmpty()) {
         const QJsonDocument doc = QJsonDocument::fromJson(existing.toUtf8());
         if (doc.isObject()) {
@@ -264,13 +297,15 @@ void PlayerController::saveServiceSettings() const
     services["youtube"] = m_youtubeEnabled;
     services["difm"] = m_difmEnabled;
     if (m_followedDb) {
-        m_followedDb->setConfigValue(QStringLiteral("enabled_services"),
-                                     QString::fromUtf8(QJsonDocument(services).toJson(QJsonDocument::Compact)));
+        m_followedDb->setConfigValue(
+            QStringLiteral("enabled_services"),
+            QString::fromUtf8(
+                QJsonDocument(services).toJson(QJsonDocument::Compact)));
     }
 }
 
-void PlayerController::setServiceEnabled(const QString &serviceId, bool enabled)
-{
+void PlayerController::setServiceEnabled(const QString& serviceId,
+                                         bool enabled) {
     const QString sid = serviceId.trimmed().toLower();
     bool changed = false;
     if (sid == "youtube" && m_youtubeEnabled != enabled) {
@@ -283,80 +318,71 @@ void PlayerController::setServiceEnabled(const QString &serviceId, bool enabled)
     if (changed) {
         saveServiceSettings();
         emit serviceSettingsChanged();
-        addLog(QString("Service '%1' %2.").arg(sid, enabled ? "enabled" : "disabled"));
+        addLog(QString("Service '%1' %2.")
+                   .arg(sid, enabled ? "enabled" : "disabled"));
     }
 }
 
-QString PlayerController::databasePath() const
-{
-    return m_followedDb ? m_followedDb->databasePath() : FollowedChannelsDb::defaultDatabasePath();
+QString PlayerController::databasePath() const {
+    return m_followedDb ? m_followedDb->databasePath()
+                        : FollowedChannelsDb::defaultDatabasePath();
 }
 
-QString PlayerController::allLatestChannelId() const
-{
+QString PlayerController::allLatestChannelId() const {
     return QString::fromLatin1(kAllLatestChannelId);
 }
 
-QString PlayerController::highVolumeChannelId() const
-{
+QString PlayerController::highVolumeChannelId() const {
     return QString::fromLatin1(kHighVolumeChannelId);
 }
 
-QString PlayerController::favoritesChannelId() const
-{
+QString PlayerController::favoritesChannelId() const {
     return QString::fromLatin1(kFavoritesChannelId);
 }
 
-QString PlayerController::historyChannelId() const
-{
+QString PlayerController::historyChannelId() const {
     return QString::fromLatin1(kHistoryChannelId);
 }
 
-QString PlayerController::searchChannelId() const
-{
+QString PlayerController::searchChannelId() const {
     return QString::fromLatin1(kSearchChannelId);
 }
 
-void PlayerController::setChannelVideoFilter(const QString &query)
-{
+void PlayerController::setChannelVideoFilter(const QString& query) {
     const QString clean = query.trimmed();
-    if (m_channelVideoFilter == clean) return;
+    if (m_channelVideoFilter == clean)
+        return;
     m_channelVideoFilter = clean;
     emit channelVideoFilterChanged();
     emit channelVideosChanged();
 }
 
-int PlayerController::historyVideosCount() const
-{
+int PlayerController::historyVideosCount() const {
     return m_followedDb ? m_followedDb->loadVideoHistory().size() : 0;
 }
 
-QStringList PlayerController::activeLogs() const
-{
+QStringList PlayerController::activeLogs() const {
     if (m_logs.size() <= 50) {
         return m_logs;
     }
     return m_logs.mid(m_logs.size() - 50);
 }
 
-void PlayerController::setDialPort(int port)
-{
+void PlayerController::setDialPort(int port) {
     if (m_dialPort != port) {
         m_dialPort = port;
         emit dialPortChanged(port);
     }
 }
 
-void PlayerController::copyLogsToClipboard()
-{
-    if (QClipboard *cb = QGuiApplication::clipboard()) {
+void PlayerController::copyLogsToClipboard() {
+    if (QClipboard* cb = QGuiApplication::clipboard()) {
         cb->setText(m_logs.join('\n'));
         addLog("Activity logs copied to clipboard.");
     }
 }
 
-void PlayerController::onDialCastRequest(const QVariantMap &params)
-{
+void PlayerController::onDialCastRequest(const QVariantMap& params) {
     addLog("Phone Cast Request received.");
     if (!m_isRemoteCast) {
         m_isRemoteCast = true;
@@ -365,11 +391,16 @@ void PlayerController::onDialCastRequest(const QVariantMap &params)
     onRemoteConnected("YouTube Mobile App", "");
 
     QString videoId = params.value("v").toString();
-    if (videoId.isEmpty()) videoId = params.value("videoId").toString();
-    if (videoId.isEmpty()) videoId = params.value("video_id").toString();
-    if (videoId.isEmpty()) videoId = params.value("videoIds").toString();
-    if (videoId.isEmpty()) videoId = params.value("watch").toString();
-    if (videoId.isEmpty()) videoId = params.value("url").toString();
+    if (videoId.isEmpty())
+        videoId = params.value("videoId").toString();
+    if (videoId.isEmpty())
+        videoId = params.value("video_id").toString();
+    if (videoId.isEmpty())
+        videoId = params.value("videoIds").toString();
+    if (videoId.isEmpty())
+        videoId = params.value("watch").toString();
+    if (videoId.isEmpty())
+        videoId = params.value("url").toString();
     if (videoId.contains(',')) {
         videoId = videoId.split(',').first().trimmed();
     }
@@ -395,11 +426,14 @@ void PlayerController::onDialCastRequest(const QVariantMap &params)
     }
     if (!pairingCode.isEmpty()) {
         if (m_loungeService) {
-            addLog(QString("Registering DIAL pairingCode via Lounge API: %1").arg(pairingCode));
+            addLog(QString("Registering DIAL pairingCode via Lounge API: %1")
+                       .arg(pairingCode));
             m_loungeService->registerPairingCode(pairingCode);
-            setStatus("Connected to YouTube app. Waiting for video selection...");
+            setStatus("Connected to YouTube app. Waiting for video "
+                      "selection...");
         } else {
-            addLog("Cannot register DIAL pairingCode: LoungeService unavailable.");
+            addLog("Cannot register DIAL pairingCode: LoungeService "
+                   "unavailable.");
             setStatus("Casting unavailable (Lounge service not initialized).");
         }
         return;
@@ -408,9 +442,12 @@ void PlayerController::onDialCastRequest(const QVariantMap &params)
     setStatus("Connected to YouTube sender. Waiting for video selection...");
 }
 
-void PlayerController::onLoungeVideo(const QString &videoId, double startTime, const QString &)
-{
-    addLog(QString("Lounge Cast Video: %1 (offset: %2s)").arg(videoId).arg(startTime));
+void PlayerController::onLoungeVideo(const QString& videoId,
+                                     double startTime,
+                                     const QString&) {
+    addLog(QString("Lounge Cast Video: %1 (offset: %2s)")
+               .arg(videoId)
+               .arg(startTime));
     if (!m_isRemoteCast) {
         m_isRemoteCast = true;
         emit isRemoteCastChanged(true);
@@ -423,8 +460,8 @@ void PlayerController::onLoungeVideo(const QString &videoId, double startTime, c
     }
 }
 
-void PlayerController::onRemoteConnected(const QString &name, const QString &user)
-{
+void PlayerController::onRemoteConnected(const QString& name,
+                                         const QString& user) {
     m_senderConnected = true;
     m_senderName = name.isEmpty() ? "Mobile Device" : name;
     emit senderConnectedChanged(true);
@@ -433,11 +470,11 @@ void PlayerController::onRemoteConnected(const QString &name, const QString &use
     addLog(QString("Sender connected: %1 (%2)").arg(m_senderName, user));
 }
 
-void PlayerController::onRemoteDisconnected(const QString &name)
-{
+void PlayerController::onRemoteDisconnected(const QString& name) {
     m_senderConnected = false;
     emit senderConnectedChanged(false);
-    addLog(QString("Sender disconnected: %1").arg(name.isEmpty() ? "Mobile Device" : name));
+    addLog(QString("Sender disconnected: %1")
+               .arg(name.isEmpty() ? "Mobile Device" : name));
     if (m_isRemoteCast) {
         stopCast();
     } else {
@@ -445,14 +482,12 @@ void PlayerController::onRemoteDisconnected(const QString &name)
     }
 }
 
-void PlayerController::onPairingCodeUpdated(const QString &code)
-{
+void PlayerController::onPairingCodeUpdated(const QString& code) {
     m_pairingCode = code;
     emit pairingCodeChanged(code);
 }
 
-void PlayerController::addLog(const QString &text)
-{
+void PlayerController::addLog(const QString& text) {
     m_logs.append(text);
     if (m_logs.size() > 100) {
         m_logs.removeFirst();
@@ -461,12 +496,12 @@ void PlayerController::addLog(const QString &text)
     emit logMessage(text);
 }
 
-QVariantMap PlayerController::diagnostics() const
-{
+QVariantMap PlayerController::diagnostics() const {
     return QVariantMap{
         {"enabled", isEnabled()},
         {"deviceName", m_deviceName},
-        {"endpoint", QString("http://%1:%2/dd.xml").arg(m_localIp).arg(m_dialPort)},
+        {"endpoint",
+         QString("http://%1:%2/dd.xml").arg(m_localIp).arg(m_dialPort)},
         {"senderConnected", m_senderConnected},
         {"senderName", m_senderName},
         {"signedIn", m_isSignedIn},
@@ -477,14 +512,12 @@ QVariantMap PlayerController::diagnostics() const
     };
 }
 
-void PlayerController::setStatus(const QString &msg)
-{
+void PlayerController::setStatus(const QString& msg) {
     m_statusMessage = msg;
     emit statusMessageChanged(msg);
 }
 
-void PlayerController::loadVideo(const QString &videoId, double startTime)
-{
+void PlayerController::loadVideo(const QString& videoId, double startTime) {
     const QString cleanId = extractVideoId(videoId);
     if (cleanId.isEmpty()) {
         return;
@@ -513,14 +546,47 @@ void PlayerController::loadVideo(const QString &videoId, double startTime)
     QVariantMap historyMeta{
         {"videoId", cleanId},
         {"title", m_videoTitle},
-        {"thumbnail", QString("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(cleanId)},
+        {"thumbnail",
+         QString("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(cleanId)},
     };
-    for (const QVariant &v : m_channelVideos) {
+    for (const QVariant& v : m_channelVideos) {
         const QVariantMap vm = v.toMap();
         if (vm.value("videoId").toString() == cleanId) {
-            initialWatched = qMax(initialWatched, vm.value("percentWatched").toInt());
+            initialWatched = qMax(initialWatched,
+                                  vm.value("percentWatched").toInt());
             historyMeta = vm;
             break;
+        }
+    }
+    if (historyMeta.value(QStringLiteral("channelId"))
+            .toString()
+            .trimmed()
+            .isEmpty()
+        && !m_selectedChannelId.isEmpty()
+        && m_selectedChannelId != allLatestChannelId()
+        && m_selectedChannelId != highVolumeChannelId()
+        && m_selectedChannelId != favoritesChannelId()
+        && m_selectedChannelId != historyChannelId()
+        && m_selectedChannelId != searchChannelId()) {
+        historyMeta.insert(QStringLiteral("channelId"), m_selectedChannelId);
+    }
+    if (historyMeta.value(QStringLiteral("channelTitle"))
+            .toString()
+            .trimmed()
+            .isEmpty()) {
+        const QString chId = historyMeta.value(QStringLiteral("channelId"))
+                                 .toString()
+                                 .trimmed();
+        if (!chId.isEmpty()) {
+            for (const QVariant& cv : m_allFollowedChannels) {
+                const QVariantMap cm = cv.toMap();
+                if (cm.value(QStringLiteral("id")).toString() == chId) {
+                    historyMeta.insert(
+                        QStringLiteral("channelTitle"),
+                        cm.value(QStringLiteral("title")).toString());
+                    break;
+                }
+            }
         }
     }
     if (m_followedDb) {
@@ -550,8 +616,7 @@ void PlayerController::loadVideo(const QString &videoId, double startTime)
     fetchVideoMetadata(cleanId);
 }
 
-QString PlayerController::extractVideoId(const QString &inputStr) const
-{
+QString PlayerController::extractVideoId(const QString& inputStr) const {
     const QString s = inputStr.trimmed();
     if (s.isEmpty()) {
         return {};
@@ -568,37 +633,34 @@ QString PlayerController::extractVideoId(const QString &inputStr) const
     if (const auto m = shortRe.match(s); m.hasMatch()) {
         return m.captured(1);
     }
-    static const QRegularExpression embedRe("/(?:embed|shorts|live)/([a-zA-Z0-9_-]{11})");
+    static const QRegularExpression embedRe("/(?:embed|shorts|live)/"
+                                            "([a-zA-Z0-9_-]{11})");
     if (const auto m = embedRe.match(s); m.hasMatch()) {
         return m.captured(1);
     }
     return s;
 }
 
-void PlayerController::play()
-{
+void PlayerController::play() {
     m_isPlaying = true;
     emit isPlayingChanged(true);
     emit playRequested();
     emit playbackStarted();
 }
 
-void PlayerController::pause()
-{
+void PlayerController::pause() {
     m_isPlaying = false;
     emit isPlayingChanged(false);
     emit pauseRequested();
 }
 
-void PlayerController::pausePlayback()
-{
+void PlayerController::pausePlayback() {
     if (m_isCasting || m_isPlaying) {
         stopCast();
     }
 }
 
-void PlayerController::togglePlay()
-{
+void PlayerController::togglePlay() {
     if (m_isPlaying) {
         pause();
     } else {
@@ -606,22 +668,19 @@ void PlayerController::togglePlay()
     }
 }
 
-void PlayerController::seek(double seconds)
-{
+void PlayerController::seek(double seconds) {
     m_currentTime = seconds;
     emit currentTimeChanged(m_currentTime);
     emit seekRequested(seconds);
 }
 
-void PlayerController::setVolume(int vol)
-{
+void PlayerController::setVolume(int vol) {
     m_volume = qBound(0, vol, 100);
     emit volumeChanged(m_volume);
     emit setVolumeRequested(m_volume);
 }
 
-void PlayerController::setPlaybackSpeed(double rate)
-{
+void PlayerController::setPlaybackSpeed(double rate) {
     const double clamped = qBound(0.25, rate, 2.0);
     if (qAbs(m_playbackSpeed - clamped) > 0.01) {
         m_playbackSpeed = clamped;
@@ -631,8 +690,7 @@ void PlayerController::setPlaybackSpeed(double rate)
     addLog(QString("Playback speed set to: %1x").arg(clamped));
 }
 
-void PlayerController::setQuality(const QString &quality)
-{
+void PlayerController::setQuality(const QString& quality) {
     const QString q = quality.trimmed().isEmpty() ? "auto" : quality.trimmed();
     if (m_selectedQuality != q) {
         m_selectedQuality = q;
@@ -642,8 +700,8 @@ void PlayerController::setQuality(const QString &quality)
     addLog(QString("Quality set to: %1").arg(qualityLabel(q)));
 }
 
-void PlayerController::updateQualityInfo(const QString &currentQ, const QStringList &availableList)
-{
+void PlayerController::updateQualityInfo(const QString& currentQ,
+                                         const QStringList& availableList) {
     QString cur = currentQ.trimmed().isEmpty() ? "auto" : currentQ.trimmed();
     if (cur == "default") {
         cur = "auto";
@@ -659,8 +717,7 @@ void PlayerController::updateQualityInfo(const QString &currentQ, const QStringL
     }
 }
 
-QString PlayerController::qualityLabel(const QString &q)
-{
+QString PlayerController::qualityLabel(const QString& q) {
     static const QHash<QString, QString> labels = {
         {"auto", "Auto"},
         {"default", "Auto"},
@@ -677,15 +734,15 @@ QString PlayerController::qualityLabel(const QString &q)
     return labels.value(q, q);
 }
 
-QVariantList PlayerController::buildQualityOptions(const QStringList &availableList)
-{
+QVariantList PlayerController::buildQualityOptions(
+    const QStringList& availableList) {
     QVariantList options;
     options.append(QVariantMap{{"id", "auto"}, {"label", "Auto"}});
     QSet<QString> seen = {"auto", "default"};
     const QStringList source = availableList.isEmpty()
         ? QStringList{"hd1080", "hd720", "large", "medium", "small"}
         : availableList;
-    for (const QString &q : source) {
+    for (const QString& q : source) {
         const QString s = q.trimmed();
         if (s.isEmpty() || seen.contains(s)) {
             continue;
@@ -696,8 +753,7 @@ QVariantList PlayerController::buildQualityOptions(const QStringList &availableL
     return options;
 }
 
-void PlayerController::stopCast()
-{
+void PlayerController::stopCast() {
     if (m_tvCastMode) {
         m_tvCastMode = false;
         m_tvCastUrl.clear();
@@ -729,8 +785,7 @@ void PlayerController::stopCast()
     emit stopRequested();
 }
 
-void PlayerController::manualCast(const QString &inputStr)
-{
+void PlayerController::manualCast(const QString& inputStr) {
     const QString vid = extractVideoId(inputStr);
     if (!vid.isEmpty()) {
         double resumeAt = 0.0;
@@ -740,32 +795,39 @@ void PlayerController::manualCast(const QString &inputStr)
         if (savedTime > 5.0 && savedPct < 95) {
             resumeAt = savedTime;
         } else if (savedPct >= 1 && savedPct < 95) {
-            // We have a saved percentage (e.g. synced from account) without exact seconds;
-            // seek once duration is known in updatePlaybackState().
+            // We have a saved percentage (e.g. synced from account) without
+            // exact seconds; seek once duration is known in
+            // updatePlaybackState().
             m_pendingResumePercent = savedPct;
         }
         if (m_isRemoteCast) {
             m_isRemoteCast = false;
             emit isRemoteCastChanged(false);
         }
-        addLog(resumeAt > 0.0
-                   ? QString("Playing video: %1 (resuming at %2s / %3%)").arg(vid).arg(qRound(resumeAt)).arg(savedPct)
-                   : (m_pendingResumePercent > 0
-                          ? QString("Playing video: %1 (will resume at ~%2% once duration loads)").arg(vid).arg(m_pendingResumePercent)
-                          : QString("Playing video: %1").arg(vid)));
+        addLog(resumeAt > 0.0 ? QString("Playing video: %1 (resuming at %2s / "
+                                        "%3%)")
+                                    .arg(vid)
+                                    .arg(qRound(resumeAt))
+                                    .arg(savedPct)
+                              : (m_pendingResumePercent > 0
+                                     ? QString("Playing video: %1 (will resume "
+                                               "at ~%2% once duration loads)")
+                                           .arg(vid)
+                                           .arg(m_pendingResumePercent)
+                                     : QString("Playing video: %1").arg(vid)));
         loadVideo(vid, resumeAt);
     }
 }
 
-void PlayerController::refreshPairingCode()
-{
+void PlayerController::refreshPairingCode() {
     if (m_loungeService) {
         m_loungeService->refreshPairingCode();
     }
 }
 
-void PlayerController::updatePlaybackState(bool isPlaying, double curTime, double dur)
-{
+void PlayerController::updatePlaybackState(bool isPlaying,
+                                           double curTime,
+                                           double dur) {
     const bool stateChanged = (m_isPlaying != isPlaying);
     if (stateChanged) {
         m_isPlaying = isPlaying;
@@ -783,13 +845,17 @@ void PlayerController::updatePlaybackState(bool isPlaying, double curTime, doubl
         if (m_pendingResumePercent >= 1 && m_pendingResumePercent < 95) {
             const double targetSec = (m_pendingResumePercent / 100.0) * dur;
             m_pendingResumePercent = 0;
-            addLog(QString("Resuming %1 at %2s from saved progress.").arg(m_videoId).arg(qRound(targetSec)));
+            addLog(QString("Resuming %1 at %2s from saved progress.")
+                       .arg(m_videoId)
+                       .arg(qRound(targetSec)));
             seek(targetSec);
             return;
         }
         const int pct = qBound(0, qRound((curTime / dur) * 100.0), 100);
-        // Avoid clobbering existing saved progress on initial startup ticks before resume seek completes
-        const bool isStartupResetTick = (curTime <= 2.0 && m_currentVideoWatchedPercent >= 5);
+        // Avoid clobbering existing saved progress on initial startup ticks
+        // before resume seek completes
+        const bool isStartupResetTick = (curTime <= 2.0
+                                         && m_currentVideoWatchedPercent >= 5);
         if (!isStartupResetTick) {
             if (pct != m_currentVideoWatchedPercent) {
                 m_currentVideoWatchedPercent = pct;
@@ -822,50 +888,56 @@ void PlayerController::updatePlaybackState(bool isPlaying, double curTime, doubl
                 }
             }
             m_localProgressTimeMap.insert(m_videoId, curTime);
-            // Persist local video progress (throttled every 3s or on state change; capped to last 1000 videos in DB)
-            if (m_followedDb && (stateChanged || !m_localProgressSaveTimer.isValid() || m_localProgressSaveTimer.elapsed() >= 3000)) {
+            // Persist local video progress (throttled every 3s or on state
+            // change; capped to last 1000 videos in DB)
+            if (m_followedDb
+                && (stateChanged || !m_localProgressSaveTimer.isValid()
+                    || m_localProgressSaveTimer.elapsed() >= 3000)) {
                 m_localProgressSaveTimer.restart();
-                m_followedDb->saveVideoProgress(m_videoId, curTime, dur, m_currentVideoWatchedPercent);
+                m_followedDb->saveVideoProgress(
+                    m_videoId, curTime, dur, m_currentVideoWatchedPercent);
             }
         }
     }
 }
 
-void PlayerController::reportLoungeState(bool force)
-{
+void PlayerController::reportLoungeState(bool force) {
     // Sync progress back to YouTube account only when logged in
-    if (!m_isSignedIn || !m_loungeService || !m_isCasting || m_videoId.isEmpty()) {
+    if (!m_isSignedIn || !m_loungeService || !m_isCasting
+        || m_videoId.isEmpty()) {
         return;
     }
-    if (!force && m_loungeReportTimer.isValid() && m_loungeReportTimer.elapsed() < 5000) {
+    if (!force && m_loungeReportTimer.isValid()
+        && m_loungeReportTimer.elapsed() < 5000) {
         return;
     }
     m_loungeReportTimer.restart();
-    m_loungeService->reportState(m_videoId, m_currentTime, m_duration, m_isPlaying);
+    m_loungeService->reportState(
+        m_videoId, m_currentTime, m_duration, m_isPlaying);
 }
 
-void PlayerController::logFromQml(const QString &msg)
-{
+void PlayerController::logFromQml(const QString& msg) {
     addLog(QString("[QML] %1").arg(msg));
 }
 
-void PlayerController::setCaption(const QString &captionId)
-{
-    const QString c = captionId.trimmed().isEmpty() ? "off" : captionId.trimmed();
+void PlayerController::setCaption(const QString& captionId) {
+    const QString c = captionId.trimmed().isEmpty() ? "off"
+                                                    : captionId.trimmed();
     if (m_selectedCaption != c) {
         m_selectedCaption = c;
         emit selectedCaptionChanged(c);
     }
     emit setCaptionRequested(c);
-    addLog(c == "off" ? "Captions disabled." : QString("Caption language set to: %1").arg(c));
+    addLog(c == "off" ? "Captions disabled."
+                      : QString("Caption language set to: %1").arg(c));
 }
 
-void PlayerController::updateCaptionInfo(const QString &currentLang, const QVariantList &tracksList)
-{
+void PlayerController::updateCaptionInfo(const QString& currentLang,
+                                         const QVariantList& tracksList) {
     QVariantList opts;
     opts.append(QVariantMap{{"id", "off"}, {"label", "Off"}});
     QSet<QString> seen = {"off"};
-    for (const QVariant &v : tracksList) {
+    for (const QVariant& v : tracksList) {
         const QVariantMap m = v.toMap();
         const QString id = m.value("id").toString().trimmed();
         const QString label = m.value("label").toString().trimmed();
@@ -873,23 +945,25 @@ void PlayerController::updateCaptionInfo(const QString &currentLang, const QVari
             continue;
         }
         seen.insert(id);
-        opts.append(QVariantMap{{"id", id}, {"label", label.isEmpty() ? id : label}});
+        opts.append(
+            QVariantMap{{"id", id}, {"label", label.isEmpty() ? id : label}});
     }
     if (opts != m_availableCaptions) {
         m_availableCaptions = opts;
         emit availableCaptionsChanged();
     }
-    const QString cur = currentLang.trimmed().isEmpty() ? "off" : currentLang.trimmed();
+    const QString cur = currentLang.trimmed().isEmpty() ? "off"
+                                                        : currentLang.trimmed();
     if (m_selectedCaption != cur && m_selectedCaption != "off") {
         m_selectedCaption = cur;
         emit selectedCaptionChanged(cur);
     }
 }
 
-QByteArray PlayerController::buildYouTubeCookieHeader() const
-{
+QByteArray PlayerController::buildYouTubeCookieHeader() const {
     QByteArray header;
-    for (auto it = m_ytCookies.constBegin(); it != m_ytCookies.constEnd(); ++it) {
+    for (auto it = m_ytCookies.constBegin(); it != m_ytCookies.constEnd();
+         ++it) {
         if (!header.isEmpty()) {
             header.append("; ");
         }
@@ -900,9 +974,9 @@ QByteArray PlayerController::buildYouTubeCookieHeader() const
     return header;
 }
 
-QString PlayerController::loadConfiguredDbPath() const
-{
-    QFile f(SckdPaths::deviceConfigPath(SckdPaths::isRunningInFlatpak(), QString(), false));
+QString PlayerController::loadConfiguredDbPath() const {
+    QFile f(SckdPaths::deviceConfigPath(
+        SckdPaths::isRunningInFlatpak(), QString(), false));
     if (f.exists() && f.open(QIODevice::ReadOnly)) {
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
         if (doc.isObject()) {
@@ -912,9 +986,9 @@ QString PlayerController::loadConfiguredDbPath() const
     return {};
 }
 
-void PlayerController::saveConfiguredDbPath(const QString &dbPath) const
-{
-    // Config file stores ONLY db_path; all service & app settings live in SQLite app_config table
+void PlayerController::saveConfiguredDbPath(const QString& dbPath) const {
+    // Config file stores ONLY db_path; all service & app settings live in
+    // SQLite app_config table
     const QString path = SckdPaths::deviceConfigPath();
     const QJsonObject obj{{"db_path", dbPath.trimmed()}};
     QFile wf(path);
@@ -923,8 +997,8 @@ void PlayerController::saveConfiguredDbPath(const QString &dbPath) const
     }
 }
 
-QString PlayerController::changeDatabasePath(const QString &newPathOrUrl, bool moveExisting)
-{
+QString PlayerController::changeDatabasePath(const QString& newPathOrUrl,
+                                             bool moveExisting) {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
     }
@@ -938,7 +1012,8 @@ QString PlayerController::changeDatabasePath(const QString &newPathOrUrl, bool m
     QString err;
     if (!m_followedDb->setDatabasePath(path, moveExisting, &err)) {
         addLog(QString("Failed to change DB path: %1").arg(err));
-        return err.isEmpty() ? QStringLiteral("Failed to change database path.") : err;
+        return err.isEmpty() ? QStringLiteral("Failed to change database path.")
+                             : err;
     }
     const QString activePath = m_followedDb->databasePath();
     if (m_isTestMode) {
@@ -955,35 +1030,39 @@ QString PlayerController::changeDatabasePath(const QString &newPathOrUrl, bool m
     }
     const QString msg = moveExisting
         ? QString("Database moved to: %1").arg(activePath)
-        : QString("Database loaded: %1 (saved as default for next launch)").arg(activePath);
+        : QString("Database loaded: %1 (saved as default for next launch)")
+              .arg(activePath);
     addLog(msg);
     return msg;
 }
 
-QString PlayerController::setTestMode(bool enabled)
-{
+QString PlayerController::setTestMode(bool enabled) {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
     }
     if (enabled == m_isTestMode) {
-        return m_isTestMode ? QStringLiteral("Already in Test Mode.") : QStringLiteral("Already using normal database.");
+        return m_isTestMode ? QStringLiteral("Already in Test Mode.")
+                            : QStringLiteral("Already using normal database.");
     }
 
     QString targetPath;
     if (enabled) {
-        m_testDbPath = QDir::temp().filePath(QString("sckdin_test_%1_%2.db")
-                                                 .arg(QCoreApplication::applicationPid())
-                                                 .arg(QDateTime::currentMSecsSinceEpoch()));
+        m_testDbPath = QDir::temp().filePath(
+            QString("sckdin_test_%1_%2.db")
+                .arg(QCoreApplication::applicationPid())
+                .arg(QDateTime::currentMSecsSinceEpoch()));
         QFile::remove(m_testDbPath);
         targetPath = m_testDbPath;
     } else {
         const QString saved = loadConfiguredDbPath();
-        targetPath = saved.isEmpty() ? FollowedChannelsDb::defaultDatabasePath() : saved;
+        targetPath = saved.isEmpty() ? FollowedChannelsDb::defaultDatabasePath()
+                                     : saved;
     }
 
     QString err;
     if (!m_followedDb->setDatabasePath(targetPath, false, &err)) {
-        return err.isEmpty() ? QStringLiteral("Failed to switch database mode.") : err;
+        return err.isEmpty() ? QStringLiteral("Failed to switch database mode.")
+                             : err;
     }
     m_isTestMode = enabled;
     emit isTestModeChanged(enabled);
@@ -996,27 +1075,36 @@ QString PlayerController::setTestMode(bool enabled)
     }
     const QString msg = enabled
         ? QString("Test Mode enabled: %1").arg(m_followedDb->databasePath())
-        : QString("Test Mode disabled — restored DB: %1").arg(m_followedDb->databasePath());
+        : QString("Test Mode disabled — restored DB: %1")
+              .arg(m_followedDb->databasePath());
     addLog(msg);
     return msg;
 }
 
-QVariantList PlayerController::exportSectionDefinitions() const
-{
+QVariantList PlayerController::exportSectionDefinitions() const {
     return {
-        QVariantMap{{"id", "youtube_channels"}, {"label", "YouTube Followed Channels & Tags"}},
-        QVariantMap{{"id", "youtube_favorites"}, {"label", "YouTube Favourite Videos"}},
-        QVariantMap{{"id", "youtube_progress"}, {"label", "YouTube Watch Progress"}},
-        QVariantMap{{"id", "youtube_history"}, {"label", "YouTube Watch History"}},
-        QVariantMap{{"id", "audioaddict"}, {"label", "AudioAddict (Followed, Likes, Order)"}},
+        QVariantMap{{"id", "youtube_channels"},
+                    {"label", "YouTube Followed Channels & Tags"}},
+        QVariantMap{{"id", "youtube_favorites"},
+                    {"label", "YouTube Favourite Videos"}},
+        QVariantMap{{"id", "youtube_progress"},
+                    {"label", "YouTube Watch Progress"}},
+        QVariantMap{{"id", "youtube_history"},
+                    {"label", "YouTube Watch History"}},
+        QVariantMap{{"id", "audioaddict"},
+                    {"label", "AudioAddict (Followed, Likes, Order)"}},
         QVariantMap{{"id", "equalizer"}, {"label", "Equalizer Presets"}},
-        QVariantMap{{"id", "local_audio"}, {"label", "Local Audio (Directories, Playlists, Favourites, Queue)"}},
-        QVariantMap{{"id", "app_config"}, {"label", "App Settings & Preferences"}},
+        QVariantMap{{"id", "local_audio"},
+                    {"label",
+                     "Local Audio (Directories, Playlists, Favourites, "
+                     "Queue)"}},
+        QVariantMap{{"id", "app_config"},
+                    {"label", "App Settings & Preferences"}},
     };
 }
 
-QVariantList PlayerController::inspectImportJsonSections(const QString &filePathOrUrl) const
-{
+QVariantList PlayerController::inspectImportJsonSections(
+    const QString& filePathOrUrl) const {
     QString path = filePathOrUrl.trimmed();
     if (path.startsWith("file://")) {
         path = QUrl(path).toLocalFile();
@@ -1030,16 +1118,18 @@ QVariantList PlayerController::inspectImportJsonSections(const QString &filePath
         }
     }
 
-    auto hasArray = [&root](const char *key) {
-        return root.contains(QLatin1String(key)) && root.value(QLatin1String(key)).isArray();
+    auto hasArray = [&root](const char* key) {
+        return root.contains(QLatin1String(key))
+            && root.value(QLatin1String(key)).isArray();
     };
-    auto hasObject = [&root](const char *key) {
-        return root.contains(QLatin1String(key)) && root.value(QLatin1String(key)).isObject();
+    auto hasObject = [&root](const char* key) {
+        return root.contains(QLatin1String(key))
+            && root.value(QLatin1String(key)).isObject();
     };
 
     const QVariantList defs = exportSectionDefinitions();
     QVariantList out;
-    for (const QVariant &v : defs) {
+    for (const QVariant& v : defs) {
         QVariantMap m = v.toMap();
         const QString id = m.value(QStringLiteral("id")).toString();
         bool available = false;
@@ -1052,15 +1142,18 @@ QVariantList PlayerController::inspectImportJsonSections(const QString &filePath
         } else if (id == QLatin1String("youtube_history")) {
             available = hasArray("video_history");
         } else if (id == QLatin1String("audioaddict")) {
-            available = hasArray("aa_followed_channels") || hasArray("aa_liked_tracks")
-                        || hasArray("aa_disliked_tracks") || hasArray("aa_station_order")
-                        || hasArray("aa_channel_order") || hasObject("aa_selected_category");
+            available = hasArray("aa_followed_channels")
+                || hasArray("aa_liked_tracks") || hasArray("aa_disliked_tracks")
+                || hasArray("aa_station_order") || hasArray("aa_channel_order")
+                || hasObject("aa_selected_category");
         } else if (id == QLatin1String("equalizer")) {
             available = hasArray("eq_presets");
         } else if (id == QLatin1String("local_audio")) {
-            available = hasArray("local_audio_dirs") || hasArray("local_audio_playlists")
-                        || hasArray("local_audio_favorites") || hasArray("local_audio_play_queue")
-                        || hasArray("local_audio_tracks");
+            available = hasArray("local_audio_dirs")
+                || hasArray("local_audio_playlists")
+                || hasArray("local_audio_favorites")
+                || hasArray("local_audio_play_queue")
+                || hasArray("local_audio_tracks");
         } else if (id == QLatin1String("app_config")) {
             available = hasObject("app_config");
         }
@@ -1070,13 +1163,13 @@ QVariantList PlayerController::inspectImportJsonSections(const QString &filePath
     return out;
 }
 
-QString PlayerController::exportConfigJson(const QString &filePathOrUrl)
-{
+QString PlayerController::exportConfigJson(const QString& filePathOrUrl) {
     return exportConfigJsonSelected(filePathOrUrl, QStringList());
 }
 
-QString PlayerController::exportConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections)
-{
+QString PlayerController::exportConfigJsonSelected(
+    const QString& filePathOrUrl,
+    const QStringList& sections) {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
     }
@@ -1094,19 +1187,21 @@ QString PlayerController::exportConfigJsonSelected(const QString &filePathOrUrl,
     }
     f.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
     const QString msg = QString("Exported %1 section(s) to %2.")
-        .arg(sections.isEmpty() ? exportSectionDefinitions().size() : sections.size())
-        .arg(QFileInfo(path).fileName());
+                            .arg(sections.isEmpty()
+                                     ? exportSectionDefinitions().size()
+                                     : sections.size())
+                            .arg(QFileInfo(path).fileName());
     addLog(msg + " -> " + path);
     return msg;
 }
 
-QString PlayerController::importConfigJson(const QString &filePathOrUrl)
-{
+QString PlayerController::importConfigJson(const QString& filePathOrUrl) {
     return importConfigJsonSelected(filePathOrUrl, QStringList());
 }
 
-QString PlayerController::importConfigJsonSelected(const QString &filePathOrUrl, const QStringList &sections)
-{
+QString PlayerController::importConfigJsonSelected(
+    const QString& filePathOrUrl,
+    const QStringList& sections) {
     if (!m_followedDb) {
         return QStringLiteral("Database is not initialized.");
     }
@@ -1125,7 +1220,8 @@ QString PlayerController::importConfigJsonSelected(const QString &filePathOrUrl,
     }
     int chCount = 0;
     int favCount = 0;
-    if (!m_followedDb->importFromJson(doc.object(), &chCount, &favCount, sections)) {
+    if (!m_followedDb->importFromJson(
+            doc.object(), &chCount, &favCount, sections)) {
         return QStringLiteral("Failed to import configuration into database.");
     }
     reloadFollowedFromDb(false);
@@ -1135,38 +1231,37 @@ QString PlayerController::importConfigJsonSelected(const QString &filePathOrUrl,
         fetchAllLatestVideos();
     }
     emit configImported();
-    const QString msg = QString("Imported selected data (%1 channels, %2 YouTube favourites).")
-        .arg(chCount)
-        .arg(favCount);
+    const QString msg = QString("Imported selected data (%1 channels, %2 "
+                                "YouTube favourites).")
+                            .arg(chCount)
+                            .arg(favCount);
     addLog(msg + " <- " + path);
     return msg;
 }
 
-void PlayerController::openCurrentVideoInBrowser()
-{
+void PlayerController::openCurrentVideoInBrowser() {
     if (m_videoId.isEmpty()) {
         return;
     }
     if (m_isPlaying) {
         pause();
     }
-    const QUrl url(QString("https://www.youtube.com/watch?v=%1").arg(m_videoId));
+    const QUrl url(
+        QString("https://www.youtube.com/watch?v=%1").arg(m_videoId));
     QDesktopServices::openUrl(url);
-    addLog(QString("Opened video in browser (paused local playback): %1").arg(url.toString()));
+    addLog(QString("Opened video in browser (paused local playback): %1")
+               .arg(url.toString()));
 }
 
-bool PlayerController::isFavoriteVideo(const QString &videoId) const
-{
+bool PlayerController::isFavoriteVideo(const QString& videoId) const {
     return !videoId.isEmpty() && m_favoriteVideoIds.contains(videoId);
 }
 
-QVariantList PlayerController::favoriteVideos() const
-{
+QVariantList PlayerController::favoriteVideos() const {
     return m_followedDb ? m_followedDb->loadFavoriteVideos() : QVariantList{};
 }
 
-void PlayerController::toggleFavoriteVideo(const QVariantMap &video)
-{
+void PlayerController::toggleFavoriteVideo(const QVariantMap& video) {
     if (!m_followedDb) {
         return;
     }
@@ -1180,7 +1275,8 @@ void PlayerController::toggleFavoriteVideo(const QVariantMap &video)
     }
     if (m_followedDb->addFavoriteVideo(video)) {
         m_favoriteVideoIds.insert(vid);
-        addLog(QString("Added to Favourites: %1").arg(video.value("title", vid).toString()));
+        addLog(QString("Added to Favourites: %1")
+                   .arg(video.value("title", vid).toString()));
         emit favoritesChanged();
         rebuildFilteredFollowedChannels();
         if (m_selectedChannelId == favoritesChannelId()) {
@@ -1189,8 +1285,7 @@ void PlayerController::toggleFavoriteVideo(const QVariantMap &video)
     }
 }
 
-void PlayerController::toggleCurrentVideoFavorite()
-{
+void PlayerController::toggleCurrentVideoFavorite() {
     if (m_videoId.isEmpty()) {
         return;
     }
@@ -1201,26 +1296,32 @@ void PlayerController::toggleCurrentVideoFavorite()
     QVariantMap videoData{
         {"videoId", m_videoId},
         {"title", m_videoTitle},
-        {"thumbnail", QString("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(m_videoId)},
+        {"thumbnail",
+         QString("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(m_videoId)},
     };
     // Enrich with metadata from currently loaded video list if available
-    for (const QVariant &v : m_allChannelVideos) {
+    for (const QVariant& v : m_allChannelVideos) {
         const QVariantMap vm = v.toMap();
         if (vm.value("videoId").toString() == m_videoId) {
-            if (!vm.value("title").toString().isEmpty()) videoData["title"] = vm.value("title");
-            if (!vm.value("channelId").toString().isEmpty()) videoData["channelId"] = vm.value("channelId");
-            if (!vm.value("channelTitle").toString().isEmpty()) videoData["channelTitle"] = vm.value("channelTitle");
-            if (!vm.value("thumbnail").toString().isEmpty()) videoData["thumbnail"] = vm.value("thumbnail");
-            if (!vm.value("duration").toString().isEmpty()) videoData["duration"] = vm.value("duration");
-            if (!vm.value("published").toString().isEmpty()) videoData["published"] = vm.value("published");
+            if (!vm.value("title").toString().isEmpty())
+                videoData["title"] = vm.value("title");
+            if (!vm.value("channelId").toString().isEmpty())
+                videoData["channelId"] = vm.value("channelId");
+            if (!vm.value("channelTitle").toString().isEmpty())
+                videoData["channelTitle"] = vm.value("channelTitle");
+            if (!vm.value("thumbnail").toString().isEmpty())
+                videoData["thumbnail"] = vm.value("thumbnail");
+            if (!vm.value("duration").toString().isEmpty())
+                videoData["duration"] = vm.value("duration");
+            if (!vm.value("published").toString().isEmpty())
+                videoData["published"] = vm.value("published");
             break;
         }
     }
     toggleFavoriteVideo(videoData);
 }
 
-void PlayerController::removeFavoriteVideo(const QString &videoId)
-{
+void PlayerController::removeFavoriteVideo(const QString& videoId) {
     const QString vid = videoId.trimmed();
     if (!m_followedDb || vid.isEmpty()) {
         return;
@@ -1232,19 +1333,20 @@ void PlayerController::removeFavoriteVideo(const QString &videoId)
         rebuildFilteredFollowedChannels();
         if (m_selectedChannelId == favoritesChannelId()) {
             for (int i = m_allChannelVideos.size() - 1; i >= 0; --i) {
-                if (m_allChannelVideos[i].toMap().value("videoId").toString() == vid) {
+                if (m_allChannelVideos[i].toMap().value("videoId").toString()
+                    == vid) {
                     m_allChannelVideos.removeAt(i);
                 }
             }
-            const int count = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
+            const int count = qMin(m_visibleVideoLimit,
+                                   m_allChannelVideos.size());
             m_channelVideos = m_allChannelVideos.mid(0, count);
             emit channelVideosChanged();
         }
     }
 }
 
-void PlayerController::removeFromHistory(const QString &videoId)
-{
+void PlayerController::removeFromHistory(const QString& videoId) {
     const QString vid = videoId.trimmed();
     if (!m_followedDb || vid.isEmpty()) {
         return;
@@ -1255,12 +1357,12 @@ void PlayerController::removeFromHistory(const QString &videoId)
         if (m_selectedChannelId == historyChannelId()) {
             applyChannelVideos(m_followedDb->loadVideoHistory(), false);
         }
-        emit toastRequested(QStringLiteral("Removed video from history."), false);
+        emit toastRequested(QStringLiteral("Removed video from history."),
+                            false);
     }
 }
 
-void PlayerController::eraseVideoProgress(const QString &videoId)
-{
+void PlayerController::eraseVideoProgress(const QString& videoId) {
     const QString vid = videoId.trimmed();
     if (vid.isEmpty()) {
         return;
@@ -1291,19 +1393,21 @@ void PlayerController::eraseVideoProgress(const QString &videoId)
         }
     }
     emit channelVideosChanged();
-    emit toastRequested(QStringLiteral("Erased local progress for video."), false);
+    emit toastRequested(QStringLiteral("Erased local progress for video."),
+                        false);
 }
 
-void PlayerController::fetchVideoMetadata(const QString &videoId)
-{
-    QUrl url(QString("https://www.youtube.com/watch?v=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(videoId))));
+void PlayerController::fetchVideoMetadata(const QString& videoId) {
+    QUrl url(QString("https://www.youtube.com/watch?v=%1")
+                 .arg(QString::fromUtf8(QUrl::toPercentEncoding(videoId))));
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::UserAgentHeader,
-                  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+                  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, "
+                  "like Gecko) Chrome/124.0.0.0 Safari/537.36");
     req.setRawHeader("Accept-Language", "en-US,en;q=0.9");
     req.setTransferTimeout(8000);
 
-    QNetworkReply *reply = m_nam->get(req);
+    QNetworkReply* reply = m_nam->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, videoId]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError || videoId != m_videoId) {
@@ -1313,19 +1417,36 @@ void PlayerController::fetchVideoMetadata(const QString &videoId)
 
         QString title;
         QString description;
-        const QJsonObject playerResp = extractJsonObject(html, "ytInitialPlayerResponse = ");
+        QString author;
+        QString channelId;
+        const QJsonObject playerResp = extractJsonObject(html,
+                                                         "ytInitialPlayerRespon"
+                                                         "se = ");
         if (!playerResp.isEmpty()) {
-            const QJsonObject details = playerResp.value("videoDetails").toObject();
+            const QJsonObject details = playerResp.value("videoDetails")
+                                            .toObject();
             title = details.value("title").toString();
             description = details.value("shortDescription").toString();
+            author = details.value("author").toString();
+            channelId = details.value("channelId").toString();
         }
         if (!title.isEmpty() && videoId == m_videoId) {
             m_videoTitle = title;
             emit videoTitleChanged(m_videoTitle);
         }
+        if (m_followedDb
+            && (!title.isEmpty() || !channelId.isEmpty()
+                || !author.isEmpty())) {
+            if (m_followedDb->updateVideoHistoryMetadata(
+                    videoId, title, channelId, author)
+                && m_selectedChannelId == historyChannelId()) {
+                applyChannelVideos(m_followedDb->loadVideoHistory(), false);
+            }
+        }
 
         QVariantList chapters;
-        const QJsonObject initialData = extractJsonObject(html, "ytInitialData = ");
+        const QJsonObject initialData = extractJsonObject(html,
+                                                          "ytInitialData = ");
         if (!initialData.isEmpty()) {
             chapters = extractChaptersFromData(initialData);
         }
@@ -1335,13 +1456,15 @@ void PlayerController::fetchVideoMetadata(const QString &videoId)
         if (!chapters.isEmpty() && videoId == m_videoId) {
             m_chapters = chapters;
             emit chaptersChanged();
-            addLog(QString("Loaded %1 chapters for %2").arg(chapters.size()).arg(videoId));
+            addLog(QString("Loaded %1 chapters for %2")
+                       .arg(chapters.size())
+                       .arg(videoId));
         }
     });
 }
 
-QJsonObject PlayerController::extractJsonObject(const QString &html, const QString &marker)
-{
+QJsonObject PlayerController::extractJsonObject(const QString& html,
+                                                const QString& marker) {
     const int idx = html.indexOf(marker);
     if (idx == -1) {
         return {};
@@ -1351,7 +1474,8 @@ QJsonObject PlayerController::extractJsonObject(const QString &html, const QStri
         return {};
     }
 
-    // Brace-matching scan (respecting JSON string literals) to isolate the top-level object
+    // Brace-matching scan (respecting JSON string literals) to isolate the
+    // top-level object
     int depth = 0;
     bool inString = false;
     bool escaped = false;
@@ -1384,28 +1508,38 @@ QJsonObject PlayerController::extractJsonObject(const QString &html, const QStri
     if (end == -1) {
         return {};
     }
-    const QJsonDocument doc = QJsonDocument::fromJson(html.mid(start, end - start + 1).toUtf8());
+    const QJsonDocument doc = QJsonDocument::fromJson(
+        html.mid(start, end - start + 1).toUtf8());
     return doc.isObject() ? doc.object() : QJsonObject{};
 }
 
-QVariantList PlayerController::extractChaptersFromData(const QJsonObject &data)
-{
+QVariantList PlayerController::extractChaptersFromData(
+    const QJsonObject& data) {
     QVariantList chapters;
     QSet<double> seenTimes;
-    walkForChapters(data, seenTimes, chapters, &PlayerController::parseTimestamp, &PlayerController::formatTimestamp);
-    std::sort(chapters.begin(), chapters.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value("startTime").toDouble() < b.toMap().value("startTime").toDouble();
-    });
+    walkForChapters(data,
+                    seenTimes,
+                    chapters,
+                    &PlayerController::parseTimestamp,
+                    &PlayerController::formatTimestamp);
+    std::sort(chapters.begin(),
+              chapters.end(),
+              [](const QVariant& a, const QVariant& b) {
+                  return a.toMap().value("startTime").toDouble()
+                      < b.toMap().value("startTime").toDouble();
+              });
     return chapters;
 }
 
-QVariantList PlayerController::extractChaptersFromDescription(const QString &description)
-{
-    static const QRegularExpression lineRe("^\\s*(?:\\[?\\(?(\\d{1,2}(?::\\d{2}){1,2})\\)?\\]?)\\s*(?:[-–—:|]\\s*)?(.+?)\\s*$");
+QVariantList PlayerController::extractChaptersFromDescription(
+    const QString& description) {
+    static const QRegularExpression lineRe("^\\s*(?:\\[?\\(?(\\d{1,2}(?::\\d{2}"
+                                           "){1,2})\\)?\\]?)\\s*(?:[-–—:|]\\s*)"
+                                           "?(.+?)\\s*$");
     QVariantList chapters;
     QSet<double> seenTimes;
     const QStringList lines = description.split('\n');
-    for (const QString &line : lines) {
+    for (const QString& line : lines) {
         const auto m = lineRe.match(line);
         if (!m.hasMatch()) {
             continue;
@@ -1413,10 +1547,12 @@ QVariantList PlayerController::extractChaptersFromDescription(const QString &des
         bool ok = false;
         const double sec = parseTimestamp(m.captured(1), &ok);
         QString title = m.captured(2).trimmed();
-        while (!title.isEmpty() && QStringLiteral(" -–—:|").contains(title.front())) {
+        while (!title.isEmpty()
+               && QStringLiteral(" -–—:|").contains(title.front())) {
             title.remove(0, 1);
         }
-        while (!title.isEmpty() && QStringLiteral(" -–—:|").contains(title.back())) {
+        while (!title.isEmpty()
+               && QStringLiteral(" -–—:|").contains(title.back())) {
             title.chop(1);
         }
         if (ok && !title.isEmpty() && !seenTimes.contains(sec)) {
@@ -1428,24 +1564,28 @@ QVariantList PlayerController::extractChaptersFromDescription(const QString &des
             });
         }
     }
-    std::sort(chapters.begin(), chapters.end(), [](const QVariant &a, const QVariant &b) {
-        return a.toMap().value("startTime").toDouble() < b.toMap().value("startTime").toDouble();
-    });
-    if (chapters.size() >= 2 && chapters.first().toMap().value("startTime").toDouble() <= 10.0) {
+    std::sort(chapters.begin(),
+              chapters.end(),
+              [](const QVariant& a, const QVariant& b) {
+                  return a.toMap().value("startTime").toDouble()
+                      < b.toMap().value("startTime").toDouble();
+              });
+    if (chapters.size() >= 2
+        && chapters.first().toMap().value("startTime").toDouble() <= 10.0) {
         return chapters;
     }
     return {};
 }
 
-double PlayerController::parseTimestamp(const QString &tsStr, bool *ok)
-{
-    if (ok) *ok = false;
+double PlayerController::parseTimestamp(const QString& tsStr, bool* ok) {
+    if (ok)
+        *ok = false;
     const QStringList parts = tsStr.trimmed().split(':');
     if (parts.size() != 2 && parts.size() != 3) {
         return 0.0;
     }
     QList<int> nums;
-    for (const QString &p : parts) {
+    for (const QString& p : parts) {
         bool partOk = false;
         const int v = p.toInt(&partOk);
         if (!partOk) {
@@ -1453,21 +1593,24 @@ double PlayerController::parseTimestamp(const QString &tsStr, bool *ok)
         }
         nums.append(v);
     }
-    if (ok) *ok = true;
+    if (ok)
+        *ok = true;
     if (nums.size() == 2) {
         return nums[0] * 60.0 + nums[1];
     }
     return nums[0] * 3600.0 + nums[1] * 60.0 + nums[2];
 }
 
-QString PlayerController::formatTimestamp(double seconds)
-{
+QString PlayerController::formatTimestamp(double seconds) {
     const int total = qMax(0, qFloor(seconds));
     const int h = total / 3600;
     const int m = (total % 3600) / 60;
     const int s = total % 60;
     if (h > 0) {
-        return QString("%1:%2:%3").arg(h).arg(m, 2, 10, QChar('0')).arg(s, 2, 10, QChar('0'));
+        return QString("%1:%2:%3")
+            .arg(h)
+            .arg(m, 2, 10, QChar('0'))
+            .arg(s, 2, 10, QChar('0'));
     }
     return QString("%1:%2").arg(m).arg(s, 2, 10, QChar('0'));
 }

@@ -10,24 +10,32 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-QVariantList FollowedChannelsDb::loadLocalAudioTracks(const QString &rootDir) const
-{
+QVariantList FollowedChannelsDb::loadLocalAudioTracks(
+    const QString& rootDir) const {
     QVariantList list;
     if (!m_db.isOpen()) {
         return list;
     }
     QSqlQuery q(m_db);
     if (rootDir.trimmed().isEmpty()) {
-        q.prepare("SELECT file_path, title, artist, album, genre, track_number, year, duration_secs, "
-                  "bitrate, sample_rate, channels, file_size, mtime, art_path, art_source, root_dir, added_at, "
-                  "primary_artist, file_hash, play_count, last_played_at, last_position_secs "
-                  "FROM local_audio_tracks ORDER BY LOWER(artist), LOWER(album), track_number, LOWER(title)");
+        q.prepare("SELECT file_path, title, artist, album, genre, "
+                  "track_number, year, duration_secs, "
+                  "bitrate, sample_rate, channels, file_size, mtime, art_path, "
+                  "art_source, root_dir, added_at, "
+                  "primary_artist, file_hash, play_count, last_played_at, "
+                  "last_position_secs "
+                  "FROM local_audio_tracks ORDER BY LOWER(artist), "
+                  "LOWER(album), track_number, LOWER(title)");
     } else {
-        q.prepare("SELECT file_path, title, artist, album, genre, track_number, year, duration_secs, "
-                  "bitrate, sample_rate, channels, file_size, mtime, art_path, art_source, root_dir, added_at, "
-                  "primary_artist, file_hash, play_count, last_played_at, last_position_secs "
+        q.prepare("SELECT file_path, title, artist, album, genre, "
+                  "track_number, year, duration_secs, "
+                  "bitrate, sample_rate, channels, file_size, mtime, art_path, "
+                  "art_source, root_dir, added_at, "
+                  "primary_artist, file_hash, play_count, last_played_at, "
+                  "last_position_secs "
                   "FROM local_audio_tracks WHERE root_dir = ? "
-                  "ORDER BY LOWER(artist), LOWER(album), track_number, LOWER(title)");
+                  "ORDER BY LOWER(artist), LOWER(album), track_number, "
+                  "LOWER(title)");
         q.addBindValue(rootDir.trimmed());
     }
     if (!q.exec()) {
@@ -62,16 +70,18 @@ QVariantList FollowedChannelsDb::loadLocalAudioTracks(const QString &rootDir) co
     return list;
 }
 
-bool FollowedChannelsDb::upsertLocalAudioTrack(const QVariantMap &track)
-{
-    const QString fp = track.value(QStringLiteral("filePath")).toString().trimmed();
+bool FollowedChannelsDb::upsertLocalAudioTrack(const QVariantMap& track) {
+    const QString
+        fp = track.value(QStringLiteral("filePath")).toString().trimmed();
     if (!m_db.isOpen() || fp.isEmpty()) {
         return false;
     }
     QSqlQuery q(m_db);
     q.prepare("INSERT OR REPLACE INTO local_audio_tracks "
-              "(file_path, title, artist, album, genre, track_number, year, duration_secs, "
-              "bitrate, sample_rate, channels, file_size, mtime, art_path, art_source, root_dir, added_at) "
+              "(file_path, title, artist, album, genre, track_number, year, "
+              "duration_secs, "
+              "bitrate, sample_rate, channels, file_size, mtime, art_path, "
+              "art_source, root_dir, added_at) "
               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     q.addBindValue(fp);
     q.addBindValue(track.value(QStringLiteral("title")).toString());
@@ -93,15 +103,18 @@ bool FollowedChannelsDb::upsertLocalAudioTrack(const QVariantMap &track)
     return q.exec();
 }
 
-bool FollowedChannelsDb::replaceLocalAudioTracksForDir(const QString &rootDir, const QVariantList &tracks)
-{
+bool FollowedChannelsDb::replaceLocalAudioTracksForDir(
+    const QString& rootDir,
+    const QVariantList& tracks) {
     const QString cleanRoot = rootDir.trimmed();
     if (!m_db.isOpen() || cleanRoot.isEmpty()) {
         return false;
     }
 
     if (!m_db.transaction()) {
-        qWarning() << "FollowedChannelsDb: failed to begin transaction for local audio dir:" << m_db.lastError().text();
+        qWarning() << "FollowedChannelsDb: failed to begin transaction for "
+                      "local audio dir:"
+                   << m_db.lastError().text();
         return false;
     }
 
@@ -114,8 +127,10 @@ bool FollowedChannelsDb::replaceLocalAudioTracksForDir(const QString &rootDir, c
     QHash<QString, SavedTrackStats> savedStats;
     {
         QSqlQuery prev(m_db);
-        prev.prepare("SELECT file_path, play_count, last_played_at, last_position_secs "
-                     "FROM local_audio_tracks WHERE root_dir = ? AND (play_count > 0 OR last_position_secs > 0)");
+        prev.prepare("SELECT file_path, play_count, last_played_at, "
+                     "last_position_secs "
+                     "FROM local_audio_tracks WHERE root_dir = ? AND "
+                     "(play_count > 0 OR last_position_secs > 0)");
         prev.addBindValue(cleanRoot);
         if (prev.exec()) {
             while (prev.next()) {
@@ -132,22 +147,28 @@ bool FollowedChannelsDb::replaceLocalAudioTracksForDir(const QString &rootDir, c
     del.prepare("DELETE FROM local_audio_tracks WHERE root_dir = ?");
     del.addBindValue(cleanRoot);
     if (!del.exec()) {
-        qWarning() << "FollowedChannelsDb: failed to clear local audio dir:" << del.lastError().text();
+        qWarning() << "FollowedChannelsDb: failed to clear local audio dir:"
+                   << del.lastError().text();
         m_db.rollback();
         return false;
     }
 
     QSqlQuery ins(m_db);
     ins.prepare("INSERT OR REPLACE INTO local_audio_tracks "
-                "(file_path, title, artist, album, genre, track_number, year, duration_secs, "
-                "bitrate, sample_rate, channels, file_size, mtime, art_path, art_source, root_dir, added_at, "
-                "primary_artist, file_hash, play_count, last_played_at, last_position_secs) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                "(file_path, title, artist, album, genre, track_number, year, "
+                "duration_secs, "
+                "bitrate, sample_rate, channels, file_size, mtime, art_path, "
+                "art_source, root_dir, added_at, "
+                "primary_artist, file_hash, play_count, last_played_at, "
+                "last_position_secs) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                "?, ?, ?, ?)");
     const qint64 nowSecs = QDateTime::currentSecsSinceEpoch();
 
-    for (const QVariant &v : tracks) {
+    for (const QVariant& v : tracks) {
         const QVariantMap track = v.toMap();
-        const QString fp = track.value(QStringLiteral("filePath")).toString().trimmed();
+        const QString
+            fp = track.value(QStringLiteral("filePath")).toString().trimmed();
         if (fp.isEmpty()) {
             continue;
         }
@@ -169,26 +190,28 @@ bool FollowedChannelsDb::replaceLocalAudioTracksForDir(const QString &rootDir, c
         ins.bindValue(14, track.value(QStringLiteral("artSource")).toString());
         ins.bindValue(15, cleanRoot);
         ins.bindValue(16, nowSecs);
-        ins.bindValue(17, track.value(QStringLiteral("primaryArtist")).toString());
+        ins.bindValue(17,
+                      track.value(QStringLiteral("primaryArtist")).toString());
         ins.bindValue(18, track.value(QStringLiteral("fileHash")).toString());
         ins.bindValue(19, st.playCount);
         ins.bindValue(20, st.lastPlayedAt);
         ins.bindValue(21, st.lastPosition);
         if (!ins.exec()) {
-            qWarning() << "FollowedChannelsDb: batch insert failed for" << fp << ":" << ins.lastError().text();
+            qWarning() << "FollowedChannelsDb: batch insert failed for" << fp
+                       << ":" << ins.lastError().text();
         }
     }
 
     if (!m_db.commit()) {
-        qWarning() << "FollowedChannelsDb: failed to commit local audio batch:" << m_db.lastError().text();
+        qWarning() << "FollowedChannelsDb: failed to commit local audio batch:"
+                   << m_db.lastError().text();
         m_db.rollback();
         return false;
     }
     return true;
 }
 
-void FollowedChannelsDb::clearLocalAudioTracks(const QString &rootDir)
-{
+void FollowedChannelsDb::clearLocalAudioTracks(const QString& rootDir) {
     if (!m_db.isOpen()) {
         return;
     }
@@ -202,36 +225,42 @@ void FollowedChannelsDb::clearLocalAudioTracks(const QString &rootDir)
     }
 }
 
-void FollowedChannelsDb::updateLocalAudioArt(const QString &filePath, const QString &artPath, const QString &artSource)
-{
+void FollowedChannelsDb::updateLocalAudioArt(const QString& filePath,
+                                             const QString& artPath,
+                                             const QString& artSource) {
     if (!m_db.isOpen() || filePath.trimmed().isEmpty()) {
         return;
     }
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET art_path = ?, art_source = ? WHERE file_path = ?");
+    q.prepare("UPDATE local_audio_tracks SET art_path = ?, art_source = ? "
+              "WHERE file_path = ?");
     q.addBindValue(artPath);
     q.addBindValue(artSource);
     q.addBindValue(filePath.trimmed());
     q.exec();
 }
 
-bool FollowedChannelsDb::deleteLocalAudioTrackByPath(const QString &filePath)
-{
+bool FollowedChannelsDb::deleteLocalAudioTrackByPath(const QString& filePath) {
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || fp.isEmpty()) return false;
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
     QSqlQuery q(m_db);
     q.prepare("DELETE FROM local_audio_tracks WHERE file_path = ?");
     q.addBindValue(fp);
     return q.exec();
 }
 
-bool FollowedChannelsDb::updateLocalAudioTrackFix(const QString &filePath, const QString &artist,
-                                                  const QString &album, const QString &primaryArtist)
-{
+bool FollowedChannelsDb::updateLocalAudioTrackFix(
+    const QString& filePath,
+    const QString& artist,
+    const QString& album,
+    const QString& primaryArtist) {
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || fp.isEmpty()) return false;
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET artist = ?, album = ?, primary_artist = ? WHERE file_path = ?");
+    q.prepare("UPDATE local_audio_tracks SET artist = ?, album = ?, "
+              "primary_artist = ? WHERE file_path = ?");
     q.addBindValue(artist);
     q.addBindValue(album);
     q.addBindValue(primaryArtist);
@@ -239,18 +268,20 @@ bool FollowedChannelsDb::updateLocalAudioTrackFix(const QString &filePath, const
     return q.exec();
 }
 
-int FollowedChannelsDb::removeBrokenLocalAudioTracks(const QStringList &missingPaths)
-{
-    if (!m_db.isOpen()) return 0;
+int FollowedChannelsDb::removeBrokenLocalAudioTracks(
+    const QStringList& missingPaths) {
+    if (!m_db.isOpen())
+        return 0;
     int removed = 0;
     QSqlQuery q(m_db);
-    if (q.exec("DELETE FROM local_audio_tracks WHERE file_size <= 0 OR duration_secs <= 0")) {
+    if (q.exec("DELETE FROM local_audio_tracks WHERE file_size <= 0 OR "
+               "duration_secs <= 0")) {
         removed += qMax(0, q.numRowsAffected());
     }
     if (!missingPaths.isEmpty() && m_db.transaction()) {
         QSqlQuery del(m_db);
         del.prepare("DELETE FROM local_audio_tracks WHERE file_path = ?");
-        for (const QString &fp : missingPaths) {
+        for (const QString& fp : missingPaths) {
             del.bindValue(0, fp);
             if (del.exec()) {
                 removed += qMax(0, del.numRowsAffected());
@@ -261,13 +292,17 @@ int FollowedChannelsDb::removeBrokenLocalAudioTracks(const QStringList &missingP
     return removed;
 }
 
-void FollowedChannelsDb::updateLocalAudioPrimaryArtistsBatch(const QHash<QString, QString> &primaryByPath)
-{
-    if (!m_db.isOpen() || primaryByPath.isEmpty()) return;
-    if (!m_db.transaction()) return;
+void FollowedChannelsDb::updateLocalAudioPrimaryArtistsBatch(
+    const QHash<QString, QString>& primaryByPath) {
+    if (!m_db.isOpen() || primaryByPath.isEmpty())
+        return;
+    if (!m_db.transaction())
+        return;
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET primary_artist = ? WHERE file_path = ?");
-    for (auto it = primaryByPath.constBegin(); it != primaryByPath.constEnd(); ++it) {
+    q.prepare("UPDATE local_audio_tracks SET primary_artist = ? WHERE "
+              "file_path = ?");
+    for (auto it = primaryByPath.constBegin(); it != primaryByPath.constEnd();
+         ++it) {
         q.bindValue(0, it.value());
         q.bindValue(1, it.key());
         q.exec();
@@ -275,12 +310,15 @@ void FollowedChannelsDb::updateLocalAudioPrimaryArtistsBatch(const QHash<QString
     m_db.commit();
 }
 
-void FollowedChannelsDb::updateLocalAudioHashesBatch(const QHash<QString, QString> &hashByPath)
-{
-    if (!m_db.isOpen() || hashByPath.isEmpty()) return;
-    if (!m_db.transaction()) return;
+void FollowedChannelsDb::updateLocalAudioHashesBatch(
+    const QHash<QString, QString>& hashByPath) {
+    if (!m_db.isOpen() || hashByPath.isEmpty())
+        return;
+    if (!m_db.transaction())
+        return;
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET file_hash = ? WHERE file_path = ?");
+    q.prepare("UPDATE local_audio_tracks SET file_hash = ? WHERE file_path = "
+              "?");
     for (auto it = hashByPath.constBegin(); it != hashByPath.constEnd(); ++it) {
         q.bindValue(0, it.value());
         q.bindValue(1, it.key());
@@ -289,93 +327,115 @@ void FollowedChannelsDb::updateLocalAudioHashesBatch(const QHash<QString, QStrin
     m_db.commit();
 }
 
-void FollowedChannelsDb::updateLocalAudioTrackProgress(const QString &filePath, double positionSecs)
-{
+void FollowedChannelsDb::updateLocalAudioTrackProgress(const QString& filePath,
+                                                       double positionSecs) {
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || fp.isEmpty()) return;
+    if (!m_db.isOpen() || fp.isEmpty())
+        return;
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET last_position_secs = ? WHERE file_path = ?");
+    q.prepare("UPDATE local_audio_tracks SET last_position_secs = ? WHERE "
+              "file_path = ?");
     q.addBindValue(qMax(0.0, positionSecs));
     q.addBindValue(fp);
     q.exec();
 }
 
-void FollowedChannelsDb::resetLocalAudioTrackProgress(const QString &filePath)
-{
+void FollowedChannelsDb::resetLocalAudioTrackProgress(const QString& filePath) {
     updateLocalAudioTrackProgress(filePath, 0.0);
 }
 
-QVariantMap FollowedChannelsDb::loadLocalAudioTrackProgress(const QString &filePath) const
-{
+void FollowedChannelsDb::resetAllLocalAudioTrackProgress() {
+    if (!m_db.isOpen())
+        return;
+    QSqlQuery q(m_db);
+    q.exec("UPDATE local_audio_tracks SET last_position_secs = 0");
+}
+
+QVariantMap FollowedChannelsDb::loadLocalAudioTrackProgress(
+    const QString& filePath) const {
     QVariantMap out;
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || fp.isEmpty()) return out;
+    if (!m_db.isOpen() || fp.isEmpty())
+        return out;
     QSqlQuery q(m_db);
-    q.prepare("SELECT last_position_secs, duration_secs FROM local_audio_tracks WHERE file_path = ?");
+    q.prepare("SELECT last_position_secs, duration_secs FROM "
+              "local_audio_tracks WHERE file_path = ?");
     q.addBindValue(fp);
     if (q.exec() && q.next()) {
-        out.insert(QStringLiteral("currentTime"), qMax(0.0, q.value(0).toDouble()));
-        out.insert(QStringLiteral("duration"), qMax(0.0, q.value(1).toDouble()));
+        out.insert(QStringLiteral("currentTime"),
+                   qMax(0.0, q.value(0).toDouble()));
+        out.insert(QStringLiteral("duration"),
+                   qMax(0.0, q.value(1).toDouble()));
     }
     return out;
 }
 
-QVariantMap FollowedChannelsDb::loadVideoProgressEntry(const QString &videoId) const
-{
+QVariantMap FollowedChannelsDb::loadVideoProgressEntry(
+    const QString& videoId) const {
     QVariantMap out;
     const QString vid = videoId.trimmed();
-    if (!m_db.isOpen() || vid.isEmpty()) return out;
+    if (!m_db.isOpen() || vid.isEmpty())
+        return out;
     QSqlQuery q(m_db);
-    q.prepare("SELECT current_time, duration, percent_watched FROM video_progress WHERE video_id = ?");
+    q.prepare("SELECT current_time, duration, percent_watched FROM "
+              "video_progress WHERE video_id = ?");
     q.addBindValue(vid);
     if (q.exec() && q.next()) {
-        out.insert(QStringLiteral("currentTime"), qMax(0.0, q.value(0).toDouble()));
-        out.insert(QStringLiteral("duration"), qMax(0.0, q.value(1).toDouble()));
-        out.insert(QStringLiteral("percent"), qBound(0, q.value(2).toInt(), 100));
+        out.insert(QStringLiteral("currentTime"),
+                   qMax(0.0, q.value(0).toDouble()));
+        out.insert(QStringLiteral("duration"),
+                   qMax(0.0, q.value(1).toDouble()));
+        out.insert(QStringLiteral("percent"),
+                   qBound(0, q.value(2).toInt(), 100));
     }
     return out;
 }
 
-void FollowedChannelsDb::incrementLocalAudioTrackPlayCount(const QString &filePath)
-{
+void FollowedChannelsDb::incrementLocalAudioTrackPlayCount(
+    const QString& filePath) {
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || fp.isEmpty()) return;
+    if (!m_db.isOpen() || fp.isEmpty())
+        return;
     QSqlQuery q(m_db);
-    q.prepare("UPDATE local_audio_tracks SET play_count = play_count + 1, last_played_at = ? WHERE file_path = ?");
+    q.prepare("UPDATE local_audio_tracks SET play_count = play_count + 1, "
+              "last_played_at = ? WHERE file_path = ?");
     q.addBindValue(QDateTime::currentSecsSinceEpoch());
     q.addBindValue(fp);
     q.exec();
 }
 
-void FollowedChannelsDb::deleteConfigKey(const QString &key)
-{
-    if (!m_db.isOpen() || key.trimmed().isEmpty()) return;
+void FollowedChannelsDb::deleteConfigKey(const QString& key) {
+    if (!m_db.isOpen() || key.trimmed().isEmpty())
+        return;
     QSqlQuery q(m_db);
     q.prepare("DELETE FROM app_config WHERE key = ?");
     q.addBindValue(key.trimmed());
     q.exec();
 }
 
-void FollowedChannelsDb::checkpointAndVacuum()
-{
-    if (!m_db.isOpen()) return;
+void FollowedChannelsDb::checkpointAndVacuum() {
+    if (!m_db.isOpen())
+        return;
     QSqlQuery q(m_db);
     q.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     q.exec("VACUUM");
 }
 
-QVariantList FollowedChannelsDb::loadLocalAudioPlaylists() const
-{
+QVariantList FollowedChannelsDb::loadLocalAudioPlaylists() const {
     QVariantList out;
-    if (!m_db.isOpen()) return out;
+    if (!m_db.isOpen())
+        return out;
     QSqlQuery q(m_db);
     if (q.exec("SELECT p.id, p.name, p.created_at, COUNT(i.file_path) "
                "FROM local_audio_playlists p "
                "LEFT JOIN local_audio_playlist_items i ON i.playlist_id = p.id "
-               "GROUP BY p.id ORDER BY CASE WHEN LOWER(p.name)='favourites' THEN 0 ELSE 1 END, LOWER(p.name) ASC, p.name ASC")) {
+               "GROUP BY p.id ORDER BY CASE WHEN LOWER(p.name)='favourites' "
+               "THEN 0 ELSE 1 END, LOWER(p.name) ASC, p.name ASC")) {
         while (q.next()) {
             const QString name = q.value(1).toString();
-            const bool isSystem = (name.compare(QStringLiteral("Favourites"), Qt::CaseInsensitive) == 0);
+            const bool isSystem = (name.compare(QStringLiteral("Favourites"),
+                                                Qt::CaseInsensitive)
+                                   == 0);
             out.append(QVariantMap{
                 {"id", q.value(0).toInt()},
                 {"name", name},
@@ -388,12 +448,13 @@ QVariantList FollowedChannelsDb::loadLocalAudioPlaylists() const
     return out;
 }
 
-int FollowedChannelsDb::createLocalAudioPlaylist(const QString &name)
-{
+int FollowedChannelsDb::createLocalAudioPlaylist(const QString& name) {
     const QString clean = name.trimmed();
-    if (!m_db.isOpen() || clean.isEmpty()) return -1;
+    if (!m_db.isOpen() || clean.isEmpty())
+        return -1;
     QSqlQuery q(m_db);
-    q.prepare("INSERT OR IGNORE INTO local_audio_playlists (name, created_at) VALUES (?, ?)");
+    q.prepare("INSERT OR IGNORE INTO local_audio_playlists (name, created_at) "
+              "VALUES (?, ?)");
     q.addBindValue(clean);
     q.addBindValue(QDateTime::currentSecsSinceEpoch());
     q.exec();
@@ -407,14 +468,18 @@ int FollowedChannelsDb::createLocalAudioPlaylist(const QString &name)
     return -1;
 }
 
-bool FollowedChannelsDb::renameLocalAudioPlaylist(int playlistId, const QString &newName)
-{
+bool FollowedChannelsDb::renameLocalAudioPlaylist(int playlistId,
+                                                  const QString& newName) {
     const QString clean = newName.trimmed();
-    if (!m_db.isOpen() || playlistId <= 0 || clean.isEmpty()) return false;
+    if (!m_db.isOpen() || playlistId <= 0 || clean.isEmpty())
+        return false;
     QSqlQuery chk(m_db);
     chk.prepare("SELECT name FROM local_audio_playlists WHERE id = ?");
     chk.addBindValue(playlistId);
-    if (chk.exec() && chk.next() && chk.value(0).toString().compare(QStringLiteral("Favourites"), Qt::CaseInsensitive) == 0) {
+    if (chk.exec() && chk.next()
+        && chk.value(0).toString().compare(QStringLiteral("Favourites"),
+                                           Qt::CaseInsensitive)
+            == 0) {
         return false;
     }
     QSqlQuery q(m_db);
@@ -424,13 +489,16 @@ bool FollowedChannelsDb::renameLocalAudioPlaylist(int playlistId, const QString 
     return q.exec();
 }
 
-bool FollowedChannelsDb::deleteLocalAudioPlaylist(int playlistId)
-{
-    if (!m_db.isOpen() || playlistId <= 0) return false;
+bool FollowedChannelsDb::deleteLocalAudioPlaylist(int playlistId) {
+    if (!m_db.isOpen() || playlistId <= 0)
+        return false;
     QSqlQuery chk(m_db);
     chk.prepare("SELECT name FROM local_audio_playlists WHERE id = ?");
     chk.addBindValue(playlistId);
-    if (chk.exec() && chk.next() && chk.value(0).toString().compare(QStringLiteral("Favourites"), Qt::CaseInsensitive) == 0) {
+    if (chk.exec() && chk.next()
+        && chk.value(0).toString().compare(QStringLiteral("Favourites"),
+                                           Qt::CaseInsensitive)
+            == 0) {
         return false;
     }
     QSqlQuery q(m_db);
@@ -439,12 +507,14 @@ bool FollowedChannelsDb::deleteLocalAudioPlaylist(int playlistId)
     return q.exec();
 }
 
-QStringList FollowedChannelsDb::loadLocalAudioPlaylistPaths(int playlistId) const
-{
+QStringList FollowedChannelsDb::loadLocalAudioPlaylistPaths(
+    int playlistId) const {
     QStringList out;
-    if (!m_db.isOpen() || playlistId <= 0) return out;
+    if (!m_db.isOpen() || playlistId <= 0)
+        return out;
     QSqlQuery q(m_db);
-    q.prepare("SELECT file_path FROM local_audio_playlist_items WHERE playlist_id = ? ORDER BY sort_order ASC");
+    q.prepare("SELECT file_path FROM local_audio_playlist_items WHERE "
+              "playlist_id = ? ORDER BY sort_order ASC");
     q.addBindValue(playlistId);
     if (q.exec()) {
         while (q.next()) {
@@ -454,41 +524,47 @@ QStringList FollowedChannelsDb::loadLocalAudioPlaylistPaths(int playlistId) cons
     return out;
 }
 
-bool FollowedChannelsDb::addLocalAudioPlaylistItem(int playlistId, const QString &filePath)
-{
+bool FollowedChannelsDb::addLocalAudioPlaylistItem(int playlistId,
+                                                   const QString& filePath) {
     const QString fp = filePath.trimmed();
-    if (!m_db.isOpen() || playlistId <= 0 || fp.isEmpty()) return false;
+    if (!m_db.isOpen() || playlistId <= 0 || fp.isEmpty())
+        return false;
     int nextOrder = 0;
     QSqlQuery mq(m_db);
-    mq.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM local_audio_playlist_items WHERE playlist_id = ?");
+    mq.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM "
+               "local_audio_playlist_items WHERE playlist_id = ?");
     mq.addBindValue(playlistId);
     if (mq.exec() && mq.next()) {
         nextOrder = mq.value(0).toInt();
     }
     QSqlQuery q(m_db);
-    q.prepare("INSERT OR IGNORE INTO local_audio_playlist_items (playlist_id, file_path, sort_order) VALUES (?, ?, ?)");
+    q.prepare("INSERT OR IGNORE INTO local_audio_playlist_items (playlist_id, "
+              "file_path, sort_order) VALUES (?, ?, ?)");
     q.addBindValue(playlistId);
     q.addBindValue(fp);
     q.addBindValue(nextOrder);
     return q.exec();
 }
 
-bool FollowedChannelsDb::removeLocalAudioPlaylistItem(int playlistId, const QString &filePath)
-{
-    if (!m_db.isOpen() || playlistId <= 0 || filePath.trimmed().isEmpty()) return false;
+bool FollowedChannelsDb::removeLocalAudioPlaylistItem(int playlistId,
+                                                      const QString& filePath) {
+    if (!m_db.isOpen() || playlistId <= 0 || filePath.trimmed().isEmpty())
+        return false;
     QSqlQuery q(m_db);
-    q.prepare("DELETE FROM local_audio_playlist_items WHERE playlist_id = ? AND file_path = ?");
+    q.prepare("DELETE FROM local_audio_playlist_items WHERE playlist_id = ? "
+              "AND file_path = ?");
     q.addBindValue(playlistId);
     q.addBindValue(filePath.trimmed());
     return q.exec();
 }
 
-QStringList FollowedChannelsDb::loadLocalAudioPlayQueue() const
-{
+QStringList FollowedChannelsDb::loadLocalAudioPlayQueue() const {
     QStringList out;
-    if (!m_db.isOpen()) return out;
+    if (!m_db.isOpen())
+        return out;
     QSqlQuery q(m_db);
-    if (q.exec("SELECT file_path FROM local_audio_play_queue ORDER BY sort_order ASC")) {
+    if (q.exec("SELECT file_path FROM local_audio_play_queue ORDER BY "
+               "sort_order ASC")) {
         while (q.next()) {
             out.append(q.value(0).toString());
         }
@@ -496,14 +572,16 @@ QStringList FollowedChannelsDb::loadLocalAudioPlayQueue() const
     return out;
 }
 
-void FollowedChannelsDb::saveLocalAudioPlayQueue(const QStringList &filePaths)
-{
-    if (!m_db.isOpen()) return;
-    if (!m_db.transaction()) return;
+void FollowedChannelsDb::saveLocalAudioPlayQueue(const QStringList& filePaths) {
+    if (!m_db.isOpen())
+        return;
+    if (!m_db.transaction())
+        return;
     QSqlQuery del(m_db);
     del.exec("DELETE FROM local_audio_play_queue");
     QSqlQuery ins(m_db);
-    ins.prepare("INSERT INTO local_audio_play_queue (sort_order, file_path) VALUES (?, ?)");
+    ins.prepare("INSERT INTO local_audio_play_queue (sort_order, file_path) "
+                "VALUES (?, ?)");
     for (int i = 0; i < filePaths.size(); ++i) {
         ins.bindValue(0, i);
         ins.bindValue(1, filePaths.at(i));
@@ -512,12 +590,13 @@ void FollowedChannelsDb::saveLocalAudioPlayQueue(const QStringList &filePaths)
     m_db.commit();
 }
 
-QVariantList FollowedChannelsDb::loadLocalAudioFavorites() const
-{
+QVariantList FollowedChannelsDb::loadLocalAudioFavorites() const {
     QVariantList out;
-    if (!m_db.isOpen()) return out;
+    if (!m_db.isOpen())
+        return out;
     QSqlQuery q(m_db);
-    if (q.exec("SELECT item_type, item_key, artist, album, title, added_at FROM local_audio_favorites ORDER BY added_at DESC")) {
+    if (q.exec("SELECT item_type, item_key, artist, album, title, added_at "
+               "FROM local_audio_favorites ORDER BY added_at DESC")) {
         while (q.next()) {
             out.append(QVariantMap{
                 {"itemType", q.value(0).toString()},
@@ -532,14 +611,20 @@ QVariantList FollowedChannelsDb::loadLocalAudioFavorites() const
     return out;
 }
 
-void FollowedChannelsDb::setLocalAudioFavorite(const QString &itemType, const QString &itemKey,
-                                               const QString &artist, const QString &album,
-                                               const QString &title, bool favorite)
-{
-    if (!m_db.isOpen() || itemType.trimmed().isEmpty() || itemKey.trimmed().isEmpty()) return;
+void FollowedChannelsDb::setLocalAudioFavorite(const QString& itemType,
+                                               const QString& itemKey,
+                                               const QString& artist,
+                                               const QString& album,
+                                               const QString& title,
+                                               bool favorite) {
+    if (!m_db.isOpen() || itemType.trimmed().isEmpty()
+        || itemKey.trimmed().isEmpty())
+        return;
     QSqlQuery q(m_db);
     if (favorite) {
-        q.prepare("INSERT OR REPLACE INTO local_audio_favorites (item_type, item_key, artist, album, title, added_at) VALUES (?, ?, ?, ?, ?, ?)");
+        q.prepare("INSERT OR REPLACE INTO local_audio_favorites (item_type, "
+                  "item_key, artist, album, title, added_at) VALUES (?, ?, ?, "
+                  "?, ?, ?)");
         q.addBindValue(itemType.trimmed());
         q.addBindValue(itemKey.trimmed());
         q.addBindValue(artist);
@@ -547,18 +632,20 @@ void FollowedChannelsDb::setLocalAudioFavorite(const QString &itemType, const QS
         q.addBindValue(title);
         q.addBindValue(QDateTime::currentSecsSinceEpoch());
     } else {
-        q.prepare("DELETE FROM local_audio_favorites WHERE item_type = ? AND item_key = ?");
+        q.prepare("DELETE FROM local_audio_favorites WHERE item_type = ? AND "
+                  "item_key = ?");
         q.addBindValue(itemType.trimmed());
         q.addBindValue(itemKey.trimmed());
     }
     q.exec();
 }
 
-QVariantList FollowedChannelsDb::loadGlobalHistory(int maxAgeDays) const
-{
+QVariantList FollowedChannelsDb::loadGlobalHistory(int maxAgeDays) const {
     QVariantList out;
-    if (!m_db.isOpen()) return out;
-    const qint64 cutoff = QDateTime::currentSecsSinceEpoch() - (qint64(qMax(1, maxAgeDays)) * 86400);
+    if (!m_db.isOpen())
+        return out;
+    const qint64 cutoff = QDateTime::currentSecsSinceEpoch()
+        - (qint64(qMax(1, maxAgeDays)) * 86400);
     {
         QSqlQuery prune(m_db);
         prune.prepare("DELETE FROM global_play_history WHERE played_at < ?");
@@ -566,10 +653,13 @@ QVariantList FollowedChannelsDb::loadGlobalHistory(int maxAgeDays) const
         prune.exec();
     }
     QSqlQuery q(m_db);
-    q.prepare("SELECT service_id, item_key, title, subtitle, thumbnail_url, meta_json, played_at "
-              "FROM global_play_history WHERE played_at >= ? ORDER BY played_at DESC, rowid DESC");
+    q.prepare("SELECT service_id, item_key, title, subtitle, thumbnail_url, "
+              "meta_json, played_at "
+              "FROM global_play_history WHERE played_at >= ? ORDER BY "
+              "played_at DESC, rowid DESC");
     q.addBindValue(cutoff);
-    if (!q.exec()) return out;
+    if (!q.exec())
+        return out;
     while (q.next()) {
         out.append(QVariantMap{
             {"serviceId", q.value(0).toString()},
@@ -584,18 +674,22 @@ QVariantList FollowedChannelsDb::loadGlobalHistory(int maxAgeDays) const
     return out;
 }
 
-void FollowedChannelsDb::recordGlobalHistory(const QString &serviceId, const QString &itemKey,
-                                             const QString &title, const QString &subtitle,
-                                             const QString &thumbnailUrl, const QString &metaJson)
-{
+void FollowedChannelsDb::recordGlobalHistory(const QString& serviceId,
+                                             const QString& itemKey,
+                                             const QString& title,
+                                             const QString& subtitle,
+                                             const QString& thumbnailUrl,
+                                             const QString& metaJson) {
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
-    if (!m_db.isOpen() || sid.isEmpty() || key.isEmpty()) return;
+    if (!m_db.isOpen() || sid.isEmpty() || key.isEmpty())
+        return;
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     const qint64 cutoff = now - (qint64(30) * 86400);
     QSqlQuery q(m_db);
     q.prepare("INSERT OR REPLACE INTO global_play_history "
-              "(service_id, item_key, title, subtitle, thumbnail_url, meta_json, played_at) "
+              "(service_id, item_key, title, subtitle, thumbnail_url, "
+              "meta_json, played_at) "
               "VALUES (?, ?, ?, ?, ?, ?, ?)");
     q.addBindValue(sid);
     q.addBindValue(key);
@@ -612,19 +706,21 @@ void FollowedChannelsDb::recordGlobalHistory(const QString &serviceId, const QSt
     prune.exec();
 }
 
-void FollowedChannelsDb::removeGlobalHistoryItem(const QString &serviceId, const QString &itemKey)
-{
-    if (!m_db.isOpen()) return;
+void FollowedChannelsDb::removeGlobalHistoryItem(const QString& serviceId,
+                                                 const QString& itemKey) {
+    if (!m_db.isOpen())
+        return;
     QSqlQuery q(m_db);
-    q.prepare("DELETE FROM global_play_history WHERE service_id = ? AND item_key = ?");
+    q.prepare("DELETE FROM global_play_history WHERE service_id = ? AND "
+              "item_key = ?");
     q.addBindValue(serviceId.trimmed());
     q.addBindValue(itemKey.trimmed());
     q.exec();
 }
 
-void FollowedChannelsDb::clearGlobalHistory()
-{
-    if (!m_db.isOpen()) return;
+void FollowedChannelsDb::clearGlobalHistory() {
+    if (!m_db.isOpen())
+        return;
     QSqlQuery q(m_db);
     q.exec("DELETE FROM global_play_history");
 }

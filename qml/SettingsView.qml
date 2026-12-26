@@ -45,17 +45,29 @@ RowLayout {
         width: 460
         title: "Select Data to Export"
         standardButtons: Dialog.Ok | Dialog.Cancel
-        background: Rectangle { color: "#0f172a"; border.color: "#475569"; border.width: 1; radius: 10 }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
         onOpened: {
             var defs = playerController.exportSectionDefinitions();
             var list = [];
-            for (var i = 0; i < defs.length; i++) list.push(defs[i].id);
+            for (var i = 0; i < defs.length; i++)
+                list.push(defs[i].id);
             root.pendingExportSections = list;
         }
         onAccepted: exportJsonDialog.open()
         contentItem: ColumnLayout {
             spacing: 6
-            Text { text: "Choose which sections to include in the JSON backup:"; color: "#94a3b8"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Text {
+                text: "Choose which sections to include in the JSON backup:"
+                color: "#94a3b8"
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
             RowLayout {
                 spacing: 8
                 Button {
@@ -64,7 +76,8 @@ RowLayout {
                     onClicked: {
                         var defs = playerController.exportSectionDefinitions();
                         var list = [];
-                        for (var i = 0; i < defs.length; i++) list.push(defs[i].id);
+                        for (var i = 0; i < defs.length; i++)
+                            list.push(defs[i].id);
                         root.pendingExportSections = list;
                     }
                 }
@@ -82,8 +95,10 @@ RowLayout {
                     onToggled: {
                         var arr = root.pendingExportSections.slice();
                         var idx = arr.indexOf(modelData.id);
-                        if (checked && idx === -1) arr.push(modelData.id);
-                        if (!checked && idx !== -1) arr.splice(idx, 1);
+                        if (checked && idx === -1)
+                            arr.push(modelData.id);
+                        if (!checked && idx !== -1)
+                            arr.splice(idx, 1);
                         root.pendingExportSections = arr;
                     }
                     contentItem: Text {
@@ -105,7 +120,12 @@ RowLayout {
         width: 480
         title: "Select Data to Import"
         standardButtons: Dialog.Ok | Dialog.Cancel
-        background: Rectangle { color: "#0f172a"; border.color: "#475569"; border.width: 1; radius: 10 }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
         onAccepted: {
             if (root.pendingImportFileUrl.length > 0 && root.pendingImportSections.length > 0) {
                 root.setFeedback(playerController.importConfigJsonSelected(root.pendingImportFileUrl, root.pendingImportSections));
@@ -131,8 +151,10 @@ RowLayout {
                     onToggled: {
                         var arr = root.pendingImportSections.slice();
                         var idx = arr.indexOf(modelData.id);
-                        if (checked && idx === -1) arr.push(modelData.id);
-                        if (!checked && idx !== -1) arr.splice(idx, 1);
+                        if (checked && idx === -1)
+                            arr.push(modelData.id);
+                        if (!checked && idx !== -1)
+                            arr.splice(idx, 1);
                         root.pendingImportSections = arr;
                     }
                     contentItem: Text {
@@ -166,7 +188,8 @@ RowLayout {
             var items = playerController.inspectImportJsonSections(url);
             var selected = [];
             for (var i = 0; i < items.length; i++) {
-                if (items[i].available === true) selected.push(items[i].id);
+                if (items[i].available === true)
+                    selected.push(items[i].id);
             }
             root.pendingImportFileUrl = url;
             root.importSectionItems = items;
@@ -201,7 +224,11 @@ RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
                 Layout.bottomMargin: 6
-                Text { text: "⚙"; color: "#cbd5e1"; font.pixelSize: 16 }
+                Text {
+                    text: "⚙"
+                    color: "#cbd5e1"
+                    font.pixelSize: 16
+                }
                 Text {
                     text: "Settings"
                     color: "#f8fafc"
@@ -213,15 +240,35 @@ RowLayout {
             Repeater {
                 model: {
                     var items = [
-                        { id: "general", label: "General", icon: "🗄" },
-                        { id: "services", label: "Services", icon: "🧩" },
-                        { id: "youtube", label: "YouTube", icon: "▶" }
+                        {
+                            id: "general",
+                            label: "General",
+                            icon: "🗄"
+                        },
+                        {
+                            id: "services",
+                            label: "Services",
+                            icon: "🧩"
+                        },
+                        {
+                            id: "youtube",
+                            label: "YouTube",
+                            icon: "▶"
+                        }
                     ];
                     if (playerController.difmEnabled) {
-                        items.push({ id: "difm", label: "AudioAddict", icon: "♪" });
+                        items.push({
+                            id: "difm",
+                            label: "AudioAddict",
+                            icon: "♪"
+                        });
                     }
                     if (localAudioService.enabled) {
-                        items.push({ id: "localaudio", label: "Local Audio", icon: "♫" });
+                        items.push({
+                            id: "localaudio",
+                            label: "Local Audio",
+                            icon: "♫"
+                        });
                     }
                     return items;
                 }
@@ -231,12 +278,8 @@ RowLayout {
                     height: 38
                     radius: 8
                     property bool isActive: root.activeSection === modelData.id
-                    color: isActive
-                           ? (modelData.id === "youtube" ? "#450a0a" : (modelData.id === "difm" ? "#0c4a6e" : (modelData.id === "localaudio" ? "#3b0764" : "#1e3a8a")))
-                           : (navMouse.containsMouse ? "#1e293b" : "transparent")
-                    border.color: isActive
-                                  ? (modelData.id === "youtube" ? "#ef4444" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : "#3b82f6")))
-                                  : "transparent"
+                    color: isActive ? (modelData.id === "youtube" ? "#450a0a" : (modelData.id === "difm" ? "#0c4a6e" : (modelData.id === "localaudio" ? "#3b0764" : "#1e3a8a"))) : (navMouse.containsMouse ? "#1e293b" : "transparent")
+                    border.color: isActive ? (modelData.id === "youtube" ? "#ef4444" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : "#3b82f6"))) : "transparent"
                     border.width: isActive ? 1 : 0
 
                     RowLayout {
@@ -268,7 +311,9 @@ RowLayout {
                 }
             }
 
-            Item { Layout.fillHeight: true }
+            Item {
+                Layout.fillHeight: true
+            }
         }
     }
 
@@ -291,7 +336,9 @@ RowLayout {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 18
 
-                Item { height: 12 }
+                Item {
+                    height: 12
+                }
 
                 // ============ GENERAL SETTINGS PAGE ============
                 ColumnLayout {
@@ -473,9 +520,7 @@ RowLayout {
                                 leftPadding: 14
                                 rightPadding: 14
                                 background: Rectangle {
-                                    color: playerController.isTestMode
-                                           ? (parent.hovered ? "#854d0e" : "#422006")
-                                           : (parent.hovered ? "#334155" : "#1e293b")
+                                    color: playerController.isTestMode ? (parent.hovered ? "#854d0e" : "#422006") : (parent.hovered ? "#334155" : "#1e293b")
                                     border.color: playerController.isTestMode ? "#eab308" : "#475569"
                                     border.width: 1
                                     radius: 6
@@ -839,7 +884,12 @@ RowLayout {
                                 Layout.fillWidth: true
                                 opacity: localAudioService.enabled ? 1.0 : 0.45
                                 spacing: 2
-                                Text { text: "Local Audio"; color: "#f8fafc"; font.pixelSize: 15; font.bold: true }
+                                Text {
+                                    text: "Local Audio"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
                                 Text {
                                     text: "Browse and play local audio files with embedded TagLib tags and album art"
                                     color: "#94a3b8"
@@ -924,9 +974,7 @@ RowLayout {
                             }
 
                             Text {
-                                text: playerController.isSignedIn
-                                      ? "Signed in via imported YouTube cookies. Saved locally for subscriptions, progress checks, and yt-dlp."
-                                      : "Sign in using your system default browser, then click \"Import from Browser\" (uses yt-dlp) or import a Netscape cookies.txt file."
+                                text: playerController.isSignedIn ? "Signed in via imported YouTube cookies. Saved locally for subscriptions, progress checks, and yt-dlp." : "Sign in using your system default browser, then click \"Import from Browser\" (uses yt-dlp) or import a Netscape cookies.txt file."
                                 color: "#94a3b8"
                                 font.pixelSize: 12
                                 wrapMode: Text.WordWrap
@@ -1019,8 +1067,17 @@ RowLayout {
                                         id: siRow
                                         anchors.centerIn: parent
                                         spacing: 6
-                                        Text { text: "✓"; color: "#6ee7b7"; font.bold: true }
-                                        Text { text: "Signed In"; color: "#6ee7b7"; font.pixelSize: 12; font.bold: true }
+                                        Text {
+                                            text: "✓"
+                                            color: "#6ee7b7"
+                                            font.bold: true
+                                        }
+                                        Text {
+                                            text: "Signed In"
+                                            color: "#6ee7b7"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                        }
                                     }
                                 }
 
@@ -1072,8 +1129,7 @@ RowLayout {
                             }
 
                             Text {
-                                text: "Active version: " + (playerController.ytdlpVersion || "checking...")
-                                      + (playerController.ytdlpPath.length > 0 ? "  (" + playerController.ytdlpPath + ")" : "")
+                                text: "Active version: " + (playerController.ytdlpVersion || "checking...") + (playerController.ytdlpPath.length > 0 ? "  (" + playerController.ytdlpPath + ")" : "")
                                 color: "#94a3b8"
                                 font.pixelSize: 12
                                 wrapMode: Text.WrapAnywhere
@@ -1165,21 +1221,46 @@ RowLayout {
                                     id: maxQualityCombo
                                     implicitWidth: 190
                                     model: [
-                                        { id: "auto", label: "Auto (No Limit)" },
-                                        { id: "hd2160", label: "2160p (4K)" },
-                                        { id: "hd1440", label: "1440p (2K)" },
-                                        { id: "hd1080", label: "1080p HD" },
-                                        { id: "hd720", label: "720p HD" },
-                                        { id: "large", label: "480p" },
-                                        { id: "medium", label: "360p" },
-                                        { id: "small", label: "240p" }
+                                        {
+                                            id: "auto",
+                                            label: "Auto (No Limit)"
+                                        },
+                                        {
+                                            id: "hd2160",
+                                            label: "2160p (4K)"
+                                        },
+                                        {
+                                            id: "hd1440",
+                                            label: "1440p (2K)"
+                                        },
+                                        {
+                                            id: "hd1080",
+                                            label: "1080p HD"
+                                        },
+                                        {
+                                            id: "hd720",
+                                            label: "720p HD"
+                                        },
+                                        {
+                                            id: "large",
+                                            label: "480p"
+                                        },
+                                        {
+                                            id: "medium",
+                                            label: "360p"
+                                        },
+                                        {
+                                            id: "small",
+                                            label: "240p"
+                                        }
                                     ]
                                     textRole: "label"
                                     valueRole: "id"
                                     currentIndex: {
                                         var q = playerController.maxVideoQuality;
                                         for (var i = 0; i < model.length; i++) {
-                                            if (model[i].id === q) return i;
+                                            if (model[i].id === q)
+                                                return i;
                                         }
                                         return 0;
                                     }
@@ -1236,19 +1317,56 @@ RowLayout {
                                     implicitWidth: 118
                                     implicitHeight: 32
                                     model: [
-                                        { days: 7, label: "Last 7 days" },
-                                        { days: 14, label: "Last 14 days" },
-                                        { days: 30, label: "Last 30 days" },
-                                        { days: 60, label: "Last 60 days" },
-                                        { days: 90, label: "Last 90 days" },
-                                        { days: 180, label: "Last 6 months" },
-                                        { days: 365, label: "Last 1 year" }
+                                        {
+                                            days: 7,
+                                            label: "Last 7 days"
+                                        },
+                                        {
+                                            days: 14,
+                                            label: "Last 14 days"
+                                        },
+                                        {
+                                            days: 30,
+                                            label: "Last 30 days"
+                                        },
+                                        {
+                                            days: 60,
+                                            label: "Last 60 days"
+                                        },
+                                        {
+                                            days: 90,
+                                            label: "Last 90 days"
+                                        },
+                                        {
+                                            days: 180,
+                                            label: "Last 6 months"
+                                        },
+                                        {
+                                            days: 365,
+                                            label: "Last 1 year"
+                                        }
                                     ]
                                     textRole: "label"
                                     valueRole: "days"
                                     currentIndex: 2
-                                    background: Rectangle { color: "#1e293b"; border.color: "#334155"; border.width: 1; radius: 6 }
-                                    contentItem: Text { leftPadding: 10; text: historyDaysCombo.displayText; color: "#e2e8f0"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter }
+                                    background: Rectangle {
+                                        color: "#1e293b"
+                                        border.color: "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: TextInput {
+                                        leftPadding: 10
+                                        rightPadding: 24
+                                        text: historyDaysCombo.displayText
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 12
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        readOnly: true
+                                        enabled: false
+                                        selectByMouse: false
+                                        clip: true
+                                    }
                                 }
                             }
 
@@ -1323,7 +1441,9 @@ RowLayout {
                                     onClicked: playerController.scanBrowserHistory("chrome", historyDaysCombo.currentValue)
                                 }
 
-                                Item { Layout.fillWidth: true }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
 
                                 Button {
                                     visible: playerController.browserHistoryResults.length > 0
@@ -1800,9 +1920,7 @@ RowLayout {
                                     leftPadding: 14
                                     rightPadding: 14
                                     background: Rectangle {
-                                        color: localAudioService.fetchingArt
-                                               ? (parent.hovered ? "#991b1b" : "#7f1d1d")
-                                               : (parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a")
+                                        color: localAudioService.fetchingArt ? (parent.hovered ? "#991b1b" : "#7f1d1d") : (parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a")
                                         border.color: localAudioService.fetchingArt ? "#ef4444" : (parent.enabled ? "#475569" : "#334155")
                                         border.width: 1
                                         radius: 6
@@ -1824,7 +1942,35 @@ RowLayout {
                                     }
                                 }
 
-                                Item { Layout.fillWidth: true }
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+
+                                Button {
+                                    text: "Reset All Progress"
+                                    enabled: localAudioService.totalTrackCount > 0
+                                    implicitHeight: 34
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.enabled ? (parent.hovered ? "#334155" : "#1e293b") : "#0f172a"
+                                        border.color: parent.enabled ? "#475569" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: parent.enabled ? "#e2e8f0" : "#64748b"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: {
+                                        localAudioService.resetAllTrackProgress();
+                                        root.setFeedback("Reset saved playback progress for all Local Audio tracks.");
+                                    }
+                                }
 
                                 Button {
                                     text: "Remove All Tracks"
@@ -2025,9 +2171,7 @@ RowLayout {
                                             Layout.fillWidth: true
                                         }
                                         Text {
-                                            text: localAudioService.scanProgressTotal > 0
-                                                  ? (localAudioService.scanProgressCurrent + " / " + localAudioService.scanProgressTotal)
-                                                  : "Discovering..."
+                                            text: localAudioService.scanProgressTotal > 0 ? (localAudioService.scanProgressCurrent + " / " + localAudioService.scanProgressTotal) : "Discovering..."
                                             color: "#c4b5fd"
                                             font.pixelSize: 11
                                             font.family: "Monospace"
@@ -2176,7 +2320,9 @@ RowLayout {
                     Layout.fillWidth: true
                 }
 
-                Item { height: 24 }
+                Item {
+                    height: 24
+                }
             }
         }
     }

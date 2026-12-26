@@ -47,18 +47,12 @@ RowLayout {
             }
             onTriggered: {
                 if (fcChannelContextMenu.targetChannel) {
-                    tagChannelDialog.openForChannel(
-                        fcChannelContextMenu.targetChannel.id,
-                        fcChannelContextMenu.targetChannel.title,
-                        fcChannelContextMenu.targetChannel.tags || [],
-                        fcChannelContextMenu.targetChannel.excludeFromLatest === true);
+                    tagChannelDialog.openForChannel(fcChannelContextMenu.targetChannel.id, fcChannelContextMenu.targetChannel.title, fcChannelContextMenu.targetChannel.tags || [], fcChannelContextMenu.targetChannel.excludeFromLatest === true);
                 }
             }
         }
         MenuItem {
-            text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true)
-                  ? "Remove from High Volume"
-                  : "Mark as High Volume"
+            text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true) ? "Remove from High Volume" : "Mark as High Volume"
             contentItem: Text {
                 text: parent.text
                 color: "#f8fafc"
@@ -72,9 +66,7 @@ RowLayout {
             }
             onTriggered: {
                 if (fcChannelContextMenu.targetChannel) {
-                    playerController.setChannelHighVolume(
-                        fcChannelContextMenu.targetChannel.id,
-                        fcChannelContextMenu.targetChannel.highVolume !== true);
+                    playerController.setChannelHighVolume(fcChannelContextMenu.targetChannel.id, fcChannelContextMenu.targetChannel.highVolume !== true);
                 }
             }
         }
@@ -88,7 +80,12 @@ RowLayout {
         color: "#0f172a"
         border.color: "#1e293b"
         border.width: 1
-        Behavior on Layout.preferredWidth { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        Behavior on Layout.preferredWidth {
+            NumberAnimation {
+                duration: 150
+                easing.type: Easing.OutCubic
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -177,9 +174,7 @@ RowLayout {
                 MenuSeparator {}
                 Menu {
                     id: tagFilterSubMenu
-                    title: playerController.selectedTag.length > 0
-                           ? ("Tag: " + playerController.selectedTag)
-                           : "Tag: All"
+                    title: playerController.selectedTag.length > 0 ? ("Tag: " + playerController.selectedTag) : "Tag: All"
 
                     MenuItem {
                         text: "All"
@@ -196,10 +191,10 @@ RowLayout {
                             checked: playerController.selectedTag.toLowerCase() === (modelData || "").toLowerCase()
                             onTriggered: playerController.setSelectedTag(modelData)
                         }
-                        onObjectAdded: function(index, object) {
+                        onObjectAdded: function (index, object) {
                             tagFilterSubMenu.insertItem(index + 1, object);
                         }
-                        onObjectRemoved: function(index, object) {
+                        onObjectRemoved: function (index, object) {
                             tagFilterSubMenu.removeItem(object);
                         }
                     }
@@ -273,7 +268,7 @@ RowLayout {
                 maximumFlickVelocity: 6000
                 WheelHandler {
                     target: parent
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var lv = parent;
                         var maxY = Math.max(0, lv.contentHeight - lv.height);
                         var delta = event.angleDelta.y * 2.2;
@@ -290,7 +285,7 @@ RowLayout {
                     channelsListView.contentY = Math.max(0, Math.min(maxY, channelsListView.contentY + direction * step));
                 }
 
-                Keys.onPressed: function(event) {
+                Keys.onPressed: function (event) {
                     if (event.key === Qt.Key_PageDown) {
                         channelsListView.pageScroll(1);
                         event.accepted = true;
@@ -303,9 +298,10 @@ RowLayout {
                 WheelHandler {
                     target: null
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var maxY = Math.max(0, channelsListView.contentHeight - channelsListView.height);
-                        if (maxY <= 0) return;
+                        if (maxY <= 0)
+                            return;
                         var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 110.0;
                         channelsListView.contentY = Math.max(0, Math.min(maxY, channelsListView.contentY - dy));
                         event.accepted = true;
@@ -321,21 +317,25 @@ RowLayout {
                 function firstRealIndex() {
                     var list = playerController.followedChannels;
                     for (var i = 0; i < list.length; i++) {
-                        if (list[i].isPseudo !== true) return i;
+                        if (list[i].isPseudo !== true)
+                            return i;
                     }
                     return list.length;
                 }
 
                 function updateDragTarget() {
-                    if (dragChannelId.length === 0) return;
+                    if (dragChannelId.length === 0)
+                        return;
                     var minIdx = firstRealIndex();
                     var contentYPos = channelsListView.contentY + dragPointerY;
                     var idx = channelsListView.indexAt(10, Math.max(0, Math.min(channelsListView.contentHeight - 1, contentYPos)));
                     if (idx === -1) {
                         idx = (contentYPos < 96) ? minIdx : (channelsListView.count - 1);
                     }
-                    if (idx < minIdx) idx = minIdx;
-                    if (idx >= channelsListView.count) idx = channelsListView.count - 1;
+                    if (idx < minIdx)
+                        idx = minIdx;
+                    if (idx >= channelsListView.count)
+                        idx = channelsListView.count - 1;
                     dragTargetIndex = idx;
                 }
 
@@ -358,7 +358,8 @@ RowLayout {
                     onTriggered: {
                         var edgeZone = 44;
                         var maxScroll = Math.max(0, channelsListView.contentHeight - channelsListView.height);
-                        if (maxScroll <= 0) return;
+                        if (maxScroll <= 0)
+                            return;
                         var y = channelsListView.dragPointerY;
                         if (y < edgeZone) {
                             var factorTop = Math.min(1.0, (edgeZone - y) / edgeZone);
@@ -425,8 +426,16 @@ RowLayout {
                         radius: 3
                         color: chScrollBar.pressed ? "#60a5fa" : (chScrollBar.hovered ? "#94a3b8" : "#475569")
                         opacity: chScrollBar.active ? 0.95 : 0.45
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 150
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 120
+                            }
+                        }
                     }
                 }
 
@@ -436,10 +445,7 @@ RowLayout {
                     property bool isPseudo: modelData.isPseudo === true
                     property bool isSelected: playerController.selectedChannelId === modelData.id
                     property bool isDraggingThis: channelsListView.dragChannelId === modelData.id
-                    property bool isDropTarget: !isPseudo
-                                                && channelsListView.dragChannelId.length > 0
-                                                && channelsListView.dragTargetIndex === index
-                                                && channelsListView.dragFromIndex !== index
+                    property bool isDropTarget: !isPseudo && channelsListView.dragChannelId.length > 0 && channelsListView.dragTargetIndex === index && channelsListView.dragFromIndex !== index
                     property bool isExcluded: modelData.excludeFromLatest === true
                     property bool isHighVolume: modelData.highVolume === true
                     property bool isFirstRealChannel: !isPseudo && index > 0 && channelsListView.model[index - 1] && channelsListView.model[index - 1].isPseudo === true
@@ -448,16 +454,8 @@ RowLayout {
                     height: root.compactMode ? (isPseudo ? 32 : 46) : (isPseudo ? 32 : (chTags.length > 0 ? 64 : 52))
                     radius: 8
                     opacity: isDraggingThis ? 0.35 : 1.0
-                    color: isSelected
-                           ? (isPseudo ? "#450a0a" : "#7f1d1d")
-                           : (chRowMouse.containsMouse || editBtn.hovered || chMoreBtn.hovered || dragHandleMouse.containsMouse
-                              ? "#1e293b"
-                              : "transparent")
-                    border.color: isDropTarget
-                                  ? "#60a5fa"
-                                  : (isSelected
-                                     ? (isPseudo ? "#f87171" : "#ef4444")
-                                     : "transparent")
+                    color: isSelected ? (isPseudo ? "#450a0a" : "#7f1d1d") : (chRowMouse.containsMouse || editBtn.hovered || chMoreBtn.hovered || dragHandleMouse.containsMouse ? "#1e293b" : "transparent")
+                    border.color: isDropTarget ? "#60a5fa" : (isSelected ? (isPseudo ? "#f87171" : "#ef4444") : "transparent")
                     border.width: (isDropTarget || isSelected) ? 1 : 0
 
                     // Thin separator between pseudo channels and actual channels
@@ -499,9 +497,7 @@ RowLayout {
 
                     ToolTip.visible: root.compactMode && (isPseudo ? chRowMouse.containsMouse : chDelegate.compactTooltipShown)
                     ToolTip.delay: isPseudo ? 250 : 0
-                    ToolTip.text: isPseudo
-                                  ? ((modelData.title || "") + ((modelData.lastPublishedLabel || "").length > 0 ? ("\n" + modelData.lastPublishedLabel) : ""))
-                                  : (modelData.title || "")
+                    ToolTip.text: isPseudo ? ((modelData.title || "") + ((modelData.lastPublishedLabel || "").length > 0 ? ("\n" + modelData.lastPublishedLabel) : "")) : (modelData.title || "")
 
                     MouseArea {
                         id: chRowMouse
@@ -525,7 +521,7 @@ RowLayout {
                             compactHoverTimer.stop();
                             chDelegate.compactTooltipShown = false;
                         }
-                        onClicked: function(mouse) {
+                        onClicked: function (mouse) {
                             if (mouse.button === Qt.RightButton && !isPseudo) {
                                 fcChannelContextMenu.targetChannel = modelData;
                                 fcChannelContextMenu.popup();
@@ -551,9 +547,7 @@ RowLayout {
                             Text {
                                 anchors.centerIn: parent
                                 text: "⋮⋮"
-                                color: dragHandleMouse.containsMouse || chDelegate.isDraggingThis
-                                       ? "#93c5fd"
-                                       : "#64748b"
+                                color: dragHandleMouse.containsMouse || chDelegate.isDraggingThis ? "#93c5fd" : "#64748b"
                                 font.pixelSize: 12
                                 font.bold: true
                             }
@@ -564,7 +558,7 @@ RowLayout {
                                 hoverEnabled: true
                                 preventStealing: true
                                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                onPressed: function(mouse) {
+                                onPressed: function (mouse) {
                                     channelsListView.dragChannelId = modelData.id;
                                     channelsListView.dragChannelTitle = modelData.title || "";
                                     channelsListView.dragFromIndex = index;
@@ -572,8 +566,9 @@ RowLayout {
                                     var pt = mapToItem(channelsListView, mouse.x, mouse.y);
                                     channelsListView.dragPointerY = pt.y;
                                 }
-                                onPositionChanged: function(mouse) {
-                                    if (!pressed) return;
+                                onPositionChanged: function (mouse) {
+                                    if (!pressed)
+                                        return;
                                     var pt = mapToItem(channelsListView, mouse.x, mouse.y);
                                     channelsListView.dragPointerY = pt.y;
                                     channelsListView.updateDragTarget();
@@ -598,12 +593,7 @@ RowLayout {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: parent.isFavPseudo ? "★"
-                                      : (parent.isHistPseudo ? "↺"
-                                      : (parent.isSearchPseudo ? "⌕"
-                                      : (parent.isHighVolPseudo ? "≋"
-                                      : (isPseudo ? "◷"
-                                      : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?")))))
+                                text: parent.isFavPseudo ? "★" : (parent.isHistPseudo ? "↺" : (parent.isSearchPseudo ? "⌕" : (parent.isHighVolPseudo ? "≋" : (isPseudo ? "◷" : (modelData.title ? modelData.title.charAt(0).toUpperCase() : "?")))))
                                 color: isPseudo ? (isSelected ? "#f8fafc" : "#94a3b8") : "#f8fafc"
                                 font.bold: true
                                 font.pixelSize: isPseudo ? (parent.isSearchPseudo ? 15 : 13) : 13
@@ -656,13 +646,18 @@ RowLayout {
 
                             Text {
                                 property string subMeta: {
-                                    if (isPseudo) return "";
+                                    if (isPseudo)
+                                        return "";
                                     var parts = [];
                                     var lp = modelData.lastPublishedLabel || "";
-                                    if (lp.length > 0) parts.push("Last: " + lp);
-                                    else if ((modelData.subscribers || "").length > 0) parts.push(modelData.subscribers);
-                                    if (chDelegate.isHighVolume) parts.push("High Vol");
-                                    if (chDelegate.isExcluded) parts.push("Muted from Latest");
+                                    if (lp.length > 0)
+                                        parts.push("Last: " + lp);
+                                    else if ((modelData.subscribers || "").length > 0)
+                                        parts.push(modelData.subscribers);
+                                    if (chDelegate.isHighVolume)
+                                        parts.push("High Vol");
+                                    if (chDelegate.isExcluded)
+                                        parts.push("Muted from Latest");
                                     return parts.join(" • ");
                                 }
                                 visible: subMeta.length > 0
@@ -710,11 +705,7 @@ RowLayout {
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                                onClicked: tagChannelDialog.openForChannel(
-                                               modelData.id,
-                                               modelData.title,
-                                               chDelegate.chTags,
-                                               chDelegate.isExcluded)
+                                onClicked: tagChannelDialog.openForChannel(modelData.id, modelData.title, chDelegate.chTags, chDelegate.isExcluded)
                             }
 
                             Button {
@@ -791,7 +782,11 @@ RowLayout {
                 radius: 1
                 color: resizeMouse.containsMouse || resizeMouse.pressed ? "#38bdf8" : "#1e293b"
                 opacity: resizeMouse.containsMouse || resizeMouse.pressed ? 0.85 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 120
+                    }
+                }
             }
 
             MouseArea {
@@ -801,12 +796,13 @@ RowLayout {
                 cursorShape: Qt.SplitHCursor
                 property real startX: 0
                 property real startW: 0
-                onPressed: function(mouse) {
+                onPressed: function (mouse) {
                     startX = mapToItem(root, mouse.x, mouse.y).x;
                     startW = videosPane.Layout.preferredWidth;
                 }
-                onPositionChanged: function(mouse) {
-                    if (!pressed) return;
+                onPositionChanged: function (mouse) {
+                    if (!pressed)
+                        return;
                     var curX = mapToItem(root, mouse.x, mouse.y).x;
                     var nextW = startW + (curX - startX);
                     videosPane.Layout.preferredWidth = Math.max(240, Math.min(640, nextW));
@@ -828,9 +824,7 @@ RowLayout {
                 property bool isSearchChannel: playerController.selectedChannelId === playerController.searchChannelId
                 property string selectedTitle: {
                     if (isSearchChannel) {
-                        return playerController.videoSearchActive
-                               ? ("Search: " + playerController.videoSearchQuery)
-                               : "YouTube Search";
+                        return playerController.videoSearchActive ? ("Search: " + playerController.videoSearchQuery) : "YouTube Search";
                     }
                     var list = playerController.followedChannels;
                     for (var i = 0; i < list.length; i++) {
@@ -884,9 +878,7 @@ RowLayout {
                     id: videoSearchField
                     Layout.fillWidth: true
                     implicitHeight: 30
-                    placeholderText: ytSearchBarRow.isGlobalSearch
-                                     ? "Search all of YouTube..."
-                                     : "Filter videos in this channel..."
+                    placeholderText: ytSearchBarRow.isGlobalSearch ? "Search all of YouTube..." : "Filter videos in this channel..."
                     color: "#f8fafc"
                     placeholderTextColor: "#64748b"
                     font.pixelSize: 12
@@ -979,23 +971,15 @@ RowLayout {
             }
 
             Text {
-                visible: ytSearchBarRow.isGlobalSearch
-                         ? (playerController.videoSearchLoading && playerController.videoSearchResults.length === 0)
-                         : (playerController.channelVideosLoading && playerController.channelVideos.length === 0)
+                visible: ytSearchBarRow.isGlobalSearch ? (playerController.videoSearchLoading && playerController.videoSearchResults.length === 0) : (playerController.channelVideosLoading && playerController.channelVideos.length === 0)
                 text: ytSearchBarRow.isGlobalSearch ? "Searching YouTube..." : "Loading videos..."
                 color: "#ef4444"
                 font.pixelSize: 12
             }
 
             Text {
-                visible: ytSearchBarRow.isGlobalSearch
-                         ? (!playerController.videoSearchLoading && playerController.videoSearchResults.length === 0)
-                         : (!playerController.channelVideosLoading && videosListView.count === 0)
-                text: ytSearchBarRow.isGlobalSearch
-                      ? (playerController.videoSearchActive ? "No videos found." : "Type a query and press Enter to search YouTube.")
-                      : (playerController.followedChannelCount === 0
-                         ? "Follow channels using the + button to see latest videos."
-                         : (playerController.selectedChannelId ? "No matching videos found." : "Select a channel on the left."))
+                visible: ytSearchBarRow.isGlobalSearch ? (!playerController.videoSearchLoading && playerController.videoSearchResults.length === 0) : (!playerController.channelVideosLoading && videosListView.count === 0)
+                text: ytSearchBarRow.isGlobalSearch ? (playerController.videoSearchActive ? "No videos found." : "Type a query and press Enter to search YouTube.") : (playerController.followedChannelCount === 0 ? "Follow channels using the + button to see latest videos." : (playerController.selectedChannelId ? "No matching videos found." : "Select a channel on the left."))
                 color: "#64748b"
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
@@ -1015,7 +999,8 @@ RowLayout {
                     }
                     var list = playerController.channelVideos;
                     var q = (playerController.channelVideoFilter || "").trim().toLowerCase();
-                    if (q.length === 0) return list;
+                    if (q.length === 0)
+                        return list;
                     var out = [];
                     for (var i = 0; i < list.length; i++) {
                         var item = list[i];
@@ -1032,7 +1017,7 @@ RowLayout {
                 maximumFlickVelocity: 6000
                 WheelHandler {
                     target: parent
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var lv = parent;
                         var maxY = Math.max(0, lv.contentHeight - lv.height);
                         var delta = event.angleDelta.y * 2.2;
@@ -1052,7 +1037,7 @@ RowLayout {
                     videosListView.contentY = Math.max(0, Math.min(maxY, videosListView.contentY + direction * step));
                 }
 
-                Keys.onPressed: function(event) {
+                Keys.onPressed: function (event) {
                     if (event.key === Qt.Key_PageDown) {
                         videosListView.pageScroll(1);
                         event.accepted = true;
@@ -1072,7 +1057,7 @@ RowLayout {
                         if (videosListView.preserveScrollOnNextUpdate) {
                             var targetY = videosListView.savedContentY;
                             videosListView.preserveScrollOnNextUpdate = false;
-                            Qt.callLater(function() {
+                            Qt.callLater(function () {
                                 var maxY = Math.max(0, videosListView.contentHeight - videosListView.height);
                                 videosListView.contentY = Math.max(0, Math.min(maxY, targetY));
                             });
@@ -1083,9 +1068,10 @@ RowLayout {
                 WheelHandler {
                     target: null
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var maxY = Math.max(0, videosListView.contentHeight - videosListView.height);
-                        if (maxY <= 0) return;
+                        if (maxY <= 0)
+                            return;
                         var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 130.0;
                         videosListView.contentY = Math.max(0, Math.min(maxY, videosListView.contentY - dy));
                         event.accepted = true;
@@ -1101,11 +1087,7 @@ RowLayout {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         enabled: !playerController.channelVideosLoading
-                        text: playerController.channelVideosLoading
-                              ? "Loading more..."
-                              : (playerController.remainingVideosCount > 0
-                                 ? ("More (" + Math.min(20, playerController.remainingVideosCount) + " of " + playerController.remainingVideosCount + " remaining)")
-                                 : "Load more videos...")
+                        text: playerController.channelVideosLoading ? "Loading more..." : (playerController.remainingVideosCount > 0 ? ("More (" + Math.min(20, playerController.remainingVideosCount) + " of " + playerController.remainingVideosCount + " remaining)") : "Load more videos...")
                         implicitHeight: 32
                         leftPadding: 16
                         rightPadding: 16
@@ -1146,15 +1128,24 @@ RowLayout {
                         radius: 3
                         color: vidScrollBar.pressed ? "#60a5fa" : (vidScrollBar.hovered ? "#94a3b8" : "#475569")
                         opacity: vidScrollBar.active ? 0.95 : 0.45
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 150
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 120
+                            }
+                        }
                     }
                 }
 
                 delegate: Rectangle {
                     width: Math.max(0, videosListView.width - 9)
-                    height: 92
+                    height: Math.max(92, infoCol.implicitHeight + 14)
                     radius: 8
+                    clip: true
                     property bool isCurrentPlaying: playerController.isCasting && playerController.videoId === modelData.videoId
                     property int watchedPct: modelData.percentWatched || 0
                     property int remoteWatchedPct: modelData.remotePercentWatched || 0
@@ -1268,8 +1259,9 @@ RowLayout {
                         // Thumbnail with Duration Badge & Watched Progress Bar
                         Rectangle {
                             id: thumbBox
-                            width: 124
-                            height: 72
+                            Layout.preferredWidth: 124
+                            Layout.preferredHeight: 72
+                            Layout.alignment: Qt.AlignVCenter
                             radius: 6
                             color: "#020617"
                             clip: true
@@ -1327,8 +1319,10 @@ RowLayout {
                         }
 
                         ColumnLayout {
+                            id: infoCol
                             spacing: 3
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             Layout.rightMargin: 28
 
                             Text {
@@ -1370,8 +1364,10 @@ RowLayout {
                                 property string durStr: modelData.duration || ""
                                 property string meta: {
                                     var parts = [];
-                                    if (dateStr.length > 0) parts.push("📅 " + dateStr);
-                                    if (durStr.length > 0) parts.push("⏱ " + durStr);
+                                    if (dateStr.length > 0)
+                                        parts.push("📅 " + dateStr);
+                                    if (durStr.length > 0)
+                                        parts.push("⏱ " + durStr);
                                     return parts.join(" • ");
                                 }
                                 visible: meta.length > 0

@@ -19,7 +19,8 @@ ApplicationWindow {
     property string activeService: playerController.youtubeEnabled ? "youtube" : (playerController.difmEnabled ? "difm" : "settings")
 
     function playGlobalHistoryItem(item, startTime) {
-        if (!item || !item.serviceId) return;
+        if (!item || !item.serviceId)
+            return;
         var sid = item.serviceId || "";
         if (sid === "youtube") {
             window.activeService = "youtube";
@@ -57,20 +58,30 @@ ApplicationWindow {
     }
 
     function aaAccentColor(netKey) {
-        if (netKey === "classicalradio") return "#facc15";
-        if (netKey === "radiotunes") return "#60a5fa";
-        if (netKey === "rockradio") return "#ef4444";
-        if (netKey === "jazzradio") return "#fb923c";
-        if (netKey === "zenradio") return "#2dd4bf";
+        if (netKey === "classicalradio")
+            return "#facc15";
+        if (netKey === "radiotunes")
+            return "#60a5fa";
+        if (netKey === "rockradio")
+            return "#ef4444";
+        if (netKey === "jazzradio")
+            return "#fb923c";
+        if (netKey === "zenradio")
+            return "#2dd4bf";
         return "#38bdf8"; // di.fm
     }
 
     function aaBgColor(netKey) {
-        if (netKey === "classicalradio") return "#3b2f0b";
-        if (netKey === "radiotunes") return "#102a56";
-        if (netKey === "rockradio") return "#450a0a";
-        if (netKey === "jazzradio") return "#3d1e07";
-        if (netKey === "zenradio") return "#0b3b39";
+        if (netKey === "classicalradio")
+            return "#3b2f0b";
+        if (netKey === "radiotunes")
+            return "#102a56";
+        if (netKey === "rockradio")
+            return "#450a0a";
+        if (netKey === "jazzradio")
+            return "#3d1e07";
+        if (netKey === "zenradio")
+            return "#0b3b39";
         return "#0b3a66"; // di.fm
     }
 
@@ -106,7 +117,7 @@ ApplicationWindow {
     // Fullscreen toggle on F11 / F, Play/Pause on Space, Exit fullscreen / Stop on Escape
     Item {
         focus: true
-        Keys.onPressed: function(event) {
+        Keys.onPressed: function (event) {
             if (event.key === Qt.Key_F11 || (event.key === Qt.Key_F && playerController.isCasting)) {
                 window.toggleFullscreen();
                 event.accepted = true;
@@ -128,119 +139,91 @@ ApplicationWindow {
     // Main Layout: Content row + persistent global bottom player bar
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: (window.visibility !== Window.FullScreen) ? 10 : 0
-        spacing: (window.visibility !== Window.FullScreen) ? 10 : 0
+        spacing: 0
 
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.margins: (window.visibility !== Window.FullScreen) ? 10 : 0
             spacing: (window.visibility !== Window.FullScreen) ? 10 : 0
 
-        // Services Sidebar (SS) — icon-only navigation rail
-        Rectangle {
-            id: servicesSidebar
-            visible: window.visibility !== Window.FullScreen
-            Layout.preferredWidth: 52
-            Layout.fillHeight: true
-            radius: 12
-            color: "#0f172a"
-            border.color: "#1e293b"
-            border.width: 1
+            // Services Sidebar (SS) — icon-only navigation rail
+            Rectangle {
+                id: servicesSidebar
+                visible: window.visibility !== Window.FullScreen
+                Layout.preferredWidth: 52
+                Layout.fillHeight: true
+                radius: 12
+                color: "#0f172a"
+                border.color: "#1e293b"
+                border.width: 1
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.topMargin: 10
-                anchors.bottomMargin: 10
-                spacing: 8
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 10
+                    spacing: 8
 
-                // App brand icon (packaging/flatpak/in.amachi.SckdIn.svg)
-                Item {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 34
-                    height: 34
+                    // App brand icon (packaging/flatpak/in.amachi.SckdIn.svg) — click to open About page
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 34
+                        height: 34
 
-                    Image {
-                        anchors.fill: parent
-                        source: playerController.appIconUrl
-                        fillMode: Image.PreserveAspectFit
-                        visible: source.toString().length > 0
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 8
-                        color: "#dc2626"
-                        visible: playerController.appIconUrl.length === 0
-                        SvgIcon {
-                            anchors.centerIn: parent
-                            iconName: "play-white"
-                            iconSize: 16
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 28
-                    height: 1
-                    color: "#1e293b"
-                }
-
-                // Service: YouTube
-                Item {
-                    visible: playerController.youtubeEnabled
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#ef4444"
-                        visible: window.activeService === "youtube"
-                    }
-
-                    Button {
-                        anchors.fill: parent
-                        ToolTip.visible: hovered
-                        ToolTip.text: "YouTube"
-                        ToolTip.delay: 900
-                        background: Rectangle {
-                            color: window.activeService === "youtube"
-                                   ? "#450a0a"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "youtube" ? "#dc2626" : "transparent"
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            radius: 10
+                            color: window.activeService === "about" ? "#3b0764" : (brandMouse.containsMouse ? "#1e293b" : "transparent")
+                            border.color: window.activeService === "about" ? "#a78bfa" : "transparent"
                             border.width: 1
-                            radius: 9
                         }
-                        contentItem: Item {
+
+                        Image {
+                            anchors.fill: parent
+                            source: playerController.appIconUrl
+                            fillMode: Image.PreserveAspectFit
+                            visible: source.toString().length > 0
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 8
+                            color: "#dc2626"
+                            visible: playerController.appIconUrl.length === 0
                             SvgIcon {
                                 anchors.centerIn: parent
-                                iconName: "youtube-play"
-                                iconSize: 18
+                                iconName: "play-white"
+                                iconSize: 16
                             }
                         }
-                        onClicked: window.activeService = "youtube"
-                    }
-                }
 
-                // Service Group: AudioAddict (each enabled station exported as a high-level service)
-                Repeater {
-                    model: serviceRegistry.audioAddictServices
-                    delegate: Item {
-                        visible: modelData.enabled === true
+                        MouseArea {
+                            id: brandMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: window.activeService = "about"
+                        }
+
+                        ToolTip.visible: brandMouse.containsMouse
+                        ToolTip.text: "About SckdIn"
+                        ToolTip.delay: 700
+                    }
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 28
+                        height: 1
+                        color: "#1e293b"
+                    }
+
+                    // Service: YouTube
+                    Item {
+                        visible: playerController.youtubeEnabled
                         Layout.alignment: Qt.AlignHCenter
                         width: 40
                         height: 38
-
-                        property bool isStationActive: window.activeService === "difm"
-                                                       && audioAddictService.activeNetworkKey === modelData.key
-                        property color stAccent: window.aaAccentColor(modelData.key)
-                        property color stBg: window.aaBgColor(modelData.key)
 
                         Rectangle {
                             anchors.left: parent.left
@@ -249,343 +232,390 @@ ApplicationWindow {
                             width: 3
                             height: 20
                             radius: 2
-                            color: stAccent
-                            visible: isStationActive
+                            color: "#ef4444"
+                            visible: window.activeService === "youtube"
                         }
 
                         Button {
                             anchors.fill: parent
                             ToolTip.visible: hovered
-                            ToolTip.text: modelData.name || "AudioAddict"
+                            ToolTip.text: "YouTube"
                             ToolTip.delay: 900
                             background: Rectangle {
-                                color: isStationActive
-                                       ? stBg
-                                       : (parent.hovered ? "#1e293b" : "transparent")
-                                border.color: isStationActive ? stAccent : "transparent"
+                                color: window.activeService === "youtube" ? "#450a0a" : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: window.activeService === "youtube" ? "#dc2626" : "transparent"
                                 border.width: 1
                                 radius: 9
                             }
                             contentItem: Item {
-                                Image {
-                                    id: railAaIcon
+                                SvgIcon {
                                     anchors.centerIn: parent
-                                    width: 24
-                                    height: 24
-                                    source: modelData.iconUrl || ""
-                                    fillMode: Image.PreserveAspectFit
-                                    visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
-                                }
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: railAaIcon.status !== Image.Ready
-                                    text: "♪"
-                                    color: isStationActive ? "#7dd3fc" : "#94a3b8"
-                                    font.pixelSize: 16
-                                    font.bold: true
+                                    iconName: "youtube-play"
+                                    iconSize: 18
                                 }
                             }
-                            onClicked: {
-                                audioAddictService.selectNetwork(modelData.key);
-                                window.activeService = "difm";
+                            onClicked: window.activeService = "youtube"
+                        }
+                    }
+
+                    // Service Group: AudioAddict (each enabled station exported as a high-level service)
+                    Repeater {
+                        model: serviceRegistry.audioAddictServices
+                        delegate: Item {
+                            visible: modelData.enabled === true
+                            Layout.alignment: Qt.AlignHCenter
+                            width: 40
+                            height: 38
+
+                            property bool isStationActive: window.activeService === "difm" && audioAddictService.activeNetworkKey === modelData.key
+                            property color stAccent: window.aaAccentColor(modelData.key)
+                            property color stBg: window.aaBgColor(modelData.key)
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.leftMargin: -6
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 3
+                                height: 20
+                                radius: 2
+                                color: stAccent
+                                visible: isStationActive
+                            }
+
+                            Button {
+                                anchors.fill: parent
+                                ToolTip.visible: hovered
+                                ToolTip.text: modelData.name || "AudioAddict"
+                                ToolTip.delay: 900
+                                background: Rectangle {
+                                    color: isStationActive ? stBg : (parent.hovered ? "#1e293b" : "transparent")
+                                    border.color: isStationActive ? stAccent : "transparent"
+                                    border.width: 1
+                                    radius: 9
+                                }
+                                contentItem: Item {
+                                    Image {
+                                        id: railAaIcon
+                                        anchors.centerIn: parent
+                                        width: 24
+                                        height: 24
+                                        source: modelData.iconUrl || ""
+                                        fillMode: Image.PreserveAspectFit
+                                        visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: railAaIcon.status !== Image.Ready
+                                        text: "♪"
+                                        color: isStationActive ? "#7dd3fc" : "#94a3b8"
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                    }
+                                }
+                                onClicked: {
+                                    audioAddictService.selectNetwork(modelData.key);
+                                    window.activeService = "difm";
+                                }
                             }
                         }
                     }
-                }
 
-                // Service Group: Local Audio
-                Item {
-                    visible: localAudioService.enabled
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
+                    // Service Group: Local Audio
+                    Item {
+                        visible: localAudioService.enabled
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 38
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#a78bfa"
-                        visible: window.activeService === "localaudio"
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: -6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 2
+                            color: "#a78bfa"
+                            visible: window.activeService === "localaudio"
+                        }
+
+                        Button {
+                            anchors.fill: parent
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Local Audio"
+                            ToolTip.delay: 900
+                            background: Rectangle {
+                                color: window.activeService === "localaudio" ? "#3b0764" : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: window.activeService === "localaudio" ? "#a78bfa" : "transparent"
+                                border.width: 1
+                                radius: 9
+                            }
+                            contentItem: Item {
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    iconName: "local-audio"
+                                    iconSize: 18
+                                }
+                            }
+                            onClicked: window.activeService = "localaudio"
+                        }
                     }
 
+                    Item {
+                        Layout.fillHeight: true
+                    }
+
+                    // Test mode indicator dot if active
+                    Rectangle {
+                        visible: playerController.isTestMode
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 10
+                        height: 10
+                        radius: 5
+                        color: "#facc15"
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: window.activeService = "settings"
+                            ToolTip.visible: containsMouse
+                            ToolTip.text: "Test Mode active (temporary empty DB)"
+                        }
+                    }
+
+                    // Global Back in History
                     Button {
-                        anchors.fill: parent
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 34
+                        enabled: globalHistory.canGoBack
                         ToolTip.visible: hovered
-                        ToolTip.text: "Local Audio"
-                        ToolTip.delay: 900
+                        ToolTip.text: "Back in Global History (Alt+Left)"
+                        ToolTip.delay: 700
                         background: Rectangle {
-                            color: window.activeService === "localaudio"
-                                   ? "#3b0764"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "localaudio" ? "#a78bfa" : "transparent"
-                            border.width: 1
+                            color: parent.hovered && parent.enabled ? "#1e293b" : "transparent"
                             radius: 9
+                            opacity: parent.enabled ? 1 : 0.35
                         }
                         contentItem: Item {
                             SvgIcon {
                                 anchors.centerIn: parent
-                                iconName: "local-audio"
+                                iconName: parent.parent.enabled ? "back" : "back-muted"
                                 iconSize: 18
                             }
                         }
-                        onClicked: window.activeService = "localaudio"
+                        onClicked: window.goBackGlobalHistory()
                     }
-                }
 
-                Item { Layout.fillHeight: true }
+                    // Mode: Recent / Global History
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 38
 
-                // Test mode indicator dot if active
-                Rectangle {
-                    visible: playerController.isTestMode
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 10
-                    height: 10
-                    radius: 5
-                    color: "#facc15"
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: window.activeService = "settings"
-                        ToolTip.visible: containsMouse
-                        ToolTip.text: "Test Mode active (temporary empty DB)"
-                    }
-                }
-
-                // Global Back in History
-                Button {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 34
-                    enabled: globalHistory.canGoBack
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Back in Global History (Alt+Left)"
-                    ToolTip.delay: 700
-                    background: Rectangle {
-                        color: parent.hovered && parent.enabled ? "#1e293b" : "transparent"
-                        radius: 9
-                        opacity: parent.enabled ? 1 : 0.35
-                    }
-                    contentItem: Item {
-                        SvgIcon {
-                            anchors.centerIn: parent
-                            iconName: parent.parent.enabled ? "back" : "back-muted"
-                            iconSize: 18
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: -6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 2
+                            color: "#38bdf8"
+                            visible: window.activeService === "history"
                         }
-                    }
-                    onClicked: window.goBackGlobalHistory()
-                }
 
-                // Mode: Recent / Global History
-                Item {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#38bdf8"
-                        visible: window.activeService === "history"
-                    }
-
-                    Button {
-                        anchors.fill: parent
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Recently Played"
-                        ToolTip.delay: 900
-                        background: Rectangle {
-                            color: window.activeService === "history"
-                                   ? "#0c4a6e"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "history" ? "#38bdf8" : "transparent"
-                            border.width: 1
-                            radius: 9
-                        }
-                        contentItem: Item {
-                            SvgIcon {
-                                anchors.centerIn: parent
-                                iconName: "history"
-                                iconSize: 18
+                        Button {
+                            anchors.fill: parent
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Recently Played"
+                            ToolTip.delay: 900
+                            background: Rectangle {
+                                color: window.activeService === "history" ? "#0c4a6e" : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: window.activeService === "history" ? "#38bdf8" : "transparent"
+                                border.width: 1
+                                radius: 9
                             }
-                        }
-                        onClicked: window.activeService = "history"
-                    }
-                }
-
-                // Mode: Debug (optional, disabled by default)
-                Item {
-                    visible: playerController.debugPageEnabled
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#38bdf8"
-                        visible: window.activeService === "debug"
-                    }
-
-                    Button {
-                        anchors.fill: parent
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Debug"
-                        ToolTip.delay: 900
-                        background: Rectangle {
-                            color: window.activeService === "debug"
-                                   ? "#0c4a6e"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "debug" ? "#38bdf8" : "transparent"
-                            border.width: 1
-                            radius: 9
-                        }
-                        contentItem: Item {
-                            SvgIcon {
-                                anchors.centerIn: parent
-                                iconName: "debug"
-                                iconSize: 18
+                            contentItem: Item {
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    iconName: "history"
+                                    iconSize: 18
+                                }
                             }
+                            onClicked: window.activeService = "history"
                         }
-                        onClicked: window.activeService = "debug"
-                    }
-                }
-
-                // Mode: Settings
-                Item {
-                    Layout.alignment: Qt.AlignHCenter
-                    width: 40
-                    height: 38
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.leftMargin: -6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 3
-                        height: 20
-                        radius: 2
-                        color: "#3b82f6"
-                        visible: window.activeService === "settings"
                     }
 
-                    Button {
-                        anchors.fill: parent
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Settings"
-                        ToolTip.delay: 900
-                        background: Rectangle {
-                            color: window.activeService === "settings"
-                                   ? "#1e3a8a"
-                                   : (parent.hovered ? "#1e293b" : "transparent")
-                            border.color: window.activeService === "settings" ? "#3b82f6" : "transparent"
-                            border.width: 1
-                            radius: 9
+                    // Mode: Debug (optional, disabled by default)
+                    Item {
+                        visible: playerController.debugPageEnabled
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 38
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: -6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 2
+                            color: "#38bdf8"
+                            visible: window.activeService === "debug"
                         }
-                        contentItem: Item {
-                            SvgIcon {
-                                anchors.centerIn: parent
-                                iconName: "settings"
-                                iconSize: 18
+
+                        Button {
+                            anchors.fill: parent
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Debug"
+                            ToolTip.delay: 900
+                            background: Rectangle {
+                                color: window.activeService === "debug" ? "#0c4a6e" : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: window.activeService === "debug" ? "#38bdf8" : "transparent"
+                                border.width: 1
+                                radius: 9
                             }
+                            contentItem: Item {
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    iconName: "debug"
+                                    iconSize: 18
+                                }
+                            }
+                            onClicked: window.activeService = "debug"
                         }
-                        onClicked: window.activeService = "settings"
+                    }
+
+                    // Mode: Settings
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 40
+                        height: 38
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.leftMargin: -6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 2
+                            color: "#3b82f6"
+                            visible: window.activeService === "settings"
+                        }
+
+                        Button {
+                            anchors.fill: parent
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Settings"
+                            ToolTip.delay: 900
+                            background: Rectangle {
+                                color: window.activeService === "settings" ? "#1e3a8a" : (parent.hovered ? "#1e293b" : "transparent")
+                                border.color: window.activeService === "settings" ? "#3b82f6" : "transparent"
+                                border.width: 1
+                                radius: 9
+                            }
+                            contentItem: Item {
+                                SvgIcon {
+                                    anchors.centerIn: parent
+                                    iconName: "settings"
+                                    iconSize: 18
+                                }
+                            }
+                            onClicked: window.activeService = "settings"
+                        }
                     }
                 }
             }
-        }
 
-        // YouTube Service Screen (FC list | Videos | Player or Main Screen)
-        RowLayout {
-            visible: window.activeService === "youtube"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 12
-
-            SubscriptionsPane {
-                id: subscriptionsPane
-                visible: window.visibility !== Window.FullScreen
-                Layout.fillHeight: true
-            }
-
-            Rectangle {
+            // YouTube Service Screen (FC list | Videos | Player or Main Screen)
+            RowLayout {
+                visible: window.activeService === "youtube"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: (window.visibility !== Window.FullScreen) ? 12 : 0
-                color: "#020617"
-                clip: true
+                spacing: 12
 
-                StandbyView {
-                    id: standbyView
-                    anchors.fill: parent
-                    visible: !playerController.isCasting
+                SubscriptionsPane {
+                    id: subscriptionsPane
+                    visible: window.visibility !== Window.FullScreen
+                    Layout.fillHeight: true
                 }
 
-                PlayerView {
-                    id: playerView
-                    anchors.fill: parent
-                    visible: playerController.isCasting
-                    isFullscreen: window.visibility === Window.FullScreen
-                    onToggleFullscreenRequested: window.toggleFullscreen()
-                }
-            }
-        }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: (window.visibility !== Window.FullScreen) ? 12 : 0
+                    color: "#020617"
+                    clip: true
 
-        // AudioAddict Service Screen (native QML API player; lazy-loaded only when enabled)
-        Loader {
-            visible: window.activeService === "difm" && playerController.difmEnabled
-            active: playerController.difmEnabled
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            sourceComponent: AudioAddictView {}
-        }
+                    StandbyView {
+                        id: standbyView
+                        anchors.fill: parent
+                        visible: !playerController.isCasting
+                    }
 
-        // Local Audio Service Screen (lazy-loaded when enabled)
-        Loader {
-            visible: window.activeService === "localaudio" && localAudioService.enabled
-            active: localAudioService.enabled
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            sourceComponent: LocalAudioView {
-                onOpenSettingsRequested: {
-                    settingsView.activeSection = "localaudio";
-                    window.activeService = "settings";
+                    PlayerView {
+                        id: playerView
+                        anchors.fill: parent
+                        visible: playerController.isCasting
+                        isFullscreen: window.visibility === Window.FullScreen
+                        onToggleFullscreenRequested: window.toggleFullscreen()
+                    }
                 }
             }
-        }
 
-        // Global History Screen
-        GlobalHistoryView {
-            visible: window.activeService === "history"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            onPlayItemRequested: function(item) { window.playGlobalHistoryItem(item); }
-        }
+            // AudioAddict Service Screen (native QML API player; lazy-loaded only when enabled)
+            Loader {
+                visible: window.activeService === "difm" && playerController.difmEnabled
+                active: playerController.difmEnabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: AudioAddictView {}
+            }
 
-        // Settings Screen
-        SettingsView {
-            id: settingsView
-            visible: window.activeService === "settings"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-        }
+            // Local Audio Service Screen (lazy-loaded when enabled)
+            Loader {
+                visible: window.activeService === "localaudio" && localAudioService.enabled
+                active: localAudioService.enabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: LocalAudioView {
+                    onOpenSettingsRequested: {
+                        settingsView.activeSection = "localaudio";
+                        window.activeService = "settings";
+                    }
+                }
+            }
 
-        // Debug Screen
-        DebugView {
-            visible: playerController.debugPageEnabled && window.activeService === "debug"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-        }
+            // Global History Screen
+            GlobalHistoryView {
+                visible: window.activeService === "history"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onPlayItemRequested: function (item) {
+                    window.playGlobalHistoryItem(item);
+                }
+            }
+
+            // About Screen
+            AboutView {
+                visible: window.activeService === "about"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+
+            // Settings Screen
+            SettingsView {
+                id: settingsView
+                visible: window.activeService === "settings"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+
+            // Debug Screen
+            DebugView {
+                visible: playerController.debugPageEnabled && window.activeService === "debug"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
         }
 
         // Global Bottom Player Bar (visible across all pages whenever media is active)
@@ -594,10 +624,10 @@ ApplicationWindow {
             z: 30
             isFullscreen: window.visibility === Window.FullScreen
             visible: hasMedia && window.visibility !== Window.FullScreen
-            onSwitchToServiceRequested: function(serviceId) {
+            onSwitchToServiceRequested: function (serviceId) {
                 window.activeService = serviceId;
             }
-            onResumeItemRequested: function(item, startTime) {
+            onResumeItemRequested: function (item, startTime) {
                 window.playGlobalHistoryItem(item, startTime);
             }
             onToggleFullscreenRequested: window.toggleFullscreen()
@@ -621,7 +651,11 @@ ApplicationWindow {
         border.width: 1
         opacity: visible ? 1.0 : 0.0
         visible: false
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 180
+            }
+        }
 
         RowLayout {
             id: globalToastRow
