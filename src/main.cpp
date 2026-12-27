@@ -3,6 +3,7 @@
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
 #include "core/mprisservice.h"
+#include "core/resourcemonitor.h"
 #include "core/serviceregistry.h"
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
@@ -37,13 +38,12 @@
 #include <iostream>
 
 namespace {
-QString deviceConfigPath()
-{
+QString deviceConfigPath() {
     return SckdPaths::deviceConfigPath();
 }
 
-void savePersistentDeviceInfo(const QString &deviceUuid, const QString &screenId)
-{
+void savePersistentDeviceInfo(const QString& deviceUuid,
+                              const QString& screenId) {
     const QString path = deviceConfigPath();
     QJsonObject obj;
     QFile rf(path);
@@ -63,8 +63,7 @@ void savePersistentDeviceInfo(const QString &deviceUuid, const QString &screenId
     }
 }
 
-QPair<QString, QString> getPersistentDeviceInfo()
-{
+QPair<QString, QString> getPersistentDeviceInfo() {
     QString deviceUuid;
     QString screenId;
 
@@ -84,14 +83,18 @@ QPair<QString, QString> getPersistentDeviceInfo()
 
     if (screenId.isEmpty()) {
         QNetworkAccessManager nam;
-        QNetworkRequest req(QUrl("https://www.youtube.com/api/lounge/pairing/generate_screen_id"));
-        req.setHeader(QNetworkRequest::UserAgentHeader, "Mozilla/5.0 (SmartTV; QtPlayer/1.0)");
-        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+        QNetworkRequest req(QUrl("https://www.youtube.com/api/lounge/pairing/"
+                                 "generate_screen_id"));
+        req.setHeader(QNetworkRequest::UserAgentHeader,
+                      "Mozilla/5.0 (SmartTV; QtPlayer/1.0)");
+        req.setHeader(QNetworkRequest::ContentTypeHeader,
+                      "application/x-www-form-urlencoded");
         req.setTransferTimeout(3000);
 
         QEventLoop loop;
-        QNetworkReply *reply = nam.post(req, QByteArray());
-        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        QNetworkReply* reply = nam.post(req, QByteArray());
+        QObject::connect(
+            reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();
         if (reply->error() == QNetworkReply::NoError) {
             const QString sid = QString::fromUtf8(reply->readAll()).trimmed();
@@ -110,34 +113,37 @@ QPair<QString, QString> getPersistentDeviceInfo()
     return {deviceUuid, screenId};
 }
 
-QString resolveMainQmlPath()
-{
+QString resolveMainQmlPath() {
     const QStringList candidates = {
         QDir(QCoreApplication::applicationDirPath()).filePath("qml/Main.qml"),
-        QDir(QCoreApplication::applicationDirPath()).filePath("../share/SckdIn/qml/Main.qml"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("../share/SckdIn/qml/Main.qml"),
         QDir::current().filePath("qml/Main.qml"),
 #ifdef SCKDIN_SOURCE_DIR
         QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("qml/Main.qml"),
 #endif
     };
-    for (const QString &p : candidates) {
+    for (const QString& p : candidates) {
         if (QFile::exists(p)) {
             return p;
         }
     }
     return candidates.last();
 }
-QString resolveAppIconPath()
-{
+QString resolveAppIconPath() {
     const QStringList candidates = {
-        QDir(QCoreApplication::applicationDirPath()).filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
-        QDir(QCoreApplication::applicationDirPath()).filePath("../share/icons/hicolor/scalable/apps/in.amachi.SckdIn.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("../share/icons/hicolor/scalable/apps/"
+                      "in.amachi.SckdIn.svg"),
         QDir::current().filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
 #ifdef SCKDIN_SOURCE_DIR
-        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
+        QDir(QStringLiteral(SCKDIN_SOURCE_DIR))
+            .filePath("packaging/flatpak/in.amachi.SckdIn.svg"),
 #endif
     };
-    for (const QString &p : candidates) {
+    for (const QString& p : candidates) {
         if (QFile::exists(p)) {
             return QFileInfo(p).absoluteFilePath();
         }
@@ -145,17 +151,19 @@ QString resolveAppIconPath()
     return {};
 }
 
-QString resolveAudioAddictIconPath()
-{
+QString resolveAudioAddictIconPath() {
     const QStringList candidates = {
-        QDir(QCoreApplication::applicationDirPath()).filePath("assets/audio-addict.svg"),
-        QDir(QCoreApplication::applicationDirPath()).filePath("../share/SckdIn/assets/audio-addict.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("assets/audio-addict.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("../share/SckdIn/assets/audio-addict.svg"),
         QDir::current().filePath("assets/audio-addict.svg"),
 #ifdef SCKDIN_SOURCE_DIR
-        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("assets/audio-addict.svg"),
+        QDir(QStringLiteral(SCKDIN_SOURCE_DIR))
+            .filePath("assets/audio-addict.svg"),
 #endif
     };
-    for (const QString &p : candidates) {
+    for (const QString& p : candidates) {
         if (QFile::exists(p)) {
             return QFileInfo(p).absoluteFilePath();
         }
@@ -163,17 +171,19 @@ QString resolveAudioAddictIconPath()
     return {};
 }
 
-QString resolveDifmIconPath()
-{
+QString resolveDifmIconPath() {
     const QStringList candidates = {
-        QDir(QCoreApplication::applicationDirPath()).filePath("assets/difm-logo.svg"),
-        QDir(QCoreApplication::applicationDirPath()).filePath("../share/SckdIn/assets/difm-logo.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("assets/difm-logo.svg"),
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath("../share/SckdIn/assets/difm-logo.svg"),
         QDir::current().filePath("assets/difm-logo.svg"),
 #ifdef SCKDIN_SOURCE_DIR
-        QDir(QStringLiteral(SCKDIN_SOURCE_DIR)).filePath("assets/difm-logo.svg"),
+        QDir(QStringLiteral(SCKDIN_SOURCE_DIR))
+            .filePath("assets/difm-logo.svg"),
 #endif
     };
-    for (const QString &p : candidates) {
+    for (const QString& p : candidates) {
         if (QFile::exists(p)) {
             return QFileInfo(p).absoluteFilePath();
         }
@@ -182,8 +192,7 @@ QString resolveDifmIconPath()
 }
 } // namespace
 
-int main(int argc, char *argv[])
-{
+int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName("SckdIn");
     app.setOrganizationName("amachi.in");
@@ -200,11 +209,15 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     parser.setApplicationDescription("Qt QML YouTube Cast Receiver");
     parser.addHelpOption();
-    QCommandLineOption nameOpt({"n", "name"}, "Device name shown in YouTube app", "name", "SckdIn");
-    QCommandLineOption portOpt({"p", "port"}, "DIAL HTTP server port (default: 8080)", "port", "8080");
+    QCommandLineOption nameOpt(
+        {"n", "name"}, "Device name shown in YouTube app", "name", "SckdIn");
+    QCommandLineOption portOpt(
+        {"p", "port"}, "DIAL HTTP server port (default: 8080)", "port", "8080");
     QCommandLineOption ipOpt("ip", "Local IP address override", "ip", "");
-    QCommandLineOption dbOpt("db", "Path to SQLite followed channels database", "path", "");
-    QCommandLineOption testOpt("test-mode", "Use a temporary empty database for testing");
+    QCommandLineOption dbOpt(
+        "db", "Path to SQLite followed channels database", "path", "");
+    QCommandLineOption testOpt("test-mode",
+                               "Use a temporary empty database for testing");
     QCommandLineOption fsOpt("fullscreen", "Launch in fullscreen mode");
     parser.addOption(nameOpt);
     parser.addOption(portOpt);
@@ -216,7 +229,9 @@ int main(int argc, char *argv[])
 
     const QString friendlyName = parser.value(nameOpt);
     const quint16 port = static_cast<quint16>(parser.value(portOpt).toUInt());
-    const QString localIp = parser.value(ipOpt).isEmpty() ? DialServer::getLocalIp() : parser.value(ipOpt);
+    const QString localIp = parser.value(ipOpt).isEmpty()
+        ? DialServer::getLocalIp()
+        : parser.value(ipOpt);
     const QString dbOverride = parser.value(dbOpt);
     const bool testMode = parser.isSet(testOpt);
     const auto [deviceUuid, screenId] = getPersistentDeviceInfo();
@@ -229,27 +244,32 @@ int main(int argc, char *argv[])
               << "  Device UUID:  " << deviceUuid.toStdString() << "\n"
               << "  Screen ID:    " << screenId.toStdString() << "\n"
               << "  SSDP Target:  239.255.255.250:1900\n"
-              << (testMode ? "  Mode:         TEST MODE (temporary empty DB)\n" : "")
+              << (testMode ? "  Mode:         TEST MODE (temporary empty DB)\n"
+                           : "")
               << "==================================================\n";
 
     const QString audioAddictIconPath = resolveAudioAddictIconPath();
     const QString difmIconPath = resolveDifmIconPath();
-    const QString effectiveAaIcon = audioAddictIconPath.isEmpty() ? difmIconPath : audioAddictIconPath;
+    const QString effectiveAaIcon = audioAddictIconPath.isEmpty()
+        ? difmIconPath
+        : audioAddictIconPath;
 
-    PlayerController controller(friendlyName, localIp, port, dbOverride, testMode);
+    PlayerController controller(
+        friendlyName, localIp, port, dbOverride, testMode);
     controller.setAppIconPath(appIconPath);
     controller.setDifmIconPath(effectiveAaIcon);
 
-    auto configGetter = [&controller](const QString &key, const QString &def) {
+    auto configGetter = [&controller](const QString& key, const QString& def) {
         return controller.getConfigValue(key, def);
     };
-    auto configSetter = [&controller](const QString &key, const QString &val) {
+    auto configSetter = [&controller](const QString& key, const QString& val) {
         controller.setConfigValue(key, val);
     };
 
     AudioAddictService audioAddictService;
     audioAddictService.setDatabase(controller.followedDb());
-    audioAddictService.setAssetsBaseDir(QFileInfo(effectiveAaIcon).absolutePath());
+    audioAddictService.setAssetsBaseDir(
+        QFileInfo(effectiveAaIcon).absolutePath());
     audioAddictService.setIconPath(effectiveAaIcon);
     audioAddictService.setConfigStore(configGetter, configSetter);
 
@@ -267,147 +287,181 @@ int main(int argc, char *argv[])
     serviceRegistry.registerService(&audioAddictService, false);
     serviceRegistry.registerService(&localAudioService, true);
     serviceRegistry.applyAudioFilter(equalizerController.filterString());
-    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
-                     &serviceRegistry, &ServiceRegistry::applyAudioFilter);
+    QObject::connect(&equalizerController,
+                     &EqualizerController::filterStringChanged,
+                     &serviceRegistry,
+                     &ServiceRegistry::applyAudioFilter);
 
     // ServiceGroup: YouTube (single exported service)
     serviceRegistry.registerServiceGroup(
-        ServiceGroupInfo{
-            QStringLiteral("youtube"),
-            QStringLiteral("YouTube"),
-            QStringLiteral("DIAL cast receiver, local followed channels, favourites, and optional account sync"),
-            QStringLiteral("▶"),
-            QStringLiteral("#ef4444"),
-            {}
-        },
-        {
-            ExportedServiceInfo{
-                QStringLiteral("youtube"),
-                QStringLiteral("youtube"),
-                QStringLiteral("youtube"),
-                QStringLiteral("YouTube"),
-                QStringLiteral("YouTube videos, followed channels, and DIAL cast receiver"),
-                controller.appIconUrl(),
-                true,
-                true
-            }
-        });
+        ServiceGroupInfo{QStringLiteral("youtube"),
+                         QStringLiteral("YouTube"),
+                         QStringLiteral("DIAL cast receiver, local followed "
+                                        "channels, favourites, and optional "
+                                        "account sync"),
+                         QStringLiteral("▶"),
+                         QStringLiteral("#ef4444"),
+                         {}},
+        {ExportedServiceInfo{QStringLiteral("youtube"),
+                             QStringLiteral("youtube"),
+                             QStringLiteral("youtube"),
+                             QStringLiteral("YouTube"),
+                             QStringLiteral("YouTube videos, followed "
+                                            "channels, and DIAL cast receiver"),
+                             controller.appIconUrl(),
+                             true,
+                             true}});
 
     // ServiceGroup: AudioAddict (exports each station as a high-level service)
     QList<ExportedServiceInfo> aaServices;
     const QVariantList aaNets = audioAddictService.networks();
-    for (const QVariant &v : aaNets) {
+    for (const QVariant& v : aaNets) {
         const QVariantMap nm = v.toMap();
         const QString key = nm.value("key").toString();
         const QString name = nm.value("name").toString();
-        aaServices.append(ExportedServiceInfo{
-            QStringLiteral("aa:") + key,
-            QStringLiteral("audioaddict"),
-            key,
-            name,
-            name + QStringLiteral(" live radio streams"),
-            nm.value("logoUrl").toString(),
-            false,
-            false
-        });
+        aaServices.append(
+            ExportedServiceInfo{QStringLiteral("aa:") + key,
+                                QStringLiteral("audioaddict"),
+                                key,
+                                name,
+                                name + QStringLiteral(" live radio streams"),
+                                nm.value("logoUrl").toString(),
+                                false,
+                                false});
     }
     serviceRegistry.registerServiceGroup(
-        ServiceGroupInfo{
-            QStringLiteral("audioaddict"),
-            QStringLiteral("AudioAddict"),
-            QStringLiteral("Group configuration for DI.fm, Classical Radio, RadioTunes, ROCKRADIO.COM, JazzRadio, and Zen Radio"),
-            QStringLiteral("♪"),
-            QStringLiteral("#38bdf8"),
-            {}
-        },
+        ServiceGroupInfo{QStringLiteral("audioaddict"),
+                         QStringLiteral("AudioAddict"),
+                         QStringLiteral("Group configuration for DI.fm, "
+                                        "Classical Radio, RadioTunes, "
+                                        "ROCKRADIO.COM, JazzRadio, and Zen "
+                                        "Radio"),
+                         QStringLiteral("♪"),
+                         QStringLiteral("#38bdf8"),
+                         {}},
         aaServices);
 
     // ServiceGroup: Local Audio (single exported service, enabled by default)
     serviceRegistry.registerServiceGroup(
-        ServiceGroupInfo{
-            QStringLiteral("localaudio"),
-            QStringLiteral("Local Audio"),
-            QStringLiteral("Browse and play local audio files with TagLib metadata and album art"),
-            QStringLiteral("♫"),
-            QStringLiteral("#a78bfa"),
-            {}
-        },
-        {
-            ExportedServiceInfo{
-                QStringLiteral("localaudio"),
-                QStringLiteral("localaudio"),
-                QStringLiteral("localaudio"),
-                QStringLiteral("Local Audio"),
-                QStringLiteral("Browse and play local audio files with embedded TagLib tags and album art"),
-                QString(),
-                true,
-                true
-            }
-        });
+        ServiceGroupInfo{QStringLiteral("localaudio"),
+                         QStringLiteral("Local Audio"),
+                         QStringLiteral("Browse and play local audio files "
+                                        "with TagLib metadata and album art"),
+                         QStringLiteral("♫"),
+                         QStringLiteral("#a78bfa"),
+                         {}},
+        {ExportedServiceInfo{QStringLiteral("localaudio"),
+                             QStringLiteral("localaudio"),
+                             QStringLiteral("localaudio"),
+                             QStringLiteral("Local Audio"),
+                             QStringLiteral("Browse and play local audio files "
+                                            "with embedded TagLib tags and "
+                                            "album art"),
+                             QString(),
+                             true,
+                             true}});
 
     serviceRegistry.loadEnabledStates();
 
-    // Keep legacy controller.difmEnabled/youtubeEnabled in sync with ServiceRegistry without overwriting enabled_services
+    // Keep legacy controller.difmEnabled/youtubeEnabled in sync with
+    // ServiceRegistry without overwriting enabled_services
     auto syncControllerServiceStates = [&]() {
         controller.applyServiceStatesFromRegistry(
             serviceRegistry.isExportedServiceEnabled(QStringLiteral("youtube")),
             serviceRegistry.isGroupEnabled(QStringLiteral("audioaddict")));
     };
-    QObject::connect(&serviceRegistry, &ServiceRegistry::serviceGroupsChanged, &controller, syncControllerServiceStates);
+    QObject::connect(&serviceRegistry,
+                     &ServiceRegistry::serviceGroupsChanged,
+                     &controller,
+                     syncControllerServiceStates);
     syncControllerServiceStates();
 
-    MprisService mprisService(&controller, &audioAddictService, &localAudioService);
+    MprisService mprisService(
+        &controller, &audioAddictService, &localAudioService);
     GlobalHistoryService globalHistory;
     globalHistory.setDatabase(controller.followedDb());
-    QObject::connect(&localAudioService, &LocalAudioService::playbackStarted,
-                     &globalHistory, [&globalHistory, &localAudioService]() {
-                         const QString fp = localAudioService.currentTrackPath();
-                         if (fp.isEmpty()) return;
-                         QString sub = localAudioService.currentTrackArtist();
-                         if (!localAudioService.currentTrackAlbum().isEmpty()) {
-                             sub += QStringLiteral(" — ") + localAudioService.currentTrackAlbum();
-                         }
-                         globalHistory.record(QStringLiteral("localaudio"), fp,
-                                              localAudioService.currentTrackTitle(), sub,
-                                              localAudioService.currentTrackArtUrl());
-                     });
-    QObject::connect(&audioAddictService, &AudioAddictService::currentChannelChanged,
-                     &globalHistory, [&globalHistory, &audioAddictService]() {
-                         const QString key = audioAddictService.currentChannelKey();
-                         if (key.isEmpty()) return;
-                         QJsonObject meta;
-                         meta[QStringLiteral("id")] = audioAddictService.currentChannelId();
-                         meta[QStringLiteral("key")] = key;
-                         meta[QStringLiteral("name")] = audioAddictService.currentChannelName();
-                         meta[QStringLiteral("networkKey")] = audioAddictService.currentChannelNetworkKey();
-                         meta[QStringLiteral("networkName")] = audioAddictService.currentChannelNetworkName();
-                         meta[QStringLiteral("art")] = audioAddictService.currentChannelArt();
-                         globalHistory.record(QStringLiteral("difm"), key,
-                                              audioAddictService.currentChannelName(),
-                                              audioAddictService.currentChannelNetworkName(),
-                                              audioAddictService.currentChannelArt(),
-                                              QString::fromUtf8(QJsonDocument(meta).toJson(QJsonDocument::Compact)));
-                     });
+    QObject::connect(
+        &localAudioService,
+        &LocalAudioService::playbackStarted,
+        &globalHistory,
+        [&globalHistory, &localAudioService]() {
+            const QString fp = localAudioService.currentTrackPath();
+            if (fp.isEmpty())
+                return;
+            QString sub = localAudioService.currentTrackArtist();
+            if (!localAudioService.currentTrackAlbum().isEmpty()) {
+                sub += QStringLiteral(" — ")
+                    + localAudioService.currentTrackAlbum();
+            }
+            globalHistory.record(QStringLiteral("localaudio"),
+                                 fp,
+                                 localAudioService.currentTrackTitle(),
+                                 sub,
+                                 localAudioService.currentTrackArtUrl());
+        });
+    QObject::connect(
+        &audioAddictService,
+        &AudioAddictService::currentChannelChanged,
+        &globalHistory,
+        [&globalHistory, &audioAddictService]() {
+            const QString key = audioAddictService.currentChannelKey();
+            if (key.isEmpty())
+                return;
+            QJsonObject meta;
+            meta[QStringLiteral("id")] = audioAddictService.currentChannelId();
+            meta[QStringLiteral("key")] = key;
+            meta[QStringLiteral("name")] = audioAddictService
+                                               .currentChannelName();
+            meta[QStringLiteral(
+                "networkKey")] = audioAddictService.currentChannelNetworkKey();
+            meta[QStringLiteral(
+                "networkName")] = audioAddictService
+                                      .currentChannelNetworkName();
+            meta[QStringLiteral("art")] = audioAddictService
+                                              .currentChannelArt();
+            globalHistory.record(QStringLiteral("difm"),
+                                 key,
+                                 audioAddictService.currentChannelName(),
+                                 audioAddictService.currentChannelNetworkName(),
+                                 audioAddictService.currentChannelArt(),
+                                 QString::fromUtf8(QJsonDocument(meta).toJson(
+                                     QJsonDocument::Compact)));
+        });
     auto recordYtHistory = [&globalHistory, &controller]() {
-        if (!controller.isCasting() || controller.videoId().isEmpty()) return;
+        if (!controller.isCasting() || controller.videoId().isEmpty())
+            return;
         const QString vid = controller.videoId();
-        globalHistory.record(QStringLiteral("youtube"), vid,
-                             controller.videoTitle().isEmpty() ? vid : controller.videoTitle(),
-                             QStringLiteral("YouTube"),
-                             QStringLiteral("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid));
+        globalHistory.record(
+            QStringLiteral("youtube"),
+            vid,
+            controller.videoTitle().isEmpty() ? vid : controller.videoTitle(),
+            QStringLiteral("YouTube"),
+            QStringLiteral("https://i.ytimg.com/vi/%1/hqdefault.jpg").arg(vid));
     };
-    QObject::connect(&controller, &PlayerController::videoIdChanged, &globalHistory, recordYtHistory);
-    QObject::connect(&controller, &PlayerController::videoTitleChanged, &globalHistory, recordYtHistory);
+    QObject::connect(&controller,
+                     &PlayerController::videoIdChanged,
+                     &globalHistory,
+                     recordYtHistory);
+    QObject::connect(&controller,
+                     &PlayerController::videoTitleChanged,
+                     &globalHistory,
+                     recordYtHistory);
     ChromecastService chromecastService;
     chromecastService.setLocalIp(localIp);
-    chromecastService.setServices(&audioAddictService, &localAudioService, &controller);
+    chromecastService.setServices(
+        &audioAddictService, &localAudioService, &controller);
     chromecastService.setEqualizerFilter(equalizerController.filterString());
-    QObject::connect(&equalizerController, &EqualizerController::filterStringChanged,
-                     &chromecastService, [&chromecastService, &equalizerController]() {
-                         chromecastService.setEqualizerFilter(equalizerController.filterString());
+    QObject::connect(&equalizerController,
+                     &EqualizerController::filterStringChanged,
+                     &chromecastService,
+                     [&chromecastService, &equalizerController]() {
+                         chromecastService.setEqualizerFilter(
+                             equalizerController.filterString());
                      });
-    QObject::connect(&controller, &PlayerController::configImported,
-                     &localAudioService, &LocalAudioService::reloadAfterImport);
+    QObject::connect(&controller,
+                     &PlayerController::configImported,
+                     &localAudioService,
+                     &LocalAudioService::reloadAfterImport);
     mprisService.registerOnSessionBus();
     DialServer dialServer(friendlyName, port, localIp, deviceUuid, screenId);
     LoungeService loungeService(dialServer.screenId(), friendlyName);
@@ -415,35 +469,62 @@ int main(int argc, char *argv[])
     controller.setDialServer(&dialServer);
     controller.setLoungeService(&loungeService);
 
-    QObject::connect(&dialServer, &DialServer::castRequested,
-                     &controller, &PlayerController::onDialCastRequest);
-    QObject::connect(&dialServer, &DialServer::stopRequested,
-                     &controller, &PlayerController::stopCast);
-    QObject::connect(&dialServer, &DialServer::logMessage,
-                     &controller, &PlayerController::addLog);
+    QObject::connect(&dialServer,
+                     &DialServer::castRequested,
+                     &controller,
+                     &PlayerController::onDialCastRequest);
+    QObject::connect(&dialServer,
+                     &DialServer::stopRequested,
+                     &controller,
+                     &PlayerController::stopCast);
+    QObject::connect(&dialServer,
+                     &DialServer::logMessage,
+                     &controller,
+                     &PlayerController::addLog);
 
-    QObject::connect(&loungeService, &LoungeService::videoReceived,
-                     &controller, &PlayerController::onLoungeVideo);
-    QObject::connect(&loungeService, &LoungeService::remoteConnected,
-                     &controller, &PlayerController::onRemoteConnected);
-    QObject::connect(&loungeService, &LoungeService::remoteDisconnected,
-                     &controller, &PlayerController::onRemoteDisconnected);
-    QObject::connect(&loungeService, &LoungeService::playRequested,
-                     &controller, &PlayerController::play);
-    QObject::connect(&loungeService, &LoungeService::pauseRequested,
-                     &controller, &PlayerController::pause);
-    QObject::connect(&loungeService, &LoungeService::seekRequested,
-                     &controller, &PlayerController::seek);
-    QObject::connect(&loungeService, &LoungeService::stopRequested,
-                     &controller, &PlayerController::stopCast);
-    QObject::connect(&loungeService, &LoungeService::pairingCodeUpdated,
-                     &controller, &PlayerController::onPairingCodeUpdated);
-    QObject::connect(&loungeService, &LoungeService::logMessage,
-                     &controller, &PlayerController::addLog);
-    QObject::connect(&loungeService, &LoungeService::screenIdUpdated,
-                     &controller, [&dialServer](const QString &newScreenId) {
+    QObject::connect(&loungeService,
+                     &LoungeService::videoReceived,
+                     &controller,
+                     &PlayerController::onLoungeVideo);
+    QObject::connect(&loungeService,
+                     &LoungeService::remoteConnected,
+                     &controller,
+                     &PlayerController::onRemoteConnected);
+    QObject::connect(&loungeService,
+                     &LoungeService::remoteDisconnected,
+                     &controller,
+                     &PlayerController::onRemoteDisconnected);
+    QObject::connect(&loungeService,
+                     &LoungeService::playRequested,
+                     &controller,
+                     &PlayerController::play);
+    QObject::connect(&loungeService,
+                     &LoungeService::pauseRequested,
+                     &controller,
+                     &PlayerController::pause);
+    QObject::connect(&loungeService,
+                     &LoungeService::seekRequested,
+                     &controller,
+                     &PlayerController::seek);
+    QObject::connect(&loungeService,
+                     &LoungeService::stopRequested,
+                     &controller,
+                     &PlayerController::stopCast);
+    QObject::connect(&loungeService,
+                     &LoungeService::pairingCodeUpdated,
+                     &controller,
+                     &PlayerController::onPairingCodeUpdated);
+    QObject::connect(&loungeService,
+                     &LoungeService::logMessage,
+                     &controller,
+                     &PlayerController::addLog);
+    QObject::connect(&loungeService,
+                     &LoungeService::screenIdUpdated,
+                     &controller,
+                     [&dialServer](const QString& newScreenId) {
                          dialServer.setScreenId(newScreenId);
-                         savePersistentDeviceInfo(dialServer.deviceUuid(), newScreenId);
+                         savePersistentDeviceInfo(dialServer.deviceUuid(),
+                                                  newScreenId);
                      });
 
     dialServer.start();
@@ -453,17 +534,28 @@ int main(int argc, char *argv[])
 
     qmlRegisterType<MpvVideoItem>("SckdIn.Media", 1, 0, "MpvVideoItem");
 
+    ResourceMonitor resourceMonitor;
+    resourceMonitor.setConfigStore(configGetter, configSetter);
+
     ThumbnailCache thumbnailCache;
     QQmlApplicationEngine engine;
-    engine.addImageProvider(QStringLiteral("thumbcache"), new ThumbnailCacheProvider(&thumbnailCache));
+    engine.addImageProvider(QStringLiteral("thumbcache"),
+                            new ThumbnailCacheProvider(&thumbnailCache));
+    engine.rootContext()->setContextProperty("resourceMonitor",
+                                             &resourceMonitor);
     engine.rootContext()->setContextProperty("thumbnailCache", &thumbnailCache);
-    engine.rootContext()->setContextProperty("serviceRegistry", &serviceRegistry);
+    engine.rootContext()->setContextProperty("serviceRegistry",
+                                             &serviceRegistry);
     engine.rootContext()->setContextProperty("playerController", &controller);
-    engine.rootContext()->setContextProperty("audioAddictService", &audioAddictService);
-    engine.rootContext()->setContextProperty("localAudioService", &localAudioService);
-    engine.rootContext()->setContextProperty("equalizerController", &equalizerController);
+    engine.rootContext()->setContextProperty("audioAddictService",
+                                             &audioAddictService);
+    engine.rootContext()->setContextProperty("localAudioService",
+                                             &localAudioService);
+    engine.rootContext()->setContextProperty("equalizerController",
+                                             &equalizerController);
     engine.rootContext()->setContextProperty("globalHistory", &globalHistory);
-    engine.rootContext()->setContextProperty("chromecastService", &chromecastService);
+    engine.rootContext()->setContextProperty("chromecastService",
+                                             &chromecastService);
     engine.load(QUrl::fromLocalFile(resolveMainQmlPath()));
 
     if (engine.rootObjects().isEmpty()) {
@@ -474,13 +566,17 @@ int main(int argc, char *argv[])
     }
 
     if (parser.isSet(fsOpt)) {
-        if (auto *win = qobject_cast<QWindow *>(engine.rootObjects().first())) {
+        if (auto* win = qobject_cast<QWindow*>(engine.rootObjects().first())) {
             win->showFullScreen();
         }
     }
 
-    std::signal(SIGINT, [](int) { QCoreApplication::quit(); });
-    std::signal(SIGTERM, [](int) { QCoreApplication::quit(); });
+    std::signal(SIGINT, [](int) {
+        QCoreApplication::quit();
+    });
+    std::signal(SIGTERM, [](int) {
+        QCoreApplication::quit();
+    });
 
     const int ret = app.exec();
     dialServer.stop();

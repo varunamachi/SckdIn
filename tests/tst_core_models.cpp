@@ -2,46 +2,64 @@
 #include <QtTest>
 
 #include "../src/core/globalhistorymodel.h"
+#include "../src/core/resourcemonitor.h"
 #include "../src/core/tracklistmodel.h"
 
-class TestCoreModels : public QObject
-{
+class TestCoreModels : public QObject {
     Q_OBJECT
 
 private slots:
-    void trackModelSurgicalUpdates()
-    {
+    void trackModelSurgicalUpdates() {
         TrackListModel model;
         QSignalSpy resetSpy(&model, &QAbstractItemModel::modelReset);
         QSignalSpy dataSpy(&model, &QAbstractItemModel::dataChanged);
 
         QVariantList raw = {
-            QVariantMap{{"filePath", "/music/a.flac"}, {"title", "Song A"}, {"artist", "Artist 1"}, {"duration", 200.0}, {"playCount", 1}},
-            QVariantMap{{"filePath", "/music/b.mp3"}, {"title", "Song B"}, {"artist", "Artist 2"}, {"duration", 150.0}, {"playCount", 0}},
+            QVariantMap{{"filePath", "/music/a.flac"},
+                        {"title", "Song A"},
+                        {"artist", "Artist 1"},
+                        {"duration", 200.0},
+                        {"playCount", 1}},
+            QVariantMap{{"filePath", "/music/b.mp3"},
+                        {"title", "Song B"},
+                        {"artist", "Artist 2"},
+                        {"duration", 150.0},
+                        {"playCount", 0}},
         };
         model.setTracksFromVariantList(raw, {QStringLiteral("/music/a.flac")});
         QCOMPARE(model.rowCount(), 2);
         QCOMPARE(resetSpy.count(), 1);
-        QCOMPARE(model.data(model.index(0), TrackListModel::IsFavoriteRole).toBool(), true);
-        QCOMPARE(model.data(model.index(1), TrackListModel::IsFavoriteRole).toBool(), false);
+        QCOMPARE(
+            model.data(model.index(0), TrackListModel::IsFavoriteRole).toBool(),
+            true);
+        QCOMPARE(
+            model.data(model.index(1), TrackListModel::IsFavoriteRole).toBool(),
+            false);
 
         // Surgical updates must emit dataChanged without resetting the model
         QVERIFY(model.updateProgress(QStringLiteral("/music/b.mp3"), 42.5));
         QCOMPARE(resetSpy.count(), 1);
         QCOMPARE(dataSpy.count(), 1);
-        QCOMPARE(model.data(model.index(1), TrackListModel::LastPositionRole).toDouble(), 42.5);
+        QCOMPARE(model.data(model.index(1), TrackListModel::LastPositionRole)
+                     .toDouble(),
+                 42.5);
 
-        QVERIFY(model.updatePlayStats(QStringLiteral("/music/b.mp3"), 3, 1700000000));
-        QCOMPARE(model.data(model.index(1), TrackListModel::PlayCountRole).toInt(), 3);
+        QVERIFY(model.updatePlayStats(
+            QStringLiteral("/music/b.mp3"), 3, 1700000000));
+        QCOMPARE(
+            model.data(model.index(1), TrackListModel::PlayCountRole).toInt(),
+            3);
 
         QVERIFY(model.updateFavorite(QStringLiteral("/music/b.mp3"), true));
-        QCOMPARE(model.data(model.index(1), TrackListModel::IsFavoriteRole).toBool(), true);
-        QVERIFY(!model.updateFavorite(QStringLiteral("/music/b.mp3"), true)); // no-op
+        QCOMPARE(
+            model.data(model.index(1), TrackListModel::IsFavoriteRole).toBool(),
+            true);
+        QVERIFY(!model.updateFavorite(QStringLiteral("/music/b.mp3"),
+                                      true)); // no-op
         QCOMPARE(resetSpy.count(), 1);
     }
 
-    void historyModelDeduplicatesAndFilters()
-    {
+    void historyModelDeduplicatesAndFilters() {
         GlobalHistoryModel model;
         GlobalHistoryFilterModel filter;
         filter.setSourceModel(&model);
@@ -49,35 +67,81 @@ private slots:
         QSignalSpy moveSpy(&model, &QAbstractItemModel::rowsMoved);
         QSignalSpy insertSpy(&model, &QAbstractItemModel::rowsInserted);
 
-        model.upsertTop(HistoryRecord{"youtube", "vid1", "Space Doc", "YouTube", "", "{}", 100});
-        model.upsertTop(HistoryRecord{"localaudio", "/m/song.flac", "Pretender", "Foo Fighters", "", "{}", 200});
-        model.upsertTop(HistoryRecord{"difm", "psychill", "PsyChill", "DI.FM", "", "{}", 300});
+        model.upsertTop(HistoryRecord{
+            "youtube", "vid1", "Space Doc", "YouTube", "", "{}", 100});
+        model.upsertTop(HistoryRecord{"localaudio",
+                                      "/m/song.flac",
+                                      "Pretender",
+                                      "Foo Fighters",
+                                      "",
+                                      "{}",
+                                      200});
+        model.upsertTop(HistoryRecord{
+            "difm", "psychill", "PsyChill", "DI.FM", "", "{}", 300});
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(insertSpy.count(), 3);
-        QCOMPARE(model.get(0).value("itemKey").toString(), QStringLiteral("psychill"));
+        QCOMPARE(model.get(0).value("itemKey").toString(),
+                 QStringLiteral("psychill"));
 
         // Replaying vid1 moves it to top without duplicating
-        model.upsertTop(HistoryRecord{"youtube", "vid1", "Space Doc HD", "YouTube", "", "{}", 400});
+        model.upsertTop(HistoryRecord{
+            "youtube", "vid1", "Space Doc HD", "YouTube", "", "{}", 400});
         QCOMPARE(model.rowCount(), 3);
         QCOMPARE(moveSpy.count(), 1);
-        QCOMPARE(model.get(0).value("itemKey").toString(), QStringLiteral("vid1"));
-        QCOMPARE(model.get(0).value("title").toString(), QStringLiteral("Space Doc HD"));
+        QCOMPARE(model.get(0).value("itemKey").toString(),
+                 QStringLiteral("vid1"));
+        QCOMPARE(model.get(0).value("title").toString(),
+                 QStringLiteral("Space Doc HD"));
 
         // Filter by service
         filter.setServiceFilter(QStringLiteral("localaudio"));
         QCOMPARE(filter.rowCount(), 1);
-        QCOMPARE(filter.get(0).value("title").toString(), QStringLiteral("Pretender"));
+        QCOMPARE(filter.get(0).value("title").toString(),
+                 QStringLiteral("Pretender"));
 
         // Filter by search query across all services
         filter.setServiceFilter(QStringLiteral("all"));
         filter.setSearchQuery(QStringLiteral("psy"));
         QCOMPARE(filter.rowCount(), 1);
-        QCOMPARE(filter.get(0).value("itemKey").toString(), QStringLiteral("psychill"));
+        QCOMPARE(filter.get(0).value("itemKey").toString(),
+                 QStringLiteral("psychill"));
 
         // Remove item
         filter.setSearchQuery(QString());
-        QVERIFY(model.removeByKey(QStringLiteral("difm"), QStringLiteral("psychill")));
+        QVERIFY(model.removeByKey(QStringLiteral("difm"),
+                                  QStringLiteral("psychill")));
         QCOMPARE(model.rowCount(), 2);
+    }
+
+    void resourceMonitorParsingAndToggle() {
+        // Process comm containing spaces and parentheses
+        const QByteArray statLine = "12345 (SckdIn (Test)) S 1 12345 12345 0 "
+                                    "-1 4194304 100 0 0 0 150 50 0 0 20 0 4 0 "
+                                    "1000 102400 1000";
+        QCOMPARE(ResourceMonitor::parseProcStatCpuTicks(statLine), qint64(200));
+        QCOMPARE(ResourceMonitor::parseProcStatCpuTicks(QByteArray("invalid")),
+                 qint64(-1));
+
+        const QByteArray statusText = "Name:\tSckdIn\nState:\tS "
+                                      "(sleeping)\nVmRSS:\t  153600 "
+                                      "kB\nThreads:\t8\n";
+        QCOMPARE(ResourceMonitor::parseProcStatusVmRssMB(statusText), 150.0);
+
+        // 100 ticks over 1.0s at 100 Hz on 4 cores = 25.0%
+        QCOMPARE(ResourceMonitor::computeCpuPercent(100, 100, 1.0, 4), 25.0);
+        // Clamped to 0..100
+        QCOMPARE(ResourceMonitor::computeCpuPercent(9999, 100, 1.0, 2), 100.0);
+        QCOMPARE(ResourceMonitor::computeCpuPercent(-5, 100, 1.0, 4), 0.0);
+
+        ResourceMonitor mon;
+        QCOMPARE(mon.enabled(), false);
+        QSignalSpy spy(&mon, &ResourceMonitor::enabledChanged);
+        mon.setEnabled(true);
+        QCOMPARE(mon.enabled(), true);
+        QCOMPARE(spy.count(), 1);
+        mon.setEnabled(false);
+        QCOMPARE(mon.enabled(), false);
+        QCOMPARE(spy.count(), 2);
     }
 };
 

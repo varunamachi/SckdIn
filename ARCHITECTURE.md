@@ -65,6 +65,7 @@ flowchart TD
 | **Chromecast Client** | `chromecastservice.{h,cpp}` | Zero-dependency mDNS (`_googlecast._tcp.local`) discovery, hand-encoded Cast v2 length-prefixed protobuf over TLS (`8009`), heartbeat/status polling, YouTube `yt-dlp -g` stream resolution, auto-follow on track/channel/video change, and Local Audio progress sync. |
 | **Cast HTTP Server** | `casthttpserver.{h,cpp}` | Standalone LAN `QTcpServer` serving `/media/<token>` (asynchronous `bytesWritten`-driven 64 KB chunked Range streaming), `/art/<token>`, `/proxy/<token>` (AudioAddict & YouTube upstream proxy), and server-side FFmpeg MP3 transcoding with `-af` EQ and `-ss` seeking. |
 | **MPRIS2 Integration** | `mprisservice.{h,cpp}` | Optional `Qt6::DBus` service (`org.mpris.MediaPlayer2.SckdIn`) exposing Play/Pause/Next/Previous/Seek and metadata for YouTube, AudioAddict, and Local Audio. |
+| **Resource Monitor** | `resourcemonitor.{h,cpp}` | Optional, persisted per-process CPU/RAM/GPU monitor (sampled every 2s only when enabled) displayed on `GlobalPlayerBar`. Full Linux support (`/proc/self/{stat,status}`, DRM `gpu_busy_percent`) with initial Windows (`GetProcessTimes`, `GetProcessMemoryInfo`) and macOS (`getrusage`, `task_info`) implementations. |
 | **Thumbnail Cache** | `thumbnailcache.{h,cpp}` | Shared memory + disk-backed image cache used by AudioAddict and YouTube with manual cache invalidation. |
 
 ---
@@ -172,6 +173,7 @@ sckdin/
 │   │   ├── chromecastservice.{h,cpp}
 │   │   ├── casthttpserver.{h,cpp}
 │   │   ├── mprisservice.{h,cpp}
+│   │   ├── resourcemonitor.{h,cpp}
 │   │   └── thumbnailcache.{h,cpp}
 ├── tests/                           # QtTest C++ unit tests + QtQuickTest headless QML UI tests
 │   ├── CMakeLists.txt

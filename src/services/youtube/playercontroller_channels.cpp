@@ -367,6 +367,8 @@ void PlayerController::setChannelExcludeFromLatest(const QString& channelId,
         return;
     }
     m_followedDb->setExcludeFromLatest(channelId, excluded);
+    m_cachedLatestVideos.clear();
+    m_cachedHighVolumeVideos.clear();
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
         fetchAllLatestVideos(false);
@@ -383,6 +385,8 @@ void PlayerController::setChannelHighVolume(const QString& channelId,
         return;
     }
     m_followedDb->setHighVolume(channelId, highVolume);
+    m_cachedLatestVideos.clear();
+    m_cachedHighVolumeVideos.clear();
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
         fetchAllLatestVideos(false);
@@ -1099,66 +1103,133 @@ void PlayerController::syncVideoProgressFromAccount(const QString& videoId) {
     if (vid.isEmpty()) {
         return;
     }
-    int remotePct = -1;
-    int allIdx = -1;
+
+    auto applyProgress = [this, vid](double secs, double dur, int pct) {
+        const int clampedPct = qBound(0, pct, 100);
+        m_localProgressMap.insert(vid, clampedPct);
+        if (secs > 0.0) {
+            m_localProgressTimeMap.insert(vid, secs);
+        } else {
+            // Clear stale local timestamp so playback resumes from the synced
+            // percentage rather than an old second offset
+            m_localProgressTimeMap.remove(vid);
+        }
+        if (m_followedDb) {
+            m_followedDb->saveVideoProgress(vid, secs, dur, clampedPct);
+        }
+
+        for (int i = 0; i < m_allChannelVideos.size(); ++i) {
+            QVariantMap vm = m_allChannelVideos[i].toMap();
+            if (vm.value("videoId").toString() == vid) {
+                vm["percentWatched"] = clampedPct;
+                vm["remotePercentWatched"] = clampedPct;
+                m_allChannelVideos[i] = vm;
+                break;
+            }
+        }
+        for (int i = 0; i < m_channelVideos.size(); ++i) {
+            QVariantMap cvm = m_channelVideos[i].toMap();
+            if (cvm.value("videoId").toString() == vid) {
+                cvm["percentWatched"] = clampedPct;
+                cvm["remotePercentWatched"] = clampedPct;
+                m_channelVideos[i] = cvm;
+                break;
+            }
+        }
+        emit channelVideosChanged();
+
+        if (m_videoId == vid) {
+            m_currentVideoWatchedPercent = clampedPct;
+            emit currentVideoWatchedPercentChanged(clampedPct);
+            if (secs > 0.0 && (dur <= 0.0 || secs < dur - 5.0)) {
+                seek(secs);
+            } else if (m_duration > 1.0 && clampedPct >= 1 && clampedPct < 95) {
+                seek((clampedPct / 100.0) * m_duration);
+            }
+        }
+        addLog(QString("Synced progress for %1 from YouTube account to local "
+                       "(%2%).")
+                   .arg(vid)
+                   .arg(clampedPct));
+        emit toastRequested(
+            QString("Synced progress from YouTube (%1%)").arg(clampedPct),
+            false);
+    };
+
+    int remotePct = 0;
     for (int i = 0; i < m_allChannelVideos.size(); ++i) {
         const QVariantMap vm = m_allChannelVideos[i].toMap();
         if (vm.value("videoId").toString() == vid) {
             remotePct = vm.value("remotePercentWatched").toInt();
-            allIdx = i;
             break;
         }
     }
-    if (allIdx < 0) {
-        addLog(QString("Cannot sync progress for %1: video not found in "
-                       "current list.")
-                   .arg(vid));
-        emit toastRequested(QStringLiteral("Video not found in current list."),
-                            true);
-        return;
-    }
-    if (remotePct <= 0) {
-        addLog(QString("No account watch progress available for %1.").arg(vid));
-        emit toastRequested(QStringLiteral("No saved progress found on YouTube "
-                                           "account."),
-                            true);
+    if (remotePct > 0) {
+        applyProgress(0.0, 0.0, remotePct);
         return;
     }
 
-    QVariantMap vm = m_allChannelVideos[allIdx].toMap();
-    vm["percentWatched"] = remotePct;
-    m_allChannelVideos[allIdx] = vm;
-    m_localProgressMap.insert(vid, remotePct);
-    // Clear stale local timestamp so playback resumes from the synced
-    // percentage rather than an old second offset
-    m_localProgressTimeMap.remove(vid);
-    if (m_followedDb) {
-        m_followedDb->saveVideoProgress(vid, 0.0, 0.0, remotePct);
+    // Fetch live account watch progress from the signed-in watch page
+    // (required for Latest Videos, High Volume, Favourites, and History views
+    // where RSS/local DB entries do not include account progress).
+    if (!m_nam) {
+        emit toastRequested(QStringLiteral("Network unavailable for progress "
+                                           "sync."),
+                            true);
+        return;
     }
+    QUrl url(QString("https://www.youtube.com/watch?v=%1")
+                 .arg(QString::fromUtf8(QUrl::toPercentEncoding(vid))));
+    QNetworkRequest req(url);
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    req.setRawHeader("Accept-Language", "en-US,en;q=0.9");
+    const QByteArray cookieHdr = buildYouTubeCookieHeader();
+    if (!cookieHdr.isEmpty()) {
+        req.setRawHeader("Cookie", cookieHdr);
+    }
+    req.setTransferTimeout(10000);
 
-    for (int i = 0; i < m_channelVideos.size(); ++i) {
-        QVariantMap cvm = m_channelVideos[i].toMap();
-        if (cvm.value("videoId").toString() == vid) {
-            cvm["percentWatched"] = remotePct;
-            m_channelVideos[i] = cvm;
-            break;
-        }
-    }
-    emit channelVideosChanged();
+    addLog(QString("Fetching account watch progress for %1...").arg(vid));
+    QNetworkReply* reply = m_nam->get(req);
+    connect(reply,
+            &QNetworkReply::finished,
+            this,
+            [this, reply, vid, applyProgress]() {
+                reply->deleteLater();
+                if (reply->error() != QNetworkReply::NoError) {
+                    addLog(QString("Account progress fetch failed for %1: %2")
+                               .arg(vid)
+                               .arg(reply->errorString()));
+                    emit toastRequested(QStringLiteral("Failed to fetch "
+                                                       "progress from "
+                                                       "YouTube."),
+                                        true);
+                    return;
+                }
+                const QString html = QString::fromUtf8(reply->readAll());
+                const QJsonObject playerResp = extractJsonObject(
+                    html, QStringLiteral("ytInitialPlayerResponse = "));
+                const QJsonObject initialData = extractJsonObject(
+                    html, QStringLiteral("ytInitialData = "));
 
-    if (m_videoId == vid) {
-        m_currentVideoWatchedPercent = remotePct;
-        emit currentVideoWatchedPercentChanged(remotePct);
-        if (m_duration > 1.0 && remotePct >= 1 && remotePct < 95) {
-            seek((remotePct / 100.0) * m_duration);
-        }
-    }
-    addLog(QString("Synced progress for %1 from YouTube account to local "
-                   "(%2%).")
-               .arg(vid)
-               .arg(remotePct));
-    emit toastRequested(
-        QString("Synced progress from YouTube (%1%)").arg(remotePct), false);
+                double secs = 0.0;
+                double dur = 0.0;
+                int pct = 0;
+                if (!SckdYouTube::extractAccountWatchProgress(
+                        playerResp, initialData, secs, dur, pct)) {
+                    addLog(QString("No account watch progress available for "
+                                   "%1.")
+                               .arg(vid));
+                    emit toastRequested(QStringLiteral("No saved progress "
+                                                       "found on YouTube "
+                                                       "account."),
+                                        true);
+                    return;
+                }
+                applyProgress(secs, dur, pct);
+            });
 }
 
 void PlayerController::applyChannelVideos(const QVariantList& allVideos,
@@ -1186,10 +1257,24 @@ void PlayerController::applyChannelVideos(const QVariantList& allVideos,
 
 void PlayerController::loadMoreVideos() {
     if (m_channelVideos.size() < m_allChannelVideos.size()) {
+        const int prevSize = m_channelVideos.size();
         m_visibleVideoLimit += 20;
         const int count = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
         m_channelVideos = m_allChannelVideos.mid(0, count);
         emit channelVideosChanged();
+        QStringList missingDurIds;
+        for (int i = prevSize; i < m_channelVideos.size(); ++i) {
+            const QVariantMap vm = m_channelVideos[i].toMap();
+            if (vm.value("duration").toString().isEmpty()) {
+                const QString vid = vm.value("videoId").toString();
+                if (!vid.isEmpty()) {
+                    missingDurIds.append(vid);
+                }
+            }
+        }
+        if (!missingDurIds.isEmpty()) {
+            fetchDurationsForVideos(missingDurIds);
+        }
         return;
     }
     if (!m_channelContinuationToken.isEmpty() && !m_loadingMoreChannelVideos) {
@@ -1348,6 +1433,24 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
 
     const quint64 gen = ++m_latestFetchGeneration;
     const QString requestTag = m_selectedTag;
+    QVariantList& cacheRef = highVolumeOnly ? m_cachedHighVolumeVideos
+                                            : m_cachedLatestVideos;
+    QString& cacheTagRef = highVolumeOnly ? m_cachedHighVolumeTag
+                                          : m_cachedLatestTag;
+    const bool hasCache = !cacheRef.isEmpty() && cacheTagRef == requestTag;
+    if (hasCache) {
+        // Show cached videos immediately and run update silently in background.
+        if (!highVolumeOnly) {
+            m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
+                cacheRef,
+                QDateTime::currentSecsSinceEpoch(),
+                SckdYouTube::kLatestInitialMaxAgeSecs);
+            applyChannelVideos(cacheRef, false);
+        } else {
+            applyChannelVideos(cacheRef, true);
+        }
+    }
+
     auto aggregated = std::make_shared<QVariantList>();
     auto seenIds = std::make_shared<QSet<QString>>();
     auto pending = std::make_shared<int>(targetChannels.size());
@@ -1358,8 +1461,11 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                               gen,
                               requestTag,
                               targetPseudoId,
+                              highVolumeOnly,
+                              hasCache,
                               aggregated,
                               pending,
+                              failedCount,
                               lastEmitMs](bool finalUpdate) {
         if (gen != m_latestFetchGeneration
             || m_selectedChannelId != targetPseudoId
@@ -1371,17 +1477,86 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         if (!finalUpdate) {
             return;
         }
-        std::sort(aggregated->begin(),
-                  aggregated->end(),
-                  [](const QVariant& a, const QVariant& b) {
-                      return a.toMap().value("publishedSecs").toLongLong()
-                          > b.toMap().value("publishedSecs").toLongLong();
-                  });
-        applyChannelVideos(*aggregated, true);
+
+        QVariantList& targetCache = highVolumeOnly ? m_cachedHighVolumeVideos
+                                                   : m_cachedLatestVideos;
+        QString& targetCacheTag = highVolumeOnly ? m_cachedHighVolumeTag
+                                                 : m_cachedLatestTag;
+
+        if (hasCache && targetCacheTag == requestTag) {
+            if (!SckdYouTube::hasNewVideos(targetCache, *aggregated)) {
+                addLog(QString("Background refresh for %1: no new videos.")
+                           .arg(highVolumeOnly ? QStringLiteral("High Volume")
+                                               : QStringLiteral("Latest")));
+                return;
+            }
+            QVariantList merged = SckdYouTube::mergeVideosByNewest(*aggregated,
+                                                                   targetCache);
+            if (highVolumeOnly) {
+                const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+                QVariantList trimmed;
+                for (const QVariant& v : merged) {
+                    const qint64 pubSecs = v.toMap()
+                                               .value(QStringLiteral("published"
+                                                                     "Secs"))
+                                               .toLongLong();
+                    if (pubSecs > 0
+                        && SckdYouTube::isWithinMaxAge(
+                            QDateTime::fromSecsSinceEpoch(pubSecs).toUTC(),
+                            nowUtc,
+                            SckdYouTube::kHighVolumeMaxAgeSecs)) {
+                        trimmed.append(v);
+                    }
+                }
+                merged = trimmed;
+            }
+            targetCache = merged;
+            targetCacheTag = requestTag;
+            addLog(QString("Background refresh for %1: new videos found, "
+                           "updating list.")
+                       .arg(highVolumeOnly ? QStringLiteral("High Volume")
+                                           : QStringLiteral("Latest")));
+            if (!highVolumeOnly) {
+                m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
+                    targetCache,
+                    QDateTime::currentSecsSinceEpoch(),
+                    SckdYouTube::kLatestInitialMaxAgeSecs);
+                applyChannelVideos(targetCache, false);
+            } else {
+                applyChannelVideos(targetCache, true);
+            }
+        } else {
+            std::sort(aggregated->begin(),
+                      aggregated->end(),
+                      [](const QVariant& a, const QVariant& b) {
+                          return a.toMap().value("publishedSecs").toLongLong()
+                              > b.toMap().value("publishedSecs").toLongLong();
+                      });
+            targetCache = *aggregated;
+            targetCacheTag = requestTag;
+            if (!highVolumeOnly) {
+                // Initially show only the last 3 days; older items remain
+                // buffered for the "More" button at the bottom.
+                m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
+                    *aggregated,
+                    QDateTime::currentSecsSinceEpoch(),
+                    SckdYouTube::kLatestInitialMaxAgeSecs);
+                applyChannelVideos(*aggregated, false);
+            } else {
+                applyChannelVideos(*aggregated, true);
+            }
+            if (*failedCount > 0) {
+                const QString msg = QString("Loaded latest videos (%1 "
+                                            "channel(s) failed to respond — "
+                                            "refresh to retry).")
+                                        .arg(*failedCount);
+                addLog(msg);
+                emit toastRequested(msg, true);
+            }
+        }
         QStringList missingDurIds;
-        const int limit = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
-        for (int i = 0; i < limit; ++i) {
-            const QVariantMap vm = m_allChannelVideos[i].toMap();
+        for (int i = 0; i < m_channelVideos.size(); ++i) {
+            const QVariantMap vm = m_channelVideos[i].toMap();
             if (vm.value("duration").toString().isEmpty()) {
                 const QString vid = vm.value("videoId").toString();
                 if (!vid.isEmpty())
@@ -1396,7 +1571,11 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
     auto parseFeed =
         [aggregated, seenIds, highVolumeOnly](const QByteArray& data,
                                               const QString& cid,
-                                              const QString& chTitle) -> int {
+                                              const QString& chTitle,
+                                              bool* outParseError) -> int {
+        if (outParseError) {
+            *outParseError = false;
+        }
         QXmlStreamReader xml(data);
         bool inEntry = false;
         int added = 0;
@@ -1486,6 +1665,9 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 }
             }
         }
+        if (xml.hasError() && outParseError) {
+            *outParseError = true;
+        }
         return added;
     };
 
@@ -1531,7 +1713,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         req.setRawHeader("Accept",
                          "application/atom+xml,application/xml;q=0.9,*/"
                          "*;q=0.8");
-        req.setTransferTimeout(10000);
+        req.setTransferTimeout(12000);
 
         QNetworkReply* reply = m_nam->get(req);
         connect(
@@ -1566,17 +1748,38 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                     return;
                 }
 
+                bool parseError = false;
+                const bool isTimeout = (err == QNetworkReply::TimeoutError);
                 if (err == QNetworkReply::NoError && !body.isEmpty()) {
-                    if (parseFeed(body, cid, chTitle) > 0) {
+                    if (parseFeed(body, cid, chTitle, &parseError) > 0) {
                         publishAggregated(false);
                     }
-                } else if (attempt < 1
-                           && (status == 0 || status == 429 || status >= 500
-                               || err == QNetworkReply::TimeoutError)) {
-                    // Retry once on transient network/rate-limit error with
-                    // short backoff
+                    if (!parseError) {
+                        --(*inFlight);
+                        if (--(*pending) == 0) {
+                            publishAggregated(true);
+                        } else {
+                            QTimer::singleShot(
+                                80, this, [gen, startNext, this]() {
+                                    if (gen == m_latestFetchGeneration) {
+                                        (*startNext)();
+                                    }
+                                });
+                        }
+                        return;
+                    }
+                } else {
+                    parseError = (err == QNetworkReply::NoError
+                                  && body.isEmpty());
+                }
+
+                if (SckdYouTube::shouldRetryRssFetch(
+                        attempt, status, isTimeout, parseError)) {
+                    // Retry with exponential backoff on transient errors, 404,
+                    // 429, 5xx, timeout, or empty/truncated XML.
+                    const int delayMs = (attempt == 0) ? 600 : 1400;
                     QTimer::singleShot(
-                        450,
+                        delayMs,
                         this,
                         [this, gen, cid, chTitle, attempt, fetchOne]() {
                             if (gen == m_latestFetchGeneration) {
@@ -1584,26 +1787,31 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                             }
                         });
                     return;
-                } else {
-                    ++(*failedCount);
-                    addLog(QString("Latest RSS failed for %1 (HTTP %2): %3")
-                               .arg(chTitle)
-                               .arg(status)
-                               .arg(reply->errorString()));
                 }
+
+                ++(*failedCount);
+                addLog(QString("Latest RSS failed for %1 (HTTP %2): %3")
+                           .arg(chTitle)
+                           .arg(status)
+                           .arg(parseError ? QStringLiteral("invalid/empty XML")
+                                           : reply->errorString()));
 
                 --(*inFlight);
                 if (--(*pending) == 0) {
                     publishAggregated(true);
                 } else {
-                    (*startNext)();
+                    QTimer::singleShot(80, this, [gen, startNext, this]() {
+                        if (gen == m_latestFetchGeneration) {
+                            (*startNext)();
+                        }
+                    });
                 }
             });
     };
 
-    // Throttle concurrency to 5 simultaneous RSS requests to avoid YouTube
-    // rate-limiting
-    constexpr int kMaxConcurrent = 5;
+    // Throttle concurrency to 3 simultaneous RSS requests with gentle pacing
+    // to avoid YouTube rate-limiting / dropped feeds.
+    constexpr int kMaxConcurrent = 3;
     *startNext =
         [this, gen, queue, inFlight, pending, publishAggregated, fetchOne]() {
             if (gen != m_latestFetchGeneration) {
@@ -1627,85 +1835,109 @@ void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
     if (!m_nam || videoIds.isEmpty()) {
         return;
     }
-    for (const QString& vid : videoIds) {
-        QNetworkRequest req(QUrl(QStringLiteral("https://www.youtube.com/"
-                                                "youtubei/v1/"
-                                                "player?prettyPrint=false")));
-        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        req.setHeader(QNetworkRequest::UserAgentHeader,
-                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
-        req.setTransferTimeout(8000);
+    auto queue = std::make_shared<QStringList>(videoIds);
+    auto inFlight = std::make_shared<int>(0);
+    auto startNext = std::make_shared<std::function<void()>>();
+    const quint64 gen = m_latestFetchGeneration;
+    constexpr int kMaxConcurrent = 3;
 
-        const QJsonObject body{
-            {"videoId", vid},
-            {"context",
-             QJsonObject{{"client",
-                          QJsonObject{{"clientName", "WEB"},
-                                      {"clientVersion", "2.20241001.00.00"},
-                                      {"hl", "en"},
-                                      {"gl", "US"}}}}}};
+    *startNext = [this, queue, inFlight, startNext, gen]() {
+        if (gen != m_latestFetchGeneration) {
+            return;
+        }
+        while (*inFlight < kMaxConcurrent && !queue->isEmpty()) {
+            const QString vid = queue->takeFirst();
+            ++(*inFlight);
 
-        QNetworkReply* reply = m_nam->post(
-            req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-        connect(reply, &QNetworkReply::finished, this, [this, reply, vid]() {
-            reply->deleteLater();
-            if (reply->error() != QNetworkReply::NoError) {
-                return;
-            }
-            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-            if (!doc.isObject()) {
-                return;
-            }
-            const QString lenStr = doc.object()
-                                       .value("videoDetails")
-                                       .toObject()
-                                       .value("lengthSeconds")
-                                       .toString();
-            bool ok = false;
-            const double secs = lenStr.toDouble(&ok);
-            if (!ok || secs <= 0) {
-                return;
-            }
-            const QString durText = formatTimestamp(secs);
-            bool changed = false;
-            for (int i = 0; i < m_allChannelVideos.size(); ++i) {
-                QVariantMap vm = m_allChannelVideos[i].toMap();
-                if (vm.value("videoId").toString() == vid) {
-                    if (vm.value("duration").toString() != durText) {
-                        vm["duration"] = durText;
-                        m_allChannelVideos[i] = vm;
+            QNetworkRequest req(QUrl(QStringLiteral("https://www.youtube.com/"
+                                                    "youtubei/v1/"
+                                                    "player?prettyPrint="
+                                                    "false")));
+            req.setHeader(QNetworkRequest::ContentTypeHeader,
+                          "application/json");
+            req.setHeader(QNetworkRequest::UserAgentHeader,
+                          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+            req.setTransferTimeout(8000);
+
+            const QJsonObject body{
+                {"videoId", vid},
+                {"context",
+                 QJsonObject{{"client",
+                              QJsonObject{{"clientName", "WEB"},
+                                          {"clientVersion", "2.20241001.00.00"},
+                                          {"hl", "en"},
+                                          {"gl", "US"}}}}}};
+
+            QNetworkReply* reply = m_nam->post(
+                req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+            connect(
+                reply,
+                &QNetworkReply::finished,
+                this,
+                [this, reply, vid, inFlight, startNext]() {
+                    reply->deleteLater();
+                    --(*inFlight);
+                    (*startNext)();
+                    if (reply->error() != QNetworkReply::NoError) {
+                        return;
                     }
-                    break;
-                }
-            }
-            for (int i = 0; i < m_channelVideos.size(); ++i) {
-                QVariantMap vm = m_channelVideos[i].toMap();
-                if (vm.value("videoId").toString() == vid) {
-                    if (vm.value("duration").toString() != durText) {
-                        vm["duration"] = durText;
-                        m_channelVideos[i] = vm;
-                        changed = true;
+                    const QJsonDocument doc = QJsonDocument::fromJson(
+                        reply->readAll());
+                    if (!doc.isObject()) {
+                        return;
                     }
-                    break;
-                }
-            }
-            if (changed) {
-                if (!m_durationEmitTimer) {
-                    m_durationEmitTimer = new QTimer(this);
-                    m_durationEmitTimer->setSingleShot(true);
-                    m_durationEmitTimer->setInterval(250);
-                    connect(m_durationEmitTimer,
-                            &QTimer::timeout,
-                            this,
-                            &PlayerController::channelVideosChanged);
-                }
-                if (!m_durationEmitTimer->isActive()) {
-                    m_durationEmitTimer->start();
-                }
-            }
-        });
-    }
+                    const QString lenStr = doc.object()
+                                               .value("videoDetails")
+                                               .toObject()
+                                               .value("lengthSeconds")
+                                               .toString();
+                    bool ok = false;
+                    const double secs = lenStr.toDouble(&ok);
+                    if (!ok || secs <= 0) {
+                        return;
+                    }
+                    const QString durText = formatTimestamp(secs);
+                    bool changed = false;
+                    for (int i = 0; i < m_allChannelVideos.size(); ++i) {
+                        QVariantMap vm = m_allChannelVideos[i].toMap();
+                        if (vm.value("videoId").toString() == vid) {
+                            if (vm.value("duration").toString() != durText) {
+                                vm["duration"] = durText;
+                                m_allChannelVideos[i] = vm;
+                            }
+                            break;
+                        }
+                    }
+                    for (int i = 0; i < m_channelVideos.size(); ++i) {
+                        QVariantMap vm = m_channelVideos[i].toMap();
+                        if (vm.value("videoId").toString() == vid) {
+                            if (vm.value("duration").toString() != durText) {
+                                vm["duration"] = durText;
+                                m_channelVideos[i] = vm;
+                                changed = true;
+                            }
+                            break;
+                        }
+                    }
+                    if (changed) {
+                        if (!m_durationEmitTimer) {
+                            m_durationEmitTimer = new QTimer(this);
+                            m_durationEmitTimer->setSingleShot(true);
+                            m_durationEmitTimer->setInterval(250);
+                            connect(m_durationEmitTimer,
+                                    &QTimer::timeout,
+                                    this,
+                                    &PlayerController::channelVideosChanged);
+                        }
+                        if (!m_durationEmitTimer->isActive()) {
+                            m_durationEmitTimer->start();
+                        }
+                    }
+                });
+        }
+    };
+    (*startNext)();
 }
 
 void PlayerController::refreshCurrentChannelVideos() {

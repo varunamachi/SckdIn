@@ -41,6 +41,8 @@ set(CPP_SOURCES
     src/core/globalhistoryservice.cpp
     src/core/mprisservice.h
     src/core/mprisservice.cpp
+    src/core/resourcemonitor.h
+    src/core/resourcemonitor.cpp
     src/core/serviceinterface.h
     src/core/serviceregistry.h
     src/core/serviceregistry.cpp

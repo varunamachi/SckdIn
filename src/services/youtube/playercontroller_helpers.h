@@ -6,8 +6,13 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtGlobal>
+#include <algorithm>
+#include <functional>
 #include <limits>
 
 namespace SckdYouTube {
@@ -18,6 +23,7 @@ constexpr const char* kFavoritesChannelId = "__favorite_videos__";
 constexpr const char* kHistoryChannelId = "__watch_history__";
 constexpr const char* kSearchChannelId = "__youtube_search__";
 constexpr qint64 kHighVolumeMaxAgeSecs = 3LL * 86400LL;
+constexpr qint64 kLatestInitialMaxAgeSecs = 3LL * 86400LL;
 
 inline bool isWithinMaxAge(const QDateTime& pubDt,
                            const QDateTime& nowUtc,
@@ -26,6 +32,35 @@ inline bool isWithinMaxAge(const QDateTime& pubDt,
         return false;
     }
     return pubDt.secsTo(nowUtc) <= maxAgeSecs;
+}
+
+inline int countWithinMaxAge(const QVariantList& videos,
+                             qint64 nowEpochSecs,
+                             qint64 maxAgeSecs) {
+    int count = 0;
+    for (const QVariant& v : videos) {
+        const qint64 pubSecs = v.toMap()
+                                   .value(QStringLiteral("publishedSecs"))
+                                   .toLongLong();
+        if (pubSecs > 0 && (nowEpochSecs - pubSecs) <= maxAgeSecs) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+inline bool shouldRetryRssFetch(int attempt,
+                                int httpStatus,
+                                bool isTimeout,
+                                bool parseError) {
+    if (attempt >= 2) {
+        return false;
+    }
+    if (isTimeout || parseError) {
+        return true;
+    }
+    return httpStatus == 0 || httpStatus == 404 || httpStatus == 429
+        || httpStatus >= 500;
 }
 
 inline QString formatAgeLabel(const QDateTime& dt) {
@@ -121,6 +156,139 @@ inline bool isShortEntry(const QString& linkHref, const QString& title) {
         QStringLiteral("(?:^|\\s)#shorts\\b"),
         QRegularExpression::CaseInsensitiveOption);
     return shortsTagRe.match(title).hasMatch();
+}
+
+inline bool extractAccountWatchProgress(const QJsonObject& playerResp,
+                                        const QJsonObject& initialData,
+                                        double& outSeconds,
+                                        double& outDuration,
+                                        int& outPercent) {
+    outSeconds = 0.0;
+    outDuration = 0.0;
+    outPercent = 0;
+
+    if (!playerResp.isEmpty()) {
+        const QJsonObject details = playerResp
+                                        .value(QStringLiteral("videoDetai"
+                                                              "ls"))
+                                        .toObject();
+        bool ok = false;
+        const double len = details.value(QStringLiteral("lengthSeconds"))
+                               .toString()
+                               .toDouble(&ok);
+        if (ok && len > 0.0) {
+            outDuration = len;
+        } else if (details.value(QStringLiteral("lengthSeconds")).isDouble()) {
+            outDuration = qMax(
+                0.0, details.value(QStringLiteral("lengthSeconds")).toDouble());
+        }
+
+        const double startSecs = playerResp
+                                     .value(QStringLiteral("playerConfig"))
+                                     .toObject()
+                                     .value(QStringLiteral("playbackStartConfi"
+                                                           "g"))
+                                     .toObject()
+                                     .value(QStringLiteral("startSeconds"))
+                                     .toDouble();
+        if (startSecs > 0.0) {
+            outSeconds = startSecs;
+            if (outDuration > 0.0) {
+                outPercent = qBound(
+                    0, qRound((outSeconds / outDuration) * 100.0), 100);
+            }
+            return outPercent > 0 || outSeconds > 0.0;
+        }
+    }
+
+    // Fallback: scan ytInitialData for resume-playback percentage overlays
+    int bestPct = 0;
+    std::function<void(const QJsonValue&)> walk = [&](const QJsonValue& node) {
+        if (bestPct >= 100) {
+            return;
+        }
+        if (node.isObject()) {
+            const QJsonObject obj = node.toObject();
+            if (obj.contains(QStringLiteral("thumbnailOverlayResumePlaybackRend"
+                                            "erer"))) {
+                const int p = obj.value(QStringLiteral("thumbnailOverlayResumeP"
+                                                       "laybackRenderer"))
+                                  .toObject()
+                                  .value(QStringLiteral("percentDurationWatche"
+                                                        "d"))
+                                  .toInt();
+                bestPct = qMax(bestPct, p);
+            }
+            for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+                walk(it.value());
+            }
+        } else if (node.isArray()) {
+            for (const QJsonValue& v : node.toArray()) {
+                walk(v);
+            }
+        }
+    };
+    if (!initialData.isEmpty()) {
+        walk(initialData);
+    }
+    if (bestPct > 0) {
+        outPercent = qBound(0, bestPct, 100);
+        if (outDuration > 0.0) {
+            outSeconds = (outPercent / 100.0) * outDuration;
+        }
+        return true;
+    }
+    return false;
+}
+
+inline bool hasNewVideos(const QVariantList& cached,
+                         const QVariantList& fresh) {
+    QSet<QString> existingIds;
+    existingIds.reserve(cached.size());
+    for (const QVariant& v : cached) {
+        const QString
+            vid = v.toMap().value(QStringLiteral("videoId")).toString();
+        if (!vid.isEmpty()) {
+            existingIds.insert(vid);
+        }
+    }
+    for (const QVariant& v : fresh) {
+        const QString
+            vid = v.toMap().value(QStringLiteral("videoId")).toString();
+        if (!vid.isEmpty() && !existingIds.contains(vid)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline QVariantList mergeVideosByNewest(const QVariantList& fresh,
+                                        const QVariantList& cached) {
+    QVariantList merged;
+    QSet<QString> seenIds;
+    merged.reserve(fresh.size() + cached.size());
+    for (const QVariant& v : fresh) {
+        const QString
+            vid = v.toMap().value(QStringLiteral("videoId")).toString();
+        if (!vid.isEmpty() && !seenIds.contains(vid)) {
+            seenIds.insert(vid);
+            merged.append(v);
+        }
+    }
+    for (const QVariant& v : cached) {
+        const QString
+            vid = v.toMap().value(QStringLiteral("videoId")).toString();
+        if (!vid.isEmpty() && !seenIds.contains(vid)) {
+            seenIds.insert(vid);
+            merged.append(v);
+        }
+    }
+    std::sort(
+        merged.begin(), merged.end(), [](const QVariant& a, const QVariant& b) {
+            return a.toMap().value(QStringLiteral("publishedSecs")).toLongLong()
+                > b.toMap().value(QStringLiteral("publishedSecs")).toLongLong();
+        });
+    return merged;
 }
 
 } // namespace SckdYouTube

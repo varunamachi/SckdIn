@@ -1223,8 +1223,8 @@ RowLayout {
                                 }
                             }
                             MenuItem {
-                                text: "Sync to local (" + remoteWatchedPct + "%)"
-                                enabled: playerController.isSignedIn && remoteWatchedPct > 0
+                                text: remoteWatchedPct > 0 ? ("Sync to local (" + remoteWatchedPct + "%)") : "Sync to local"
+                                enabled: playerController.isSignedIn
                                 onTriggered: {
                                     videosListView.savedContentY = videosListView.contentY;
                                     videosListView.preserveScrollOnNextUpdate = true;

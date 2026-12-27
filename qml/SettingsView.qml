@@ -578,6 +578,46 @@ RowLayout {
                         }
                     }
 
+                    // Player Bar Resource Monitor Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: resOptRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: resOptRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Resource Usage Monitor"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Show live app CPU, memory (RAM), and GPU usage on the player bar. Also toggleable by right-clicking the player bar."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Switch {
+                                checked: resourceMonitor.enabled
+                                onToggled: resourceMonitor.setEnabled(checked)
+                            }
+                        }
+                    }
+
                     // JSON Backup Card
                     Rectangle {
                         Layout.fillWidth: true

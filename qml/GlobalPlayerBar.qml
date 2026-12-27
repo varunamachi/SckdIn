@@ -165,6 +165,65 @@ Rectangle {
     border.color: root.showYouTube ? "#475569" : "#3b4e6b"
     border.width: 1
 
+    // Right-click menu on the player bar to toggle optional CPU/RAM/GPU readout
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        z: 0
+        onClicked: function (mouse) {
+            if (mouse.button === Qt.RightButton) {
+                barContextMenu.popup();
+            }
+        }
+    }
+
+    Menu {
+        id: barContextMenu
+        MenuItem {
+            text: "Show CPU / RAM / GPU usage"
+            checkable: true
+            checked: resourceMonitor.enabled
+            onTriggered: resourceMonitor.setEnabled(!resourceMonitor.enabled)
+        }
+    }
+
+    // Subtle resource usage pill sitting just above the player bar when enabled
+    Rectangle {
+        id: resourcePill
+        visible: resourceMonitor.enabled
+        anchors.bottom: parent.top
+        anchors.bottomMargin: 4
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        implicitWidth: resourceTxt.implicitWidth + 18
+        implicitHeight: 22
+        radius: 11
+        color: "#e60f172a"
+        border.color: "#334155"
+        border.width: 1
+        z: 35
+
+        Text {
+            id: resourceTxt
+            anchors.centerIn: parent
+            text: resourceMonitor.summaryText
+            color: "#94a3b8"
+            font.pixelSize: 10
+            font.family: "monospace"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton | Qt.LeftButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: function (mouse) {
+                if (mouse.button === Qt.RightButton) {
+                    barContextMenu.popup();
+                }
+            }
+        }
+    }
+
     property color activeAccentHex: {
         if (root.showLocalAudio)
             return "#a78bfa";

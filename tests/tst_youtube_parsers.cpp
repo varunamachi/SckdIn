@@ -125,6 +125,111 @@ private slots:
             QDateTime(), nowUtc, SckdYouTube::kHighVolumeMaxAgeSecs));
     }
 
+    void latestFeedWindowAndRetryPolicy() {
+        const qint64 nowSecs = 1700000000LL;
+        QCOMPARE(SckdYouTube::kLatestInitialMaxAgeSecs, 3LL * 86400LL);
+
+        QVariantList videos = {
+            QVariantMap{{"videoId", "v1"}, {"publishedSecs", nowSecs - 3600}},
+            QVariantMap{{"videoId", "v2"},
+                        {"publishedSecs", nowSecs - 2LL * 86400LL}},
+            QVariantMap{{"videoId", "v3"},
+                        {"publishedSecs", nowSecs - 3LL * 86400LL}},
+            QVariantMap{{"videoId", "v4"},
+                        {"publishedSecs", nowSecs - 3LL * 86400LL - 60}},
+            QVariantMap{{"videoId", "v5"}, {"publishedSecs", 0}},
+        };
+        QCOMPARE(SckdYouTube::countWithinMaxAge(
+                     videos, nowSecs, SckdYouTube::kLatestInitialMaxAgeSecs),
+                 3);
+
+        // Retry policy: up to 2 retries on transient HTTP errors, 404, 429,
+        // 5xx, timeout, or XML parse error
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 404, false, false));
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(1, 429, false, false));
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 503, false, false));
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 0, true, false));
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(1, 200, false, true));
+        QVERIFY(!SckdYouTube::shouldRetryRssFetch(2, 503, false, false));
+        QVERIFY(!SckdYouTube::shouldRetryRssFetch(0, 403, false, false));
+    }
+
+    void accountWatchProgressExtraction() {
+        double secs = 0.0;
+        double dur = 0.0;
+        int pct = 0;
+
+        // Case 1: playbackStartConfig.startSeconds + videoDetails.lengthSeconds
+        const QJsonObject playerResp{
+            {"videoDetails", QJsonObject{{"lengthSeconds", "200"}}},
+            {"playerConfig",
+             QJsonObject{{"playbackStartConfig",
+                          QJsonObject{{"startSeconds", 80.0}}}}}};
+        QVERIFY(SckdYouTube::extractAccountWatchProgress(
+            playerResp, QJsonObject(), secs, dur, pct));
+        QCOMPARE(secs, 80.0);
+        QCOMPARE(dur, 200.0);
+        QCOMPARE(pct, 40);
+
+        // Case 2: percentDurationWatched inside ytInitialData (e.g. from
+        // resumePlaybackRenderer)
+        const QJsonObject playerRespNoStart{
+            {"videoDetails", QJsonObject{{"lengthSeconds", "100"}}}};
+        const QJsonObject initialData{
+            {"overlay",
+             QJsonObject{{"thumbnailOverlayResumePlaybackRenderer",
+                          QJsonObject{{"percentDurationWatched", 65}}}}}};
+        QVERIFY(SckdYouTube::extractAccountWatchProgress(
+            playerRespNoStart, initialData, secs, dur, pct));
+        QCOMPARE(pct, 65);
+        QCOMPARE(dur, 100.0);
+        QCOMPARE(secs, 65.0);
+
+        // Case 3: No progress present
+        QVERIFY(!SckdYouTube::extractAccountWatchProgress(
+            playerRespNoStart, QJsonObject(), secs, dur, pct));
+    }
+
+    void latestFeedCacheMergeAndAdditionDetection() {
+        const QVariantList cached = {
+            QVariantMap{
+                {"videoId", "v2"}, {"title", "Old 2"}, {"publishedSecs", 200}},
+            QVariantMap{
+                {"videoId", "v1"}, {"title", "Old 1"}, {"publishedSecs", 100}},
+        };
+
+        // Same IDs -> no additions
+        const QVariantList sameFresh = {
+            QVariantMap{
+                {"videoId", "v2"}, {"title", "Old 2"}, {"publishedSecs", 200}},
+        };
+        QVERIFY(!SckdYouTube::hasNewVideos(cached, sameFresh));
+
+        // Contains v3 -> addition detected
+        const QVariantList withNew = {
+            QVariantMap{
+                {"videoId", "v3"}, {"title", "New 3"}, {"publishedSecs", 300}},
+            QVariantMap{{"videoId", "v2"},
+                        {"title", "Updated 2"},
+                        {"publishedSecs", 200}},
+        };
+        QVERIFY(SckdYouTube::hasNewVideos(cached, withNew));
+
+        // Merge keeps v1 (transiently missing from fresh), prefers fresh v2,
+        // includes v3, and sorts newest-first
+        const QVariantList merged = SckdYouTube::mergeVideosByNewest(withNew,
+                                                                     cached);
+        QCOMPARE(merged.size(), 3);
+        QCOMPARE(merged[0].toMap().value(QStringLiteral("videoId")).toString(),
+                 QStringLiteral("v3"));
+        QCOMPARE(merged[1].toMap().value(QStringLiteral("videoId")).toString(),
+                 QStringLiteral("v2"));
+        QCOMPARE(merged[1].toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Updated 2"));
+        QCOMPARE(merged[2].toMap().value(QStringLiteral("videoId")).toString(),
+                 QStringLiteral("v1"));
+    }
+
     void debugPageDisabledByDefaultAndToggleable() {
         PlayerController pc(QStringLiteral("Test"),
                             QStringLiteral("127.0.0.1"),

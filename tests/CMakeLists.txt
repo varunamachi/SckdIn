@@ -24,6 +24,8 @@ add_executable(tst_core_models
     ${CMAKE_SOURCE_DIR}/src/core/tracklistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.h
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
+    ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
 )
 target_link_libraries(tst_core_models PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_core_models COMMAND tst_core_models)
@@ -133,6 +135,8 @@ add_executable(tst_qml_ui
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.cpp
     ${CMAKE_SOURCE_DIR}/src/core/globalhistoryservice.h
     ${CMAKE_SOURCE_DIR}/src/core/globalhistoryservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
+    ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.h
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.cpp
     ${CMAKE_SOURCE_DIR}/src/core/serviceregistry.h
