@@ -293,6 +293,12 @@ public:
     int currentVideoWatchedPercent() const {
         return m_currentVideoWatchedPercent;
     }
+    double savedProgressSeconds(const QString& videoId) const {
+        return m_localProgressTimeMap.value(videoId, 0.0);
+    }
+    int savedProgressPercent(const QString& videoId) const {
+        return m_localProgressMap.value(videoId, 0);
+    }
     QVariantList subscribedChannels() const {
         return m_followedChannels;
     }

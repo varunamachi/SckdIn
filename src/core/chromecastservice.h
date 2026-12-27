@@ -180,6 +180,19 @@ private:
     static QString readDnsName(const QByteArray& pkt,
                                int& offset,
                                int depth = 0);
+    static double resolveYouTubeStartOffset(double currentTime,
+                                            double savedSeconds,
+                                            int savedPercent,
+                                            double duration);
+    static bool parseYtDlpDurationAndUrl(const QString& output,
+                                         double& outDuration,
+                                         QString& outUrl);
+    static bool shouldAutoAdvanceLocalAudio(bool castingYouTube,
+                                            bool hasLocalAudio,
+                                            const QString& playerState,
+                                            const QString& idleReason,
+                                            qint64 mediaSessionId,
+                                            qint64 lastAdvancedSessionId);
 
     AudioAddictService* m_audioAddict = nullptr;
     LocalAudioService* m_localAudio = nullptr;
@@ -207,6 +220,7 @@ private:
     QString m_connectedDeviceName;
     QString m_transportId;
     qint64 m_mediaSessionId = 0;
+    qint64 m_lastAutoAdvancedSessionId = 0;
     int m_requestId = 1;
     bool m_isPlaying = false;
     double m_volume = 0.8;

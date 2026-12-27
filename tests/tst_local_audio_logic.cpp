@@ -265,6 +265,154 @@ private slots:
                      .toDouble(),
                  0.0);
     }
+
+    void broadGenreSuggestionsMappingAndFiltering() {
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QString()),
+                 QStringLiteral("Unknown"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("  ")),
+                 QStringLiteral("Unknown"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Post-"
+                                                                     "Rock")),
+                 QStringLiteral("Rock"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Psytranc"
+                                                                     "e")),
+                 QStringLiteral("Electronic"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Smooth "
+                                                                     "Jazz")),
+                 QStringLiteral("Jazz"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Baroqu"
+                                                                     "e")),
+                 QStringLiteral("Classical"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Lo-Fi")),
+                 QStringLiteral("Hip-Hop"));
+        QCOMPARE(LocalAudioService::suggestBroadGenre(QStringLiteral("Film "
+                                                                     "Score")),
+                 QStringLiteral("Soundtrack"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FollowedChannelsDb db;
+        QVERIFY(db.open(dir.filePath(QStringLiteral("la_genres.db"))));
+
+        const QString f1 = dir.filePath(QStringLiteral("01.mp3"));
+        const QString f2 = dir.filePath(QStringLiteral("02.mp3"));
+        const QString f3 = dir.filePath(QStringLiteral("03.mp3"));
+        for (const QString& fp : {f1, f2, f3}) {
+            QFile f(fp);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("dummy");
+            f.close();
+        }
+
+        QVERIFY(db.replaceLocalAudioTracksForDir(
+            dir.path(),
+            {
+                QVariantMap{{"filePath", f1},
+                            {"title", "T1"},
+                            {"artist", "A1"},
+                            {"album", "L1"},
+                            {"genre", "Post-Rock"},
+                            {"duration", 100.0}},
+                QVariantMap{{"filePath", f2},
+                            {"title", "T2"},
+                            {"artist", "A2"},
+                            {"album", "L2"},
+                            {"genre", "Psytrance"},
+                            {"duration", 100.0}},
+                QVariantMap{{"filePath", f3},
+                            {"title", "T3"},
+                            {"artist", "A3"},
+                            {"album", "L3"},
+                            {"genre", ""},
+                            {"duration", 100.0}},
+            }));
+
+        QHash<QString, QString> cfg;
+        LocalAudioService svc;
+        svc.setConfigStore(
+            [&cfg](const QString& k, const QString& def) {
+                return cfg.value(k, def);
+            },
+            [&cfg](const QString& k, const QString& v) {
+                cfg.insert(k, v);
+            });
+        svc.setDatabase(&db);
+
+        svc.setViewMode(QStringLiteral("genres"));
+        QCOMPARE(svc.trackModel()->rowCount(), 3);
+
+        // Unknown category holds tracks without genre tags
+        svc.selectBroadGenre(QStringLiteral("Unknown"));
+        QCOMPARE(svc.trackModel()->rowCount(), 1);
+        QCOMPARE(
+            svc.trackModel()
+                ->data(svc.trackModel()->index(0), TrackListModel::TitleRole)
+                .toString(),
+            QStringLiteral("T3"));
+
+        // Remapping a narrow genre updates broad genre grouping immediately
+        svc.setGenreMapping(QStringLiteral("Post-Rock"),
+                            QStringLiteral("Ambient"));
+        svc.selectBroadGenre(QStringLiteral("Ambient"));
+        QCOMPARE(svc.trackModel()->rowCount(), 1);
+        QCOMPARE(
+            svc.trackModel()
+                ->data(svc.trackModel()->index(0), TrackListModel::TitleRole)
+                .toString(),
+            QStringLiteral("T1"));
+
+        // Adding a custom broad genre persists and exposes it even with 0
+        // tracks
+        svc.addBroadGenre(QStringLiteral("Synthwave"));
+        QVERIFY(svc.allBroadGenreNames().contains(QStringLiteral("Synthwave")));
+        QVERIFY(cfg.value(QStringLiteral("local_audio_custom_broad_genres"))
+                    .contains(QStringLiteral("Synthwave")));
+        QVERIFY(!svc.genreMappings().isEmpty());
+
+        // Assigning genre to an album updates all tracks in that album
+        QCOMPARE(svc.assignGenreToAlbum(QStringLiteral("A1"),
+                                        QStringLiteral("L1"),
+                                        QStringLiteral("Shoegaze")),
+                 1);
+        const QVariantList after = db.loadLocalAudioTracks(dir.path());
+        bool foundShoegaze = false;
+        for (const QVariant& v : after) {
+            const QVariantMap tm = v.toMap();
+            if (tm.value(QStringLiteral("album")).toString()
+                == QLatin1String("L1")) {
+                QCOMPARE(tm.value(QStringLiteral("genre")).toString(),
+                         QStringLiteral("Shoegaze"));
+                foundShoegaze = true;
+            }
+        }
+        QVERIFY(foundShoegaze);
+
+        // Assigning genre to an artist updates all tracks by that artist
+        QCOMPARE(svc.assignGenreToArtist(QStringLiteral("A2"),
+                                         QStringLiteral("Downtempo")),
+                 1);
+        const QVariantList afterArtist = db.loadLocalAudioTracks(dir.path());
+        bool foundDowntempo = false;
+        for (const QVariant& v : afterArtist) {
+            const QVariantMap tm = v.toMap();
+            if (tm.value(QStringLiteral("artist")).toString()
+                == QLatin1String("A2")) {
+                QCOMPARE(tm.value(QStringLiteral("genre")).toString(),
+                         QStringLiteral("Downtempo"));
+                foundDowntempo = true;
+            }
+        }
+        QVERIFY(foundDowntempo);
+
+        // Playing all tracks from a Broad or Narrow genre replaces the queue
+        svc.clearQueue();
+        svc.replaceQueueWithNarrowGenre(QStringLiteral("Shoegaze"));
+        QCOMPARE(svc.queueModel()->rowCount(), 1);
+        svc.replaceQueueWithBroadGenre(QStringLiteral("Unknown"));
+        QCOMPARE(svc.queueModel()->rowCount(), 1);
+        svc.enqueueNarrowGenre(QStringLiteral("Downtempo"));
+        QCOMPARE(svc.queueModel()->rowCount(), 2);
+    }
 };
 
 QTEST_MAIN(TestLocalAudioLogic)

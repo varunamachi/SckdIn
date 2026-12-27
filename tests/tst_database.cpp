@@ -217,6 +217,118 @@ private slots:
                      .toDouble(),
                  0.0);
     }
+
+    void localAudioGenreMapAndMetadataUpdate() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FollowedChannelsDb db;
+        QVERIFY(db.open(dir.filePath(QStringLiteral("la_genre_meta.db"))));
+
+        const QString f1 = QStringLiteral("/music/song.mp3");
+        QVERIFY(db.replaceLocalAudioTracksForDir(
+            QStringLiteral("/music"),
+            {
+                QVariantMap{{"filePath", f1},
+                            {"title", "Old Title"},
+                            {"artist", "Old Artist"},
+                            {"album", "Old Album"},
+                            {"genre", "Post-Rock"},
+                            {"year", 2020},
+                            {"trackNumber", 1},
+                            {"duration", 200.0}},
+            }));
+
+        QVERIFY(db.setLocalAudioGenreMapping(QStringLiteral("Post-Rock"),
+                                             QStringLiteral("Rock")));
+        const QHash<QString, QString> map = db.loadLocalAudioGenreMap();
+        QCOMPARE(map.value(QStringLiteral("post-rock")),
+                 QStringLiteral("Rock"));
+
+        QVERIFY(db.updateLocalAudioTrackGenre(f1, QStringLiteral("Shoegaze")));
+        QCOMPARE(db.loadLocalAudioTracks(QStringLiteral("/music"))
+                     .first()
+                     .toMap()
+                     .value(QStringLiteral("genre"))
+                     .toString(),
+                 QStringLiteral("Shoegaze"));
+
+        QVERIFY(db.updateLocalAudioTrackMetadata(f1,
+                                                 QStringLiteral("New Title"),
+                                                 QStringLiteral("New Artist"),
+                                                 QStringLiteral("New Artist"),
+                                                 QStringLiteral("New Album"),
+                                                 QStringLiteral("Ambient"),
+                                                 2024,
+                                                 5));
+        const QVariantMap updated = db.loadLocalAudioTracks(QStringLiteral("/mu"
+                                                                           "si"
+                                                                           "c"))
+                                        .first()
+                                        .toMap();
+        QCOMPARE(updated.value(QStringLiteral("title")).toString(),
+                 QStringLiteral("New Title"));
+        QCOMPARE(updated.value(QStringLiteral("artist")).toString(),
+                 QStringLiteral("New Artist"));
+        QCOMPARE(updated.value(QStringLiteral("album")).toString(),
+                 QStringLiteral("New Album"));
+        QCOMPARE(updated.value(QStringLiteral("genre")).toString(),
+                 QStringLiteral("Ambient"));
+        QCOMPARE(updated.value(QStringLiteral("year")).toInt(), 2024);
+        QCOMPARE(updated.value(QStringLiteral("trackNumber")).toInt(), 5);
+    }
+
+    void localAudioRenameGenreUpdatesAllTracksAndMap() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FollowedChannelsDb db;
+        QVERIFY(db.open(dir.filePath(QStringLiteral("la_rename_genre.db"))));
+
+        const QString f1 = QStringLiteral("/music/a.mp3");
+        const QString f2 = QStringLiteral("/music/b.mp3");
+        const QString f3 = QStringLiteral("/music/c.mp3");
+        QVERIFY(db.replaceLocalAudioTracksForDir(
+            QStringLiteral("/music"),
+            {
+                QVariantMap{{"filePath", f1},
+                            {"title", "A"},
+                            {"genre", "Post-Rock"},
+                            {"duration", 100.0}},
+                QVariantMap{{"filePath", f2},
+                            {"title", "B"},
+                            {"genre", "post-rock"},
+                            {"duration", 100.0}},
+                QVariantMap{{"filePath", f3},
+                            {"title", "C"},
+                            {"genre", "Jazz"},
+                            {"duration", 100.0}},
+            }));
+        QVERIFY(db.setLocalAudioGenreMapping(QStringLiteral("Post-Rock"),
+                                             QStringLiteral("Rock")));
+
+        const int updatedCount = db.renameLocalAudioGenre(
+            QStringLiteral("Post-Rock"), QStringLiteral("Post Rock"));
+        QCOMPARE(updatedCount, 2);
+
+        const QVariantList tracks = db.loadLocalAudioTracks(
+            QStringLiteral("/music"));
+        int postRockCount = 0;
+        int jazzCount = 0;
+        for (const QVariant& v : tracks) {
+            const QString
+                g = v.toMap().value(QStringLiteral("genre")).toString();
+            if (g == QLatin1String("Post Rock"))
+                ++postRockCount;
+            else if (g == QLatin1String("Jazz"))
+                ++jazzCount;
+        }
+        QCOMPARE(postRockCount, 2);
+        QCOMPARE(jazzCount, 1);
+
+        const QHash<QString, QString> map = db.loadLocalAudioGenreMap();
+        QVERIFY(!map.contains(QStringLiteral("post-rock")));
+        QCOMPARE(map.value(QStringLiteral("post rock")),
+                 QStringLiteral("Rock"));
+    }
 };
 
 QTEST_MAIN(TestDatabase)

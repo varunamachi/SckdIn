@@ -305,15 +305,26 @@ void CastHttpServer::serveProxy(QTcpSocket* sock,
     }
 
     QNetworkReply* reply = m_nam->get(req);
+    reply->setReadBufferSize(kMaxBufferedBytes);
+    QPointer<QNetworkReply> safeReply(reply);
     QPointer<QTcpSocket> safeSock(sock);
     auto headersSent = std::make_shared<bool>(false);
+    auto finished = std::make_shared<bool>(false);
+    auto scheduledDelete = std::make_shared<bool>(false);
+    auto deleteReplyOnce = [safeReply, scheduledDelete]() {
+        if (safeReply && !*scheduledDelete) {
+            *scheduledDelete = true;
+            safeReply->deleteLater();
+        }
+    };
+
     auto sendHeaders =
-        [safeSock, reply, headersSent, ct = m_proxyContentType]() {
-            if (*headersSent || !safeSock
+        [safeSock, safeReply, headersSent, ct = m_proxyContentType]() {
+            if (*headersSent || !safeSock || !safeReply
                 || safeSock->state() != QAbstractSocket::ConnectedState)
                 return;
             *headersSent = true;
-            const int status = reply
+            const int status = safeReply
                                    ->attribute(
                                        QNetworkRequest::HttpStatusCodeAttribute)
                                    .toInt();
@@ -327,16 +338,17 @@ void CastHttpServer::serveProxy(QTcpSocket* sock,
                                  : "HTTP/1.1 200 OK\r\n";
             }
             const QByteArray
-                upstreamCt = reply->header(QNetworkRequest::ContentTypeHeader)
+                upstreamCt = safeReply
+                                 ->header(QNetworkRequest::ContentTypeHeader)
                                  .toByteArray();
             hdr += "Content-Type: "
                 + (upstreamCt.isEmpty() ? ct.toUtf8() : upstreamCt) + "\r\n";
             hdr += "Accept-Ranges: bytes\r\n";
-            const QByteArray cl = reply->rawHeader("Content-Length");
+            const QByteArray cl = safeReply->rawHeader("Content-Length");
             if (!cl.isEmpty()) {
                 hdr += "Content-Length: " + cl + "\r\n";
             }
-            const QByteArray cr = reply->rawHeader("Content-Range");
+            const QByteArray cr = safeReply->rawHeader("Content-Range");
             if (!cr.isEmpty()) {
                 hdr += "Content-Range: " + cr + "\r\n";
             }
@@ -345,49 +357,70 @@ void CastHttpServer::serveProxy(QTcpSocket* sock,
             safeSock->write(hdr);
         };
 
-    connect(reply, &QNetworkReply::metaDataChanged, sock, sendHeaders);
-    connect(reply,
-            &QNetworkReply::readyRead,
-            sock,
-            [safeSock, reply, sendHeaders]() {
-                sendHeaders();
-                if (safeSock
-                    && safeSock->state() == QAbstractSocket::ConnectedState) {
-                    safeSock->write(reply->readAll());
+    auto pump =
+        [safeSock, safeReply, sendHeaders, finished, deleteReplyOnce]() {
+            if (!safeReply) {
+                return;
+            }
+            if (!safeSock
+                || safeSock->state() != QAbstractSocket::ConnectedState) {
+                if (safeReply->isRunning()) {
+                    safeReply->abort();
                 }
-            });
+                deleteReplyOnce();
+                return;
+            }
+            sendHeaders();
+            while (safeReply->bytesAvailable() > 0
+                   && safeSock->bytesToWrite() < kMaxBufferedBytes) {
+                const QByteArray chunk = safeReply->read(kChunkSize);
+                if (chunk.isEmpty()) {
+                    break;
+                }
+                safeSock->write(chunk);
+            }
+            if (*finished && safeReply->bytesAvailable() == 0) {
+                safeSock->disconnectFromHost();
+                deleteReplyOnce();
+            }
+        };
+
+    connect(reply, &QNetworkReply::metaDataChanged, sock, sendHeaders);
+    connect(reply, &QNetworkReply::readyRead, sock, pump);
+    connect(sock, &QTcpSocket::bytesWritten, sock, [pump](qint64) {
+        pump();
+    });
     connect(
         reply,
         &QNetworkReply::finished,
         sock,
-        [this, safeSock, reply, sendHeaders]() {
-            if (reply->error() != QNetworkReply::NoError
-                && reply->error() != QNetworkReply::OperationCanceledError) {
+        [this, safeReply, pump, finished]() {
+            *finished = true;
+            if (safeReply && safeReply->error() != QNetworkReply::NoError
+                && safeReply->error()
+                    != QNetworkReply::OperationCanceledError) {
                 const int
-                    status = reply
+                    status = safeReply
                                  ->attribute(
                                      QNetworkRequest::HttpStatusCodeAttribute)
                                  .toInt();
+                const QString errStr = safeReply->errorString();
                 qWarning() << "[Chromecast] Proxy upstream error HTTP" << status
-                           << reply->errorString();
+                           << errStr;
                 emit statusError(QString("Proxy upstream error (HTTP %1): %2")
                                      .arg(status)
-                                     .arg(reply->errorString()));
+                                     .arg(errStr));
             }
-            sendHeaders();
-            if (safeSock
-                && safeSock->state() == QAbstractSocket::ConnectedState) {
-                const QByteArray tail = reply->readAll();
-                if (!tail.isEmpty())
-                    safeSock->write(tail);
-                safeSock->disconnectFromHost();
-            }
-            reply->deleteLater();
+            pump();
         });
-    connect(sock, &QTcpSocket::disconnected, reply, [reply]() {
-        if (reply && reply->isRunning())
-            reply->abort();
-    });
+    auto abortReply = [safeReply, deleteReplyOnce]() {
+        if (safeReply && safeReply->isRunning()) {
+            safeReply->abort();
+        }
+        deleteReplyOnce();
+    };
+    connect(sock, &QTcpSocket::disconnected, reply, abortReply);
+    connect(sock, &QObject::destroyed, reply, abortReply);
 }
 
 void CastHttpServer::serveFfmpegEq(QTcpSocket* sock,
@@ -445,21 +478,60 @@ void CastHttpServer::serveFfmpegEq(QTcpSocket* sock,
                            "Connection: close\r\n\r\n";
     sock->write(hdr);
 
-    connect(
-        proc, &QProcess::readyReadStandardOutput, this, [safeSock, safeProc]() {
-            if (!safeProc)
-                return;
-            if (safeSock
-                && safeSock->state() == QAbstractSocket::ConnectedState) {
-                safeSock->write(safeProc->readAllStandardOutput());
-            } else if (safeProc->state() != QProcess::NotRunning) {
+    auto finished = std::make_shared<bool>(false);
+    auto scheduledDelete = std::make_shared<bool>(false);
+    auto stderrTail = std::make_shared<QByteArray>();
+    auto deleteProcOnce = [safeProc, scheduledDelete]() {
+        if (safeProc && !*scheduledDelete) {
+            *scheduledDelete = true;
+            safeProc->deleteLater();
+        }
+    };
+    auto pump = [safeSock, safeProc, finished, deleteProcOnce]() {
+        if (!safeProc) {
+            return;
+        }
+        if (!safeSock || safeSock->state() != QAbstractSocket::ConnectedState) {
+            if (safeProc->state() != QProcess::NotRunning) {
                 safeProc->kill();
             }
-        });
+            deleteProcOnce();
+            return;
+        }
+        while (safeProc->bytesAvailable() > 0
+               && safeSock->bytesToWrite() < kMaxBufferedBytes) {
+            const QByteArray chunk = safeProc->read(kChunkSize);
+            if (chunk.isEmpty()) {
+                break;
+            }
+            safeSock->write(chunk);
+        }
+        if (*finished && safeProc->bytesAvailable() == 0) {
+            safeSock->disconnectFromHost();
+            deleteProcOnce();
+        }
+    };
+
+    connect(proc, &QProcess::readyReadStandardOutput, this, pump);
+    connect(proc,
+            &QProcess::readyReadStandardError,
+            this,
+            [safeProc, stderrTail]() {
+                if (!safeProc)
+                    return;
+                stderrTail->append(safeProc->readAllStandardError());
+                constexpr qsizetype kMaxStderrTail = 4096;
+                if (stderrTail->size() > kMaxStderrTail) {
+                    *stderrTail = stderrTail->right(kMaxStderrTail);
+                }
+            });
+    connect(sock, &QTcpSocket::bytesWritten, sock, [pump](qint64) {
+        pump();
+    });
     connect(proc,
             &QProcess::errorOccurred,
             this,
-            [safeSock, safeProc](QProcess::ProcessError err) {
+            [safeSock, deleteProcOnce](QProcess::ProcessError err) {
                 if (err == QProcess::FailedToStart) {
                     qWarning() << "[Chromecast] FFmpeg failed to start";
                     if (safeSock
@@ -467,35 +539,33 @@ void CastHttpServer::serveFfmpegEq(QTcpSocket* sock,
                             == QAbstractSocket::ConnectedState) {
                         safeSock->disconnectFromHost();
                     }
-                    if (safeProc)
-                        safeProc->deleteLater();
+                    deleteProcOnce();
                 }
             });
-    connect(
-        proc,
-        QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-        this,
-        [safeSock, safeProc](int exitCode, QProcess::ExitStatus) {
-            if (!safeProc)
-                return;
-            const QByteArray err = safeProc->readAllStandardError().trimmed();
-            if (exitCode != 0 && !err.isEmpty()) {
-                qWarning() << "[Chromecast] FFmpeg EQ failed (" << exitCode
-                           << "):" << err;
-            }
-            if (safeSock
-                && safeSock->state() == QAbstractSocket::ConnectedState) {
-                const QByteArray tail = safeProc->readAllStandardOutput();
-                if (!tail.isEmpty())
-                    safeSock->write(tail);
-                safeSock->disconnectFromHost();
-            }
-            safeProc->deleteLater();
-        });
-    connect(sock, &QTcpSocket::disconnected, proc, [safeProc]() {
-        if (safeProc && safeProc->state() != QProcess::NotRunning)
+    connect(proc,
+            QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this,
+            [safeProc, pump, finished, stderrTail](int exitCode,
+                                                   QProcess::ExitStatus) {
+                *finished = true;
+                if (!safeProc)
+                    return;
+                stderrTail->append(safeProc->readAllStandardError());
+                const QByteArray err = stderrTail->trimmed();
+                if (exitCode != 0 && !err.isEmpty()) {
+                    qWarning() << "[Chromecast] FFmpeg EQ failed (" << exitCode
+                               << "):" << err;
+                }
+                pump();
+            });
+    auto stopProc = [safeProc, deleteProcOnce]() {
+        if (safeProc && safeProc->state() != QProcess::NotRunning) {
             safeProc->kill();
-    });
+        }
+        deleteProcOnce();
+    };
+    connect(sock, &QTcpSocket::disconnected, proc, stopProc);
+    connect(sock, &QObject::destroyed, proc, stopProc);
 
     qWarning() << "[Chromecast] Streaming with FFmpeg EQ:" << rawAf
                << "startOffset=" << startOffsetSecs;

@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 #include <QtMath>
@@ -191,13 +192,13 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     mpv_set_option_string(m_mpv, "vo", "libmpv");
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
     mpv_set_option_string(m_mpv, "framedrop", "vo");
-    mpv_set_option_string(m_mpv, "video-sync", "display-resample");
+    mpv_set_option_string(m_mpv, "video-sync", "audio");
     mpv_set_option_string(m_mpv, "keep-open", "no");
     mpv_set_option_string(m_mpv, "cache", "yes");
     mpv_set_option_string(m_mpv, "cache-pause-initial", "yes");
-    mpv_set_option_string(m_mpv, "cache-pause-wait", "0.5");
-    mpv_set_option_string(m_mpv, "demuxer-max-bytes", "64MiB");
-    mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", "32MiB");
+    mpv_set_option_string(m_mpv, "cache-pause-wait", "0.2");
+    mpv_set_option_string(m_mpv, "demuxer-max-bytes", "128MiB");
+    mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", "64MiB");
     mpv_set_option_string(m_mpv, "audio-buffer", "0.1");
     mpv_set_option_string(m_mpv, "pulse-buffer", "50");
     mpv_set_option_string(m_mpv, "pause", "yes");
@@ -537,7 +538,15 @@ void MpvVideoItem::loadVideo(const QString& videoId,
                     emit qualityInfoChanged(m_quality, m_availableQualities);
                 }
             });
-        proc->start(m_ytdlpPath, args);
+        // Defer the secondary yt-dlp -J format probe so it doesn't compete
+        // with libmpv's own ytdl_hook during video startup.
+        QTimer::singleShot(3500, this, [this, proc, reqId, args]() {
+            if (reqId != m_formatsRequestId || m_formatsProc != proc) {
+                proc->deleteLater();
+                return;
+            }
+            proc->start(m_ytdlpPath, args);
+        });
     }
 
 #ifdef HAVE_LIBMPV

@@ -41,6 +41,8 @@ set(CPP_SOURCES
     src/core/globalhistoryservice.cpp
     src/core/mprisservice.h
     src/core/mprisservice.cpp
+    src/core/powerinhibitor.h
+    src/core/powerinhibitor.cpp
     src/core/resourcemonitor.h
     src/core/resourcemonitor.cpp
     src/core/serviceinterface.h
@@ -178,6 +180,10 @@ endif()
 if(Qt6DBus_FOUND)
     target_link_libraries(SckdIn PRIVATE Qt6::DBus)
     target_compile_definitions(SckdIn PRIVATE HAVE_QT_DBUS)
+endif()
+
+if(APPLE)
+    target_link_libraries(SckdIn PRIVATE "-framework IOKit" "-framework CoreFoundation")
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

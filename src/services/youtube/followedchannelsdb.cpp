@@ -448,6 +448,10 @@ bool FollowedChannelsDb::ensureSchema() {
                        "  FOREIGN KEY (playlist_id) REFERENCES "
                        "local_audio_playlists(id) ON DELETE CASCADE"
                        ")"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS local_audio_genre_map ("
+                       "  narrow_genre TEXT PRIMARY KEY,"
+                       "  broad_genre TEXT NOT NULL DEFAULT 'Unknown'"
+                       ")"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS local_audio_play_queue ("
                        "  sort_order INTEGER PRIMARY KEY,"
                        "  file_path TEXT NOT NULL"

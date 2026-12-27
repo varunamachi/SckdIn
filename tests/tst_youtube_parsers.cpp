@@ -152,6 +152,8 @@ private slots:
         QVERIFY(SckdYouTube::shouldRetryRssFetch(1, 200, false, true));
         QVERIFY(!SckdYouTube::shouldRetryRssFetch(2, 503, false, false));
         QVERIFY(!SckdYouTube::shouldRetryRssFetch(0, 403, false, false));
+        QCOMPARE(SckdYouTube::rssRetryDelayMs(0), 2000);
+        QCOMPARE(SckdYouTube::rssRetryDelayMs(1), 4000);
     }
 
     void accountWatchProgressExtraction() {

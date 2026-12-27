@@ -3,6 +3,7 @@
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
 #include "core/mprisservice.h"
+#include "core/powerinhibitor.h"
 #include "core/resourcemonitor.h"
 #include "core/serviceregistry.h"
 #include "core/thumbnailcache.h"
@@ -463,6 +464,43 @@ int main(int argc, char* argv[]) {
                      &localAudioService,
                      &LocalAudioService::reloadAfterImport);
     mprisService.registerOnSessionBus();
+
+    PowerInhibitor powerInhibitor;
+    auto updatePowerInhibit = [&powerInhibitor,
+                               &controller,
+                               &audioAddictService,
+                               &localAudioService,
+                               &chromecastService]() {
+        const bool ytVideoPlaying = controller.isPlaying()
+            && controller.isCasting() && !chromecastService.castingYouTube();
+        const bool anyPlaying = ytVideoPlaying || audioAddictService.isPlaying()
+            || localAudioService.isPlaying() || chromecastService.isPlaying();
+        powerInhibitor.updatePlaybackState(ytVideoPlaying, anyPlaying);
+    };
+    QObject::connect(&controller,
+                     &PlayerController::isPlayingChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
+    QObject::connect(&controller,
+                     &PlayerController::isCastingChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
+    QObject::connect(&audioAddictService,
+                     &AudioAddictService::isPlayingChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
+    QObject::connect(&localAudioService,
+                     &LocalAudioService::isPlayingChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
+    QObject::connect(&chromecastService,
+                     &ChromecastService::playbackStateChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
+    QObject::connect(&chromecastService,
+                     &ChromecastService::connectionChanged,
+                     &powerInhibitor,
+                     updatePowerInhibit);
     DialServer dialServer(friendlyName, port, localIp, deviceUuid, screenId);
     LoungeService loungeService(dialServer.screenId(), friendlyName);
 

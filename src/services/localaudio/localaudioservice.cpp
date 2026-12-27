@@ -238,6 +238,7 @@ void LocalAudioService::loadFromDb() {
     restoreSelectionState();
     rebuildArtists();
     rebuildAlbums();
+    rebuildGenres();
     rebuildTracks();
     emit libraryChanged();
     emit playStatsChanged();
@@ -253,6 +254,10 @@ void LocalAudioService::saveSelectionState() const {
     m_setConfig(QStringLiteral("local_audio_selected_artist"),
                 m_selectedArtist);
     m_setConfig(QStringLiteral("local_audio_selected_album"), m_selectedAlbum);
+    m_setConfig(QStringLiteral("local_audio_selected_broad_genre"),
+                m_selectedBroadGenre);
+    m_setConfig(QStringLiteral("local_audio_selected_narrow_genre"),
+                m_selectedNarrowGenre);
 }
 
 void LocalAudioService::restoreSelectionState() {
@@ -277,11 +282,27 @@ void LocalAudioService::restoreSelectionState() {
                                                           "selected_album"),
                                            QString::fromLatin1(kAllPseudo))
                                    .trimmed();
+    const QString savedBroad = m_getConfig(QStringLiteral("local_audio_"
+                                                          "selected_broad_"
+                                                          "genre"),
+                                           QString::fromLatin1(kAllPseudo))
+                                   .trimmed();
+    const QString savedNarrow = m_getConfig(QStringLiteral("local_audio_"
+                                                           "selected_narrow_"
+                                                           "genre"),
+                                            QString::fromLatin1(kAllPseudo))
+                                    .trimmed();
 
     m_selectedArtist = savedArtist.isEmpty() ? QString::fromLatin1(kAllPseudo)
                                              : savedArtist;
     m_selectedAlbum = savedAlbum.isEmpty() ? QString::fromLatin1(kAllPseudo)
                                            : savedAlbum;
+    m_selectedBroadGenre = savedBroad.isEmpty()
+        ? QString::fromLatin1(kAllPseudo)
+        : savedBroad;
+    m_selectedNarrowGenre = savedNarrow.isEmpty()
+        ? QString::fromLatin1(kAllPseudo)
+        : savedNarrow;
 
     if (savedMode == QLatin1String("playlist") && savedPid > 0) {
         bool exists = false;
@@ -303,6 +324,7 @@ void LocalAudioService::restoreSelectionState() {
             m_selectedPlaylistId = -1;
         }
     } else if (savedMode == QLatin1String("library")
+               || savedMode == QLatin1String("genres")
                || savedMode == QLatin1String("mostplayed")
                || savedMode == QLatin1String("favorites")
                || savedMode == QLatin1String("queue")
@@ -1036,9 +1058,19 @@ void LocalAudioService::setAlbumSort(const QString& field, bool ascending) {
 }
 
 void LocalAudioService::selectArtist(const QString& artist) {
-    const QString clean = artist.trimmed().isEmpty()
-        ? QString::fromLatin1(kAllPseudo)
-        : artist.trimmed();
+    QString clean = artist.trimmed().isEmpty() ? QString::fromLatin1(kAllPseudo)
+                                               : artist.trimmed();
+    if (clean != QLatin1String(kAllPseudo)) {
+        const QString key = normalizeGroupKey(clean);
+        for (const QVariant& v : m_artists) {
+            const QString
+                name = v.toMap().value(QStringLiteral("name")).toString();
+            if (normalizeGroupKey(name) == key) {
+                clean = name;
+                break;
+            }
+        }
+    }
     if (m_selectedArtist != clean
         || m_selectedAlbum != QLatin1String(kAllPseudo)) {
         m_selectedArtist = clean;
@@ -1051,9 +1083,19 @@ void LocalAudioService::selectArtist(const QString& artist) {
 }
 
 void LocalAudioService::selectAlbum(const QString& album) {
-    const QString clean = album.trimmed().isEmpty()
-        ? QString::fromLatin1(kAllPseudo)
-        : album.trimmed();
+    QString clean = album.trimmed().isEmpty() ? QString::fromLatin1(kAllPseudo)
+                                              : album.trimmed();
+    if (clean != QLatin1String(kAllPseudo)) {
+        const QString key = normalizeGroupKey(clean);
+        for (const QVariant& v : m_albums) {
+            const QString
+                name = v.toMap().value(QStringLiteral("name")).toString();
+            if (normalizeGroupKey(name) == key) {
+                clean = name;
+                break;
+            }
+        }
+    }
     if (m_selectedAlbum != clean) {
         m_selectedAlbum = clean;
         saveSelectionState();
@@ -1274,6 +1316,25 @@ void LocalAudioService::rebuildTracks() {
             if (m_selectedAlbum != QLatin1String(kAllPseudo)
                 && normalizeGroupKey(album)
                     != normalizeGroupKey(m_selectedAlbum)) {
+                continue;
+            }
+        } else if (m_viewMode == QLatin1String("genres")) {
+            const QString rawGenre = m.value(QStringLiteral("genre"))
+                                         .toString()
+                                         .trimmed();
+            const QString narrow = rawGenre.isEmpty() ? QStringLiteral("Unknow"
+                                                                       "n")
+                                                      : rawGenre;
+            const QString broad = m_genreMap.value(narrow.toLower(),
+                                                   suggestBroadGenre(narrow));
+            if (m_selectedBroadGenre != QLatin1String(kAllPseudo)
+                && broad.compare(m_selectedBroadGenre, Qt::CaseInsensitive)
+                    != 0) {
+                continue;
+            }
+            if (m_selectedNarrowGenre != QLatin1String(kAllPseudo)
+                && narrow.compare(m_selectedNarrowGenre, Qt::CaseInsensitive)
+                    != 0) {
                 continue;
             }
         }

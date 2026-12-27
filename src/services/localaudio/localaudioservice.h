@@ -85,6 +85,22 @@ class LocalAudioService : public ServiceInterface {
         QVariantList favoriteTracks READ favoriteTracks NOTIFY favoritesChanged)
     Q_PROPERTY(int favoritesCount READ favoritesCount NOTIFY favoritesChanged)
     Q_PROPERTY(int mostPlayedCount READ mostPlayedCount NOTIFY playStatsChanged)
+    Q_PROPERTY(QVariantList broadGenres READ broadGenres NOTIFY genresChanged)
+    Q_PROPERTY(QVariantList narrowGenres READ narrowGenres NOTIFY genresChanged)
+    Q_PROPERTY(
+        QVariantList genreMappings READ genreMappings NOTIFY genresChanged)
+    Q_PROPERTY(QStringList allBroadGenreNames READ allBroadGenreNames NOTIFY
+                   genresChanged)
+    Q_PROPERTY(QStringList allNarrowGenreNames READ allNarrowGenreNames NOTIFY
+                   genresChanged)
+    Q_PROPERTY(
+        QString selectedBroadGenre READ selectedBroadGenre NOTIFY genresChanged)
+    Q_PROPERTY(QString selectedNarrowGenre READ selectedNarrowGenre NOTIFY
+                   genresChanged)
+    Q_PROPERTY(int broadGenresCount READ broadGenresCount NOTIFY genresChanged)
+    Q_PROPERTY(bool genreRenaming READ genreRenaming NOTIFY genresChanged)
+    Q_PROPERTY(
+        QString genreRenameStatus READ genreRenameStatus NOTIFY genresChanged)
     Q_PROPERTY(bool optimizing READ optimizing NOTIFY optimizeChanged)
     Q_PROPERTY(
         QString optimizeSummary READ optimizeSummary NOTIFY optimizeChanged)
@@ -286,6 +302,36 @@ public:
     int mostPlayedCount() const {
         return m_mostPlayedCount;
     }
+    QVariantList broadGenres() const {
+        return m_broadGenres;
+    }
+    QVariantList narrowGenres() const {
+        return m_narrowGenres;
+    }
+    QVariantList genreMappings() const {
+        return m_genreMappings;
+    }
+    QStringList allBroadGenreNames() const {
+        return m_allBroadGenreNames;
+    }
+    QStringList allNarrowGenreNames() const {
+        return m_allNarrowGenreNames;
+    }
+    QString selectedBroadGenre() const {
+        return m_selectedBroadGenre;
+    }
+    QString selectedNarrowGenre() const {
+        return m_selectedNarrowGenre;
+    }
+    int broadGenresCount() const {
+        return m_allBroadGenreNames.size();
+    }
+    bool genreRenaming() const {
+        return m_genreRenaming;
+    }
+    QString genreRenameStatus() const {
+        return m_genreRenameStatus;
+    }
     bool optimizing() const {
         return m_optimizing;
     }
@@ -370,6 +416,27 @@ public slots:
                          const QString& artist,
                          const QString& album);
     void applyAllCleanupFixes();
+    void selectBroadGenre(const QString& broadGenre);
+    void selectNarrowGenre(const QString& narrowGenre);
+    void addBroadGenre(const QString& name);
+    void setGenreMapping(const QString& narrowGenre, const QString& broadGenre);
+    void renameNarrowGenre(const QString& oldGenre, const QString& newGenre);
+    bool updateTrackMetadata(const QString& filePath,
+                             const QString& title,
+                             const QString& artist,
+                             const QString& album,
+                             const QString& genre,
+                             int year,
+                             int trackNumber);
+    bool assignGenreToTrack(const QString& filePath, const QString& genre);
+    int assignGenreToAlbum(const QString& artist,
+                           const QString& album,
+                           const QString& genre);
+    int assignGenreToArtist(const QString& artist, const QString& genre);
+    void replaceQueueWithBroadGenre(const QString& broadGenre);
+    void enqueueBroadGenre(const QString& broadGenre);
+    void replaceQueueWithNarrowGenre(const QString& narrowGenre);
+    void enqueueNarrowGenre(const QString& narrowGenre);
     void removeDuplicateFromDb(const QString& filePath);
     void removeAllDuplicatesFromDb();
     void deleteDuplicateFile(const QString& filePath);
@@ -424,6 +491,7 @@ signals:
     void queueModeChanged();
     void favoritesChanged();
     void playStatsChanged();
+    void genresChanged();
     void optimizeChanged();
     void artFetchChanged();
 
@@ -446,6 +514,7 @@ private:
     void saveDirectories() const;
     void rebuildArtists();
     void rebuildAlbums();
+    void rebuildGenres();
     void rebuildTracks();
     void reloadPlaylists();
     void reloadPlayQueue();
@@ -454,6 +523,8 @@ private:
     QVariantList tracksMatchingArtist(const QString& artist) const;
     QVariantList tracksMatchingAlbum(const QString& artist,
                                      const QString& album) const;
+    QVariantList tracksMatchingBroadGenre(const QString& broadGenre) const;
+    QVariantList tracksMatchingNarrowGenre(const QString& narrowGenre) const;
     void saveCurrentTrackProgress(bool force = false);
     void recomputeMostPlayedCount();
     void reloadFavorites();
@@ -462,6 +533,16 @@ private:
     static QString formatFromPath(const QString& filePath);
     static QString computePrimaryArtist(const QString& artist);
     static QString normalizeGroupKey(const QString& name);
+    static QString suggestBroadGenre(const QString& narrowGenre);
+    static bool writeTagsToFile(const QString& filePath,
+                                const QString& title,
+                                const QString& artist,
+                                const QString& album,
+                                const QString& genre,
+                                int year,
+                                int trackNumber);
+    static bool writeGenreTagToFile(const QString& filePath,
+                                    const QString& genre);
     static QVariantMap detectCleanupIssue(const QVariantMap& track);
     static QString computeFileSha256(const QString& filePath);
     QString saveArtBytesToDisk(const QString& cacheKey,
@@ -523,6 +604,17 @@ private:
     TrackListModel* m_queueModel = nullptr;
     QString m_selectedArtist = QStringLiteral("All");
     QString m_selectedAlbum = QStringLiteral("All");
+    QVariantList m_broadGenres;
+    QVariantList m_narrowGenres;
+    QVariantList m_genreMappings;
+    QStringList m_customBroadGenres;
+    QStringList m_allBroadGenreNames;
+    QStringList m_allNarrowGenreNames;
+    QHash<QString, QString> m_genreMap;
+    QString m_selectedBroadGenre = QStringLiteral("All");
+    QString m_selectedNarrowGenre = QStringLiteral("All");
+    bool m_genreRenaming = false;
+    QString m_genreRenameStatus;
     QString m_artistSortField = QStringLiteral("count"); // "name" | "count"
     bool m_artistSortAsc = false;
     QString m_albumSortField = QStringLiteral("count"); // "name" | "count"

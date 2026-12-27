@@ -24,6 +24,7 @@ packaging/appimage/*.AppImage
 
 # Local scratch / notes
 new_plan.txt
+FLATPAK_GITHUB_PAGES.md
 *.db
 *.db-wal
 *.db-shm

@@ -61,6 +61,78 @@ private slots:
         QCOMPARE(static_cast<unsigned char>(pkt[5]), 1);
         QVERIFY(pkt.contains("_googlecast"));
     }
+
+    void youtubeCastStartOffsetAndYtDlpParse() {
+        // Active playback time wins
+        QCOMPARE(
+            ChromecastService::resolveYouTubeStartOffset(95.0, 40.0, 20, 300.0),
+            95.0);
+        // Saved seconds used when currentTime is 0 and not yet completed
+        QCOMPARE(
+            ChromecastService::resolveYouTubeStartOffset(0.0, 142.5, 45, 0.0),
+            142.5);
+        // Saved percentage used when duration becomes known
+        QCOMPARE(
+            ChromecastService::resolveYouTubeStartOffset(0.0, 0.0, 50, 200.0),
+            100.0);
+        // Completed videos (>=95%) restart from beginning
+        QCOMPARE(
+            ChromecastService::resolveYouTubeStartOffset(0.0, 290.0, 96, 300.0),
+            0.0);
+
+        double dur = 0.0;
+        QString url;
+        QVERIFY(ChromecastService::parseYtDlpDurationAndUrl(
+            QStringLiteral("321.5\nhttps://example.com/audio.m4a\n"),
+            dur,
+            url));
+        QCOMPARE(dur, 321.5);
+        QCOMPARE(url, QStringLiteral("https://example.com/audio.m4a"));
+
+        dur = 0.0;
+        url.clear();
+        QVERIFY(ChromecastService::parseYtDlpDurationAndUrl(
+            QStringLiteral("NA\nhttps://example.com/live.m4a\n"), dur, url));
+        QCOMPARE(dur, 0.0);
+        QCOMPARE(url, QStringLiteral("https://example.com/live.m4a"));
+    }
+
+    void localAudioCastAutoAdvanceGuard() {
+        QVERIFY(ChromecastService::shouldAutoAdvanceLocalAudio(
+            false,
+            true,
+            QStringLiteral("IDLE"),
+            QStringLiteral("FINISHED"),
+            7,
+            0));
+        // Already handled this session
+        QVERIFY(!ChromecastService::shouldAutoAdvanceLocalAudio(
+            false,
+            true,
+            QStringLiteral("IDLE"),
+            QStringLiteral("FINISHED"),
+            7,
+            7));
+        // Cancelled / error / interrupted should not auto-advance
+        QVERIFY(!ChromecastService::shouldAutoAdvanceLocalAudio(
+            false,
+            true,
+            QStringLiteral("IDLE"),
+            QStringLiteral("CANCELLED"),
+            7,
+            0));
+        // YouTube casting should not trigger LocalAudio queue advance
+        QVERIFY(!ChromecastService::shouldAutoAdvanceLocalAudio(
+            true,
+            true,
+            QStringLiteral("IDLE"),
+            QStringLiteral("FINISHED"),
+            7,
+            0));
+        // Still playing should not auto-advance
+        QVERIFY(!ChromecastService::shouldAutoAdvanceLocalAudio(
+            false, true, QStringLiteral("PLAYING"), QString(), 7, 0));
+    }
 };
 
 QTEST_MAIN(TestThumbnailAndCastProtocol)

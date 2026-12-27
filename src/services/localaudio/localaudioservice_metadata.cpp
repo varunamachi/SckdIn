@@ -8,6 +8,7 @@
 #include <QMetaObject>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QThread>
 #include <QUrl>
 #include <algorithm>
 
@@ -704,6 +705,794 @@ void LocalAudioService::applyAllCleanupFixes() {
     loadFromDb();
     updateStatusMessage(QStringLiteral("Applied all suggested metadata fixes "
                                        "in database."));
+}
+
+QString LocalAudioService::suggestBroadGenre(const QString& narrowGenre) {
+    const QString g = narrowGenre.trimmed().toLower();
+    if (g.isEmpty() || g == QLatin1String("unknown")
+        || g == QLatin1String("none") || g == QLatin1String("n/a")
+        || g == QLatin1String("untagged")) {
+        return QStringLiteral("Unknown");
+    }
+    auto hasAny = [&g](std::initializer_list<const char*> keys) {
+        for (const char* k : keys) {
+            if (g.contains(QLatin1String(k))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (hasAny({"rock",
+                "metal",
+                "punk",
+                "grunge",
+                "indie",
+                "shoegaze",
+                "emo",
+                "hardcore",
+                "prog",
+                "psychedelic",
+                "alt"})) {
+        return QStringLiteral("Rock");
+    }
+    if (hasAny({"electronic",
+                "techno",
+                "house",
+                "trance",
+                "dnb",
+                "drum and bass",
+                "dubstep",
+                "edm",
+                "synth",
+                "ambient",
+                "idm",
+                "downtempo",
+                "chillout",
+                "psy",
+                "breaks",
+                "garage",
+                "disco",
+                "electro",
+                "jungle"})) {
+        return QStringLiteral("Electronic");
+    }
+    if (hasAny({"jazz", "swing", "bebop", "fusion", "bossa", "big band"})) {
+        return QStringLiteral("Jazz");
+    }
+    if (hasAny({"classical",
+                "baroque",
+                "romantic",
+                "symphony",
+                "orchestral",
+                "opera",
+                "chamber",
+                "piano",
+                "violin",
+                "choral",
+                "concerto",
+                "sonata"})) {
+        return QStringLiteral("Classical");
+    }
+    if (hasAny({"hip hop",
+                "hip-hop",
+                "rap",
+                "trap",
+                "lo-fi",
+                "lofi",
+                "boom bap",
+                "grime"})) {
+        return QStringLiteral("Hip-Hop");
+    }
+    if (hasAny(
+            {"r&b", "rnb", "soul", "funk", "motown", "neo-soul", "gospel"})) {
+        return QStringLiteral("R&B / Soul");
+    }
+    if (hasAny({"blues"})) {
+        return QStringLiteral("Blues");
+    }
+    if (hasAny({"folk",
+                "acoustic",
+                "bluegrass",
+                "americana",
+                "singer-songwriter",
+                "celtic",
+                "country"})) {
+        return QStringLiteral("Folk / Acoustic");
+    }
+    if (hasAny({"reggae", "dub", "ska", "dancehall", "rocksteady"})) {
+        return QStringLiteral("Reggae / Dub");
+    }
+    if (hasAny({"soundtrack",
+                "ost",
+                "score",
+                "film",
+                "game",
+                "cinematic",
+                "anime"})) {
+        return QStringLiteral("Soundtrack");
+    }
+    if (hasAny({"world",
+                "latin",
+                "salsa",
+                "afrobeat",
+                "bollywood",
+                "indian",
+                "hindustani",
+                "carnatic",
+                "flamenco",
+                "middle eastern"})) {
+        return QStringLiteral("World");
+    }
+    if (hasAny({"podcast", "audiobook", "spoken", "comedy", "talk"})) {
+        return QStringLiteral("Spoken / Podcast");
+    }
+    if (hasAny({"pop", "k-pop", "j-pop", "vocal"})) {
+        return QStringLiteral("Pop");
+    }
+    return QStringLiteral("Other");
+}
+
+bool LocalAudioService::writeTagsToFile(const QString& filePath,
+                                        const QString& title,
+                                        const QString& artist,
+                                        const QString& album,
+                                        const QString& genre,
+                                        int year,
+                                        int trackNumber) {
+#ifdef HAVE_TAGLIB
+    if (filePath.trimmed().isEmpty() || !QFile::exists(filePath)) {
+        return false;
+    }
+    TagLib::FileRef ref(QFile::encodeName(filePath).constData());
+    if (ref.isNull() || !ref.tag()) {
+        return false;
+    }
+    TagLib::Tag* t = ref.tag();
+    t->setTitle(TagLib::String(title.trimmed().toUtf8().constData(),
+                               TagLib::String::UTF8));
+    t->setArtist(TagLib::String(artist.trimmed().toUtf8().constData(),
+                                TagLib::String::UTF8));
+    t->setAlbum(TagLib::String(album.trimmed().toUtf8().constData(),
+                               TagLib::String::UTF8));
+    t->setGenre(TagLib::String(genre.trimmed().toUtf8().constData(),
+                               TagLib::String::UTF8));
+    if (year >= 0) {
+        t->setYear(static_cast<unsigned int>(year));
+    }
+    if (trackNumber >= 0) {
+        t->setTrack(static_cast<unsigned int>(trackNumber));
+    }
+    return ref.save();
+#else
+    Q_UNUSED(filePath);
+    Q_UNUSED(title);
+    Q_UNUSED(artist);
+    Q_UNUSED(album);
+    Q_UNUSED(genre);
+    Q_UNUSED(year);
+    Q_UNUSED(trackNumber);
+    return false;
+#endif
+}
+
+bool LocalAudioService::writeGenreTagToFile(const QString& filePath,
+                                            const QString& genre) {
+#ifdef HAVE_TAGLIB
+    if (filePath.trimmed().isEmpty() || !QFile::exists(filePath)) {
+        return false;
+    }
+    TagLib::FileRef ref(QFile::encodeName(filePath).constData());
+    if (ref.isNull() || !ref.tag()) {
+        return false;
+    }
+    ref.tag()->setGenre(TagLib::String(genre.trimmed().toUtf8().constData(),
+                                       TagLib::String::UTF8));
+    return ref.save();
+#else
+    Q_UNUSED(filePath);
+    Q_UNUSED(genre);
+    return false;
+#endif
+}
+
+void LocalAudioService::rebuildGenres() {
+    if (m_db) {
+        m_genreMap = m_db->loadLocalAudioGenreMap();
+    }
+    if (m_getConfig) {
+        const QString rawCustom = m_getConfig(QStringLiteral("local_audio_"
+                                                             "custom_broad_"
+                                                             "genres"),
+                                              QString());
+        m_customBroadGenres.clear();
+        for (const QString& part : rawCustom.split('\n', Qt::SkipEmptyParts)) {
+            const QString bg = part.trimmed();
+            if (!bg.isEmpty()
+                && !m_customBroadGenres.contains(bg, Qt::CaseInsensitive)) {
+                m_customBroadGenres.append(bg);
+            }
+        }
+    }
+
+    QMap<QString, int> broadCounts;
+    QMap<QString, int> narrowCounts;
+    QMap<QString, QString> narrowDisplay;
+    QMap<QString, QString> narrowToBroad;
+    QSet<QString> newMappings;
+
+    for (const QString& customBg : m_customBroadGenres) {
+        broadCounts.insert(customBg, 0);
+    }
+
+    for (const QVariant& v : m_allTracks) {
+        const QString
+            raw = v.toMap().value(QStringLiteral("genre")).toString().trimmed();
+        const QString narrow = raw.isEmpty() ? QStringLiteral("Unknown") : raw;
+        const QString narrowKey = narrow.toLower();
+        if (!m_genreMap.contains(narrowKey)) {
+            const QString suggested = suggestBroadGenre(narrow);
+            m_genreMap.insert(narrowKey, suggested);
+            newMappings.insert(narrowKey);
+        }
+        const QString broad = m_genreMap.value(narrowKey);
+        broadCounts[broad] += 1;
+        if (!narrowDisplay.contains(narrowKey)) {
+            narrowDisplay.insert(narrowKey, narrow);
+            narrowToBroad.insert(narrowKey, broad);
+        }
+        narrowCounts[narrowKey] += 1;
+    }
+
+    if (m_db && !newMappings.isEmpty()) {
+        for (const QString& k : newMappings) {
+            m_db->setLocalAudioGenreMapping(k, m_genreMap.value(k));
+        }
+    }
+
+    QStringList sortedBroad = broadCounts.keys();
+    std::sort(sortedBroad.begin(),
+              sortedBroad.end(),
+              [&broadCounts](const QString& a, const QString& b) {
+                  if (a == QLatin1String("Unknown"))
+                      return false;
+                  if (b == QLatin1String("Unknown"))
+                      return true;
+                  if (broadCounts[a] != broadCounts[b])
+                      return broadCounts[a] > broadCounts[b];
+                  return a.compare(b, Qt::CaseInsensitive) < 0;
+              });
+
+    m_allBroadGenreNames = sortedBroad;
+    m_broadGenres.clear();
+    m_broadGenres.append(QVariantMap{
+        {"name", QStringLiteral("All")},
+        {"count", m_allTracks.size()},
+        {"isAll", true},
+    });
+    for (const QString& bg : sortedBroad) {
+        m_broadGenres.append(QVariantMap{
+            {"name", bg},
+            {"count", broadCounts.value(bg)},
+            {"isAll", false},
+        });
+    }
+
+    QStringList narrowKeys = narrowCounts.keys();
+    std::sort(
+        narrowKeys.begin(),
+        narrowKeys.end(),
+        [&narrowCounts, &narrowDisplay](const QString& a, const QString& b) {
+            if (narrowCounts[a] != narrowCounts[b])
+                return narrowCounts[a] > narrowCounts[b];
+            return narrowDisplay[a].compare(narrowDisplay[b],
+                                            Qt::CaseInsensitive)
+                < 0;
+        });
+
+    m_allNarrowGenreNames.clear();
+    m_narrowGenres.clear();
+    m_genreMappings.clear();
+    int filteredTotal = 0;
+    QVariantList narrowEntries;
+    for (const QString& nk : narrowKeys) {
+        const QString disp = narrowDisplay.value(nk);
+        const QString bg = narrowToBroad.value(nk);
+        m_allNarrowGenreNames.append(disp);
+        m_genreMappings.append(QVariantMap{
+            {"narrowGenre", disp},
+            {"broadGenre", bg},
+            {"count", narrowCounts.value(nk)},
+        });
+        if (m_selectedBroadGenre != QLatin1String("All")
+            && bg.compare(m_selectedBroadGenre, Qt::CaseInsensitive) != 0) {
+            continue;
+        }
+        filteredTotal += narrowCounts.value(nk);
+        narrowEntries.append(QVariantMap{
+            {"name", disp},
+            {"broadGenre", bg},
+            {"count", narrowCounts.value(nk)},
+            {"isAll", false},
+        });
+    }
+    m_narrowGenres.append(QVariantMap{
+        {"name", QStringLiteral("All")},
+        {"broadGenre", m_selectedBroadGenre},
+        {"count", filteredTotal},
+        {"isAll", true},
+    });
+    for (const QVariant& ne : narrowEntries) {
+        m_narrowGenres.append(ne);
+    }
+
+    emit genresChanged();
+}
+
+void LocalAudioService::selectBroadGenre(const QString& broadGenre) {
+    const QString clean = broadGenre.trimmed().isEmpty() ? QStringLiteral("All")
+                                                         : broadGenre.trimmed();
+    m_selectedBroadGenre = clean;
+    m_selectedNarrowGenre = QStringLiteral("All");
+    saveSelectionState();
+    rebuildGenres();
+    rebuildTracks();
+}
+
+void LocalAudioService::selectNarrowGenre(const QString& narrowGenre) {
+    const QString clean = narrowGenre.trimmed().isEmpty()
+        ? QStringLiteral("All")
+        : narrowGenre.trimmed();
+    m_selectedNarrowGenre = clean;
+    saveSelectionState();
+    emit genresChanged();
+    rebuildTracks();
+}
+
+void LocalAudioService::addBroadGenre(const QString& name) {
+    const QString clean = name.trimmed();
+    if (clean.isEmpty()) {
+        return;
+    }
+    if (!m_customBroadGenres.contains(clean, Qt::CaseInsensitive)) {
+        m_customBroadGenres.append(clean);
+        if (m_setConfig) {
+            m_setConfig(QStringLiteral("local_audio_custom_broad_genres"),
+                        m_customBroadGenres.join('\n'));
+        }
+    }
+    rebuildGenres();
+    updateStatusMessage(QString("Added broad genre '%1'.").arg(clean));
+}
+
+void LocalAudioService::setGenreMapping(const QString& narrowGenre,
+                                        const QString& broadGenre) {
+    const QString key = narrowGenre.trimmed().toLower();
+    const QString val = broadGenre.trimmed();
+    if (key.isEmpty() || val.isEmpty()) {
+        return;
+    }
+    m_genreMap.insert(key, val);
+    if (m_db) {
+        m_db->setLocalAudioGenreMapping(key, val);
+    }
+    rebuildGenres();
+    if (m_viewMode == QLatin1String("genres")) {
+        rebuildTracks();
+    }
+    updateStatusMessage(
+        QString("Mapped genre '%1' to '%2'.").arg(narrowGenre, val));
+}
+
+void LocalAudioService::renameNarrowGenre(const QString& oldGenre,
+                                          const QString& newGenre) {
+    const QString oldTrim = oldGenre.trimmed();
+    const QString oldKey = oldTrim.toLower();
+    const QString newTrim = newGenre.trimmed();
+    if (oldKey.isEmpty() || newTrim.isEmpty() || m_genreRenaming) {
+        return;
+    }
+    if (oldTrim == newTrim) {
+        return;
+    }
+
+    QStringList matchingPaths;
+    for (const QVariant& v : m_allTracks) {
+        const QVariantMap m = v.toMap();
+        const QString
+            raw = m.value(QStringLiteral("genre")).toString().trimmed();
+        const QString eff = raw.isEmpty() ? QStringLiteral("Unknown") : raw;
+        if (eff.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+            const QString fp = m.value(QStringLiteral("filePath")).toString();
+            if (!fp.isEmpty()) {
+                matchingPaths.append(fp);
+            }
+        }
+    }
+
+    m_genreRenaming = true;
+    m_genreRenameStatus = QString("Renaming '%1' → '%2' (%3 track(s))...")
+                              .arg(oldTrim, newTrim)
+                              .arg(matchingPaths.size());
+    emit genresChanged();
+
+    auto* worker = QThread::create([this, oldTrim, newTrim, matchingPaths]() {
+        int taggedOk = 0;
+        int taggedFail = 0;
+        for (int i = 0; i < matchingPaths.size(); ++i) {
+            if (writeGenreTagToFile(matchingPaths[i], newTrim)) {
+                ++taggedOk;
+            } else {
+                ++taggedFail;
+            }
+            if ((i + 1) % 10 == 0 || i + 1 == matchingPaths.size()) {
+                const int done = i + 1;
+                const int total = matchingPaths.size();
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, oldTrim, newTrim, done, total]() {
+                        m_genreRenameStatus = QString("Updating tags: %1 / %2 "
+                                                      "('%3' → '%4')...")
+                                                  .arg(done)
+                                                  .arg(total)
+                                                  .arg(oldTrim, newTrim);
+                        emit genresChanged();
+                    },
+                    Qt::QueuedConnection);
+            }
+        }
+
+        QMetaObject::invokeMethod(
+            this,
+            [this, oldTrim, newTrim, taggedOk, taggedFail]() {
+                if (m_db) {
+                    m_db->renameLocalAudioGenre(oldTrim, newTrim);
+                }
+                for (int i = 0; i < m_allTracks.size(); ++i) {
+                    QVariantMap m = m_allTracks[i].toMap();
+                    const QString raw = m.value(QStringLiteral("genre"))
+                                            .toString()
+                                            .trimmed();
+                    const QString eff = raw.isEmpty() ? QStringLiteral("Unknow"
+                                                                       "n")
+                                                      : raw;
+                    if (eff.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+                        m.insert(QStringLiteral("genre"), newTrim);
+                        m_allTracks[i] = m;
+                    }
+                }
+                if (m_selectedNarrowGenre.compare(oldTrim, Qt::CaseInsensitive)
+                    == 0) {
+                    m_selectedNarrowGenre = newTrim;
+                    saveSelectionState();
+                }
+                m_genreRenaming = false;
+                m_genreRenameStatus = QString("Renamed '%1' → '%2' (%3 tag(s) "
+                                              "updated, %4 not writable).")
+                                          .arg(oldTrim, newTrim)
+                                          .arg(taggedOk)
+                                          .arg(taggedFail);
+                rebuildGenres();
+                rebuildTracks();
+                updateStatusMessage(m_genreRenameStatus);
+            },
+            Qt::QueuedConnection);
+    });
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+}
+
+bool LocalAudioService::updateTrackMetadata(const QString& filePath,
+                                            const QString& title,
+                                            const QString& artist,
+                                            const QString& album,
+                                            const QString& genre,
+                                            int year,
+                                            int trackNumber) {
+    const QString fp = filePath.trimmed();
+    if (fp.isEmpty()) {
+        return false;
+    }
+    const QString prim = computePrimaryArtist(artist.trimmed());
+    const bool tagOk = writeTagsToFile(
+        fp, title, artist, album, genre, year, trackNumber);
+    bool dbOk = false;
+    if (m_db) {
+        dbOk = m_db->updateLocalAudioTrackMetadata(
+            fp, title, artist, prim, album, genre, year, trackNumber);
+    }
+    if (!dbOk && !tagOk) {
+        updateStatusMessage(QStringLiteral("Failed to update track metadata."));
+        return false;
+    }
+    const int idx = m_trackIndexByPath.value(fp, -1);
+    if (idx >= 0 && idx < m_allTracks.size()) {
+        QVariantMap m = m_allTracks[idx].toMap();
+        m.insert(QStringLiteral("title"), title.trimmed());
+        m.insert(QStringLiteral("artist"), artist.trimmed());
+        m.insert(QStringLiteral("primaryArtist"), prim);
+        m.insert(QStringLiteral("album"), album.trimmed());
+        m.insert(QStringLiteral("genre"), genre.trimmed());
+        m.insert(QStringLiteral("year"), qMax(0, year));
+        m.insert(QStringLiteral("trackNumber"), qMax(0, trackNumber));
+        m_allTracks[idx] = m;
+    }
+    if (m_currentTrackPath == fp) {
+        m_currentTrackTitle = title.trimmed();
+        m_currentTrackArtist = artist.trimmed();
+        m_currentTrackAlbum = album.trimmed();
+        emit currentTrackChanged();
+    }
+    rebuildArtists();
+    rebuildAlbums();
+    rebuildGenres();
+    rebuildTracks();
+    updateStatusMessage(tagOk ? QStringLiteral("Updated track tags and "
+                                               "database.")
+                              : QStringLiteral("Updated track in database "
+                                               "(file tags not writable)."));
+    return true;
+}
+
+bool LocalAudioService::assignGenreToTrack(const QString& filePath,
+                                           const QString& genre) {
+    const QString fp = filePath.trimmed();
+    const QString g = genre.trimmed();
+    if (fp.isEmpty()) {
+        return false;
+    }
+    const bool tagOk = writeGenreTagToFile(fp, g);
+    bool dbOk = false;
+    if (m_db) {
+        dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
+    }
+    if (!dbOk && !tagOk) {
+        updateStatusMessage(QStringLiteral("Failed to assign genre."));
+        return false;
+    }
+    const int idx = m_trackIndexByPath.value(fp, -1);
+    if (idx >= 0 && idx < m_allTracks.size()) {
+        QVariantMap m = m_allTracks[idx].toMap();
+        m.insert(QStringLiteral("genre"), g);
+        m_allTracks[idx] = m;
+    }
+    rebuildGenres();
+    rebuildTracks();
+    updateStatusMessage(tagOk
+                            ? QString("Assigned genre '%1' (tag + DB).").arg(g)
+                            : QString("Assigned genre '%1' in DB (file tag "
+                                      "not writable).")
+                                  .arg(g));
+    return true;
+}
+
+int LocalAudioService::assignGenreToAlbum(const QString& artist,
+                                          const QString& album,
+                                          const QString& genre) {
+    const QString g = genre.trimmed();
+    const QVariantList tracks = tracksMatchingAlbum(artist, album);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+    int updated = 0;
+    int taggedOk = 0;
+    for (const QVariant& v : tracks) {
+        const QString fp = v.toMap()
+                               .value(QStringLiteral("filePath"))
+                               .toString()
+                               .trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const bool tagOk = writeGenreTagToFile(fp, g);
+        if (tagOk) {
+            ++taggedOk;
+        }
+        bool dbOk = false;
+        if (m_db) {
+            dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
+        }
+        if (dbOk || tagOk) {
+            const int idx = m_trackIndexByPath.value(fp, -1);
+            if (idx >= 0 && idx < m_allTracks.size()) {
+                QVariantMap m = m_allTracks[idx].toMap();
+                m.insert(QStringLiteral("genre"), g);
+                m_allTracks[idx] = m;
+            }
+            ++updated;
+        }
+    }
+    rebuildGenres();
+    rebuildTracks();
+    updateStatusMessage(QString("Assigned genre '%1' to %2 track(s) in '%3' "
+                                "(%4 file tag(s) updated).")
+                            .arg(g)
+                            .arg(updated)
+                            .arg(album.trimmed())
+                            .arg(taggedOk));
+    return updated;
+}
+
+int LocalAudioService::assignGenreToArtist(const QString& artist,
+                                           const QString& genre) {
+    const QString g = genre.trimmed();
+    const QVariantList tracks = tracksMatchingArtist(artist);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+    int updated = 0;
+    int taggedOk = 0;
+    for (const QVariant& v : tracks) {
+        const QString fp = v.toMap()
+                               .value(QStringLiteral("filePath"))
+                               .toString()
+                               .trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const bool tagOk = writeGenreTagToFile(fp, g);
+        if (tagOk) {
+            ++taggedOk;
+        }
+        bool dbOk = false;
+        if (m_db) {
+            dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
+        }
+        if (dbOk || tagOk) {
+            const int idx = m_trackIndexByPath.value(fp, -1);
+            if (idx >= 0 && idx < m_allTracks.size()) {
+                QVariantMap m = m_allTracks[idx].toMap();
+                m.insert(QStringLiteral("genre"), g);
+                m_allTracks[idx] = m;
+            }
+            ++updated;
+        }
+    }
+    rebuildGenres();
+    rebuildTracks();
+    updateStatusMessage(QString("Assigned genre '%1' to %2 track(s) by '%3' "
+                                "(%4 file tag(s) updated).")
+                            .arg(g)
+                            .arg(updated)
+                            .arg(artist.trimmed())
+                            .arg(taggedOk));
+    return updated;
+}
+
+QVariantList LocalAudioService::tracksMatchingBroadGenre(
+    const QString& broadGenre) const {
+    const QString target = broadGenre.trimmed();
+    QVariantList out;
+    for (const QVariant& v : m_allTracks) {
+        const QVariantMap m = v.toMap();
+        if (target.isEmpty() || target == QLatin1String("All")) {
+            out.append(m);
+            continue;
+        }
+        const QString
+            raw = m.value(QStringLiteral("genre")).toString().trimmed();
+        const QString narrow = raw.isEmpty() ? QStringLiteral("Unknown") : raw;
+        const QString broad = m_genreMap.value(narrow.toLower(),
+                                               suggestBroadGenre(narrow));
+        if (broad.compare(target, Qt::CaseInsensitive) == 0) {
+            out.append(m);
+        }
+    }
+    return out;
+}
+
+QVariantList LocalAudioService::tracksMatchingNarrowGenre(
+    const QString& narrowGenre) const {
+    const QString target = narrowGenre.trimmed();
+    QVariantList out;
+    for (const QVariant& v : m_allTracks) {
+        const QVariantMap m = v.toMap();
+        if (target.isEmpty() || target == QLatin1String("All")) {
+            out.append(m);
+            continue;
+        }
+        const QString
+            raw = m.value(QStringLiteral("genre")).toString().trimmed();
+        const QString narrow = raw.isEmpty() ? QStringLiteral("Unknown") : raw;
+        if (narrow.compare(target, Qt::CaseInsensitive) == 0) {
+            out.append(m);
+        }
+    }
+    return out;
+}
+
+void LocalAudioService::replaceQueueWithBroadGenre(const QString& broadGenre) {
+    const QVariantList matches = tracksMatchingBroadGenre(broadGenre);
+    if (matches.isEmpty())
+        return;
+    m_playQueuePaths.clear();
+    m_playQueue.clear();
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+    }
+    if (m_playQueuePaths.isEmpty())
+        return;
+    int startIdx = 0;
+    if (m_shuffleEnabled && m_playQueuePaths.size() > 1) {
+        startIdx = 0;
+        resetShufflePool(startIdx);
+    }
+    playTrackInQueueInternal(startIdx, false);
+}
+
+void LocalAudioService::enqueueBroadGenre(const QString& broadGenre) {
+    const QVariantList matches = tracksMatchingBroadGenre(broadGenre);
+    int added = 0;
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+        ++added;
+    }
+    if (added > 0) {
+        if (m_playQueueIndex < 0)
+            m_playQueueIndex = 0;
+        persistPlayQueue();
+        emit playQueueChanged();
+        updateStatusMessage(QString("Queued %1 track(s) from broad genre '%2'.")
+                                .arg(added)
+                                .arg(broadGenre));
+    }
+}
+
+void LocalAudioService::replaceQueueWithNarrowGenre(
+    const QString& narrowGenre) {
+    const QVariantList matches = tracksMatchingNarrowGenre(narrowGenre);
+    if (matches.isEmpty())
+        return;
+    m_playQueuePaths.clear();
+    m_playQueue.clear();
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+    }
+    if (m_playQueuePaths.isEmpty())
+        return;
+    int startIdx = 0;
+    if (m_shuffleEnabled && m_playQueuePaths.size() > 1) {
+        startIdx = 0;
+        resetShufflePool(startIdx);
+    }
+    playTrackInQueueInternal(startIdx, false);
+}
+
+void LocalAudioService::enqueueNarrowGenre(const QString& narrowGenre) {
+    const QVariantList matches = tracksMatchingNarrowGenre(narrowGenre);
+    int added = 0;
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+        ++added;
+    }
+    if (added > 0) {
+        if (m_playQueueIndex < 0)
+            m_playQueueIndex = 0;
+        persistPlayQueue();
+        emit playQueueChanged();
+        updateStatusMessage(QString("Queued %1 track(s) from genre '%2'.")
+                                .arg(added)
+                                .arg(narrowGenre));
+    }
 }
 
 void LocalAudioService::removeDuplicateFromDb(const QString& filePath) {

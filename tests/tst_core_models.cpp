@@ -2,6 +2,7 @@
 #include <QtTest>
 
 #include "../src/core/globalhistorymodel.h"
+#include "../src/core/powerinhibitor.h"
 #include "../src/core/resourcemonitor.h"
 #include "../src/core/tracklistmodel.h"
 
@@ -142,6 +143,23 @@ private slots:
         mon.setEnabled(false);
         QCOMPARE(mon.enabled(), false);
         QCOMPARE(spy.count(), 2);
+    }
+
+    void powerInhibitorFlagsCalculation() {
+        QCOMPARE(PowerInhibitor::computeInhibitFlags(false, false), 0u);
+        QCOMPARE(PowerInhibitor::computeInhibitFlags(false, true),
+                 PowerInhibitor::kInhibitSuspend);
+        QCOMPARE(PowerInhibitor::computeInhibitFlags(true, false),
+                 PowerInhibitor::kInhibitSuspend
+                     | PowerInhibitor::kInhibitIdle);
+        QCOMPARE(PowerInhibitor::computeInhibitFlags(true, true),
+                 PowerInhibitor::kInhibitSuspend
+                     | PowerInhibitor::kInhibitIdle);
+
+        PowerInhibitor inh;
+        QCOMPARE(inh.activeFlags(), 0u);
+        QCOMPARE(inh.suspendInhibited(), false);
+        QCOMPARE(inh.idleInhibited(), false);
     }
 };
 

@@ -93,6 +93,7 @@ modules:
       - -Dwayland=disabled
       - -Dx11=disabled
       - -Dgl=enabled
+      - -Dvaapi=auto
       - -Dlua=lua52
     sources:
       - type: archive
@@ -114,6 +115,7 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DSCKDIN_SOURCE_DIR=/app/share/SckdIn
+      - -DSCKDIN_BUILD_TESTS=OFF
     sources:
       - type: dir
         path: ../..

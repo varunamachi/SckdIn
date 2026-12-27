@@ -24,6 +24,8 @@ add_executable(tst_core_models
     ${CMAKE_SOURCE_DIR}/src/core/tracklistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.h
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/powerinhibitor.h
+    ${CMAKE_SOURCE_DIR}/src/core/powerinhibitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
 )

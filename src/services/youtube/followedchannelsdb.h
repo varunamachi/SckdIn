@@ -120,6 +120,20 @@ public:
                                   const QString& artist,
                                   const QString& album,
                                   const QString& primaryArtist);
+    bool updateLocalAudioTrackMetadata(const QString& filePath,
+                                       const QString& title,
+                                       const QString& artist,
+                                       const QString& primaryArtist,
+                                       const QString& album,
+                                       const QString& genre,
+                                       int year,
+                                       int trackNumber);
+    bool updateLocalAudioTrackGenre(const QString& filePath,
+                                    const QString& genre);
+    QHash<QString, QString> loadLocalAudioGenreMap() const;
+    bool setLocalAudioGenreMapping(const QString& narrowGenre,
+                                   const QString& broadGenre);
+    int renameLocalAudioGenre(const QString& oldGenre, const QString& newGenre);
     int removeBrokenLocalAudioTracks(
         const QStringList& missingPaths = QStringList());
     void updateLocalAudioPrimaryArtistsBatch(

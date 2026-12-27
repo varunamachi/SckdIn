@@ -268,6 +268,133 @@ bool FollowedChannelsDb::updateLocalAudioTrackFix(
     return q.exec();
 }
 
+bool FollowedChannelsDb::updateLocalAudioTrackMetadata(
+    const QString& filePath,
+    const QString& title,
+    const QString& artist,
+    const QString& primaryArtist,
+    const QString& album,
+    const QString& genre,
+    int year,
+    int trackNumber) {
+    const QString fp = filePath.trimmed();
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE local_audio_tracks SET title = ?, artist = ?, "
+              "primary_artist = ?, album = ?, genre = ?, year = ?, "
+              "track_number = ? WHERE file_path = ?");
+    q.addBindValue(title.trimmed());
+    q.addBindValue(artist.trimmed());
+    q.addBindValue(primaryArtist.trimmed());
+    q.addBindValue(album.trimmed());
+    q.addBindValue(genre.trimmed());
+    q.addBindValue(qMax(0, year));
+    q.addBindValue(qMax(0, trackNumber));
+    q.addBindValue(fp);
+    return q.exec();
+}
+
+bool FollowedChannelsDb::updateLocalAudioTrackGenre(const QString& filePath,
+                                                    const QString& genre) {
+    const QString fp = filePath.trimmed();
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE local_audio_tracks SET genre = ? WHERE file_path = ?");
+    q.addBindValue(genre.trimmed());
+    q.addBindValue(fp);
+    return q.exec();
+}
+
+QHash<QString, QString> FollowedChannelsDb::loadLocalAudioGenreMap() const {
+    QHash<QString, QString> out;
+    if (!m_db.isOpen())
+        return out;
+    QSqlQuery q(m_db);
+    if (q.exec("SELECT narrow_genre, broad_genre FROM local_audio_genre_map")) {
+        while (q.next()) {
+            const QString narrow = q.value(0).toString().trimmed().toLower();
+            const QString broad = q.value(1).toString().trimmed();
+            if (!narrow.isEmpty() && !broad.isEmpty()) {
+                out.insert(narrow, broad);
+            }
+        }
+    }
+    return out;
+}
+
+bool FollowedChannelsDb::setLocalAudioGenreMapping(const QString& narrowGenre,
+                                                   const QString& broadGenre) {
+    const QString key = narrowGenre.trimmed().toLower();
+    const QString val = broadGenre.trimmed();
+    if (!m_db.isOpen() || key.isEmpty() || val.isEmpty())
+        return false;
+    QSqlQuery q(m_db);
+    q.prepare("INSERT OR REPLACE INTO local_audio_genre_map "
+              "(narrow_genre, broad_genre) VALUES (?, ?)");
+    q.addBindValue(key);
+    q.addBindValue(val);
+    return q.exec();
+}
+
+int FollowedChannelsDb::renameLocalAudioGenre(const QString& oldGenre,
+                                              const QString& newGenre) {
+    const QString oldTrim = oldGenre.trimmed();
+    const QString oldKey = oldTrim.toLower();
+    const QString newVal = newGenre.trimmed();
+    const QString newKey = newVal.toLower();
+    if (!m_db.isOpen() || oldKey.isEmpty() || newVal.isEmpty()) {
+        return 0;
+    }
+
+    int updated = 0;
+    m_db.transaction();
+    {
+        QSqlQuery q(m_db);
+        if (oldKey == QLatin1String("unknown")) {
+            q.prepare("UPDATE local_audio_tracks SET genre = ? WHERE "
+                      "TRIM(COALESCE(genre, '')) = '' OR LOWER(TRIM(genre)) = "
+                      "'unknown'");
+            q.addBindValue(newVal);
+        } else {
+            q.prepare("UPDATE local_audio_tracks SET genre = ? WHERE "
+                      "LOWER(TRIM(genre)) = ?");
+            q.addBindValue(newVal);
+            q.addBindValue(oldKey);
+        }
+        if (q.exec()) {
+            updated = qMax(0, q.numRowsAffected());
+        }
+    }
+    if (oldKey != newKey) {
+        QString existingBroad;
+        {
+            QSqlQuery sel(m_db);
+            sel.prepare("SELECT broad_genre FROM local_audio_genre_map WHERE "
+                        "narrow_genre = ?");
+            sel.addBindValue(oldKey);
+            if (sel.exec() && sel.next()) {
+                existingBroad = sel.value(0).toString().trimmed();
+            }
+        }
+        if (!existingBroad.isEmpty()) {
+            QSqlQuery ins(m_db);
+            ins.prepare("INSERT OR IGNORE INTO local_audio_genre_map "
+                        "(narrow_genre, broad_genre) VALUES (?, ?)");
+            ins.addBindValue(newKey);
+            ins.addBindValue(existingBroad);
+            ins.exec();
+        }
+        QSqlQuery del(m_db);
+        del.prepare("DELETE FROM local_audio_genre_map WHERE narrow_genre = ?");
+        del.addBindValue(oldKey);
+        del.exec();
+    }
+    m_db.commit();
+    return updated;
+}
+
 int FollowedChannelsDb::removeBrokenLocalAudioTracks(
     const QStringList& missingPaths) {
     if (!m_db.isOpen())

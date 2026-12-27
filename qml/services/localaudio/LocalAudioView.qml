@@ -54,6 +54,42 @@ Rectangle {
         return "Playlist";
     }
 
+    function navigateToLibrary(artistName, albumName) {
+        var navArtist = artistName || "";
+        var navAlbum = albumName || "";
+        searchField.text = "";
+        artistFilterField.text = "";
+        albumFilterField.text = "";
+        localAudioService.setSearchFilter("");
+        localAudioService.setViewMode("library");
+        if (navArtist.length > 0) {
+            localAudioService.selectArtist(navArtist);
+        }
+        if (navAlbum.length > 0) {
+            localAudioService.selectAlbum(navAlbum);
+        }
+        Qt.callLater(function () {
+            var aKey = (localAudioService.selectedArtist || "").replace(/_/g, " ").trim().toLowerCase();
+            var am = artistsList.model || [];
+            for (var i = 0; i < am.length; i++) {
+                if ((am[i].name || "").replace(/_/g, " ").trim().toLowerCase() === aKey) {
+                    artistsList.positionViewAtIndex(i, ListView.Center);
+                    break;
+                }
+            }
+            if (navAlbum.length > 0) {
+                var bKey = (localAudioService.selectedAlbum || "").replace(/_/g, " ").trim().toLowerCase();
+                var bm = albumsList.model || [];
+                for (var j = 0; j < bm.length; j++) {
+                    if ((bm[j].name || "").replace(/_/g, " ").trim().toLowerCase() === bKey) {
+                        albumsList.positionViewAtIndex(j, ListView.Center);
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
     function favouritesPlaylistId() {
         for (var i = 0; i < localAudioService.playlists.length; i++) {
             var p = localAudioService.playlists[i];
@@ -103,6 +139,410 @@ Rectangle {
                 radius: 6
             }
             onAccepted: newPlaylistDialog.accept()
+        }
+    }
+
+    // Add Broad Genre Dialog
+    Dialog {
+        id: addBroadGenreDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 360
+        title: "Add Broad Genre"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            newBroadGenreInput.text = "";
+            newBroadGenreInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var bg = newBroadGenreInput.text.trim();
+            if (bg.length > 0) {
+                localAudioService.addBroadGenre(bg);
+            }
+        }
+        contentItem: TextField {
+            id: newBroadGenreInput
+            placeholderText: "Broad genre name..."
+            color: "#f8fafc"
+            placeholderTextColor: "#64748b"
+            background: Rectangle {
+                color: "#1e293b"
+                border.color: newBroadGenreInput.activeFocus ? "#a78bfa" : "#334155"
+                border.width: 1
+                radius: 6
+            }
+            onAccepted: addBroadGenreDialog.accept()
+        }
+    }
+
+    // Rename Narrow Genre Dialog (with warning)
+    Dialog {
+        id: renameNarrowGenreDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        title: "Rename Narrow Genre"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetNarrow: ""
+        property int targetCount: 0
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onAccepted: {
+            var ng = renameNarrowGenreInput.text.trim();
+            if (targetNarrow.length > 0 && ng.length > 0 && ng !== targetNarrow) {
+                localAudioService.renameNarrowGenre(targetNarrow, ng);
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: laWarnRenameTxt.implicitHeight + 14
+                radius: 6
+                color: "#422006"
+                border.color: "#f59e0b"
+                border.width: 1
+                Text {
+                    id: laWarnRenameTxt
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: "⚠ Updating this genre across " + renameNarrowGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
+                    color: "#fde68a"
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                }
+            }
+            TextField {
+                id: renameNarrowGenreInput
+                Layout.fillWidth: true
+                placeholderText: "New narrow genre name..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: renameNarrowGenreInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: renameNarrowGenreDialog.accept()
+            }
+        }
+    }
+
+    // Remap Narrow Genre -> Broad Genre Dialog
+    Dialog {
+        id: remapGenreDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 380
+        title: "Move Narrow Genre to Broad Genre"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetNarrow: ""
+        property string currentBroad: ""
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            remapBroadInput.text = currentBroad;
+            remapBroadInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var bg = remapBroadInput.text.trim();
+            if (targetNarrow.length > 0 && bg.length > 0) {
+                localAudioService.setGenreMapping(targetNarrow, bg);
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                text: "Narrow genre: " + remapGenreDialog.targetNarrow
+                color: "#cbd5e1"
+                font.pixelSize: 12
+                font.bold: true
+            }
+            ComboBox {
+                Layout.fillWidth: true
+                model: localAudioService.allBroadGenreNames
+                onActivated: remapBroadInput.text = currentText
+            }
+            TextField {
+                id: remapBroadInput
+                Layout.fillWidth: true
+                placeholderText: "Or enter a custom broad genre..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: remapBroadInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: remapGenreDialog.accept()
+            }
+        }
+    }
+
+    // Quick Assign Genre Dialog (updates TagLib tag + DB)
+    Dialog {
+        id: assignGenreDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 380
+        title: targetAlbum.length > 0 ? ("Assign Genre — " + targetAlbum) : (targetArtist.length > 0 ? ("Assign Genre — " + targetArtist) : "Assign Genre")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetFilePath: ""
+        property string targetArtist: ""
+        property string targetAlbum: ""
+        property string currentGenre: ""
+        property var filteredSuggestions: {
+            var q = (assignGenreInput.text || "").trim().toLowerCase();
+            var src = localAudioService.allNarrowGenreNames || [];
+            if (q.length === 0)
+                return src;
+            var out = [];
+            for (var i = 0; i < src.length; i++) {
+                var item = src[i] || "";
+                if (item.toLowerCase().indexOf(q) !== -1) {
+                    out.push(item);
+                }
+            }
+            return out;
+        }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            assignGenreInput.text = currentGenre;
+            assignGenreInput.selectAll();
+            assignGenreInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var g = assignGenreInput.text.trim();
+            if (g.length === 0)
+                return;
+            if (targetAlbum.length > 0) {
+                localAudioService.assignGenreToAlbum(targetArtist, targetAlbum, g);
+                targetArtist = "";
+                targetAlbum = "";
+            } else if (targetArtist.length > 0 && targetFilePath.length === 0) {
+                localAudioService.assignGenreToArtist(targetArtist, g);
+                targetArtist = "";
+            } else if (targetFilePath.length > 0) {
+                localAudioService.assignGenreToTrack(targetFilePath, g);
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                text: "Type a genre name or click a suggestion below (updates file tag & DB):"
+                color: "#94a3b8"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: assignGenreInput
+                Layout.fillWidth: true
+                placeholderText: "Start typing genre name..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: assignGenreInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: assignGenreDialog.accept()
+            }
+            Rectangle {
+                visible: assignGenreDialog.filteredSuggestions.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(180, assignGenreDialog.filteredSuggestions.length * 30 + 6)
+                radius: 6
+                color: "#0b1220"
+                border.color: "#334155"
+                border.width: 1
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    model: assignGenreDialog.filteredSuggestions
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 6
+                    }
+                    delegate: Rectangle {
+                        width: Math.max(0, ListView.view.width - 8)
+                        height: 28
+                        radius: 4
+                        color: sugMouse.containsMouse ? "#4c1d95" : "transparent"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: modelData
+                            color: sugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: sugMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                assignGenreInput.text = modelData;
+                                assignGenreInput.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Edit Track Metadata Dialog (updates TagLib tags + DB)
+    Dialog {
+        id: editMetadataDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 440
+        title: "Edit Track Metadata"
+        standardButtons: Dialog.Save | Dialog.Cancel
+        property string targetFilePath: ""
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onAccepted: {
+            if (targetFilePath.length > 0) {
+                localAudioService.updateTrackMetadata(targetFilePath, metaTitleInput.text, metaArtistInput.text, metaAlbumInput.text, metaGenreCombo.editText, parseInt(metaYearInput.text) || 0, parseInt(metaTrackNoInput.text) || 0);
+            }
+        }
+        contentItem: GridLayout {
+            columns: 2
+            columnSpacing: 10
+            rowSpacing: 8
+            Text {
+                text: "Title"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            TextField {
+                id: metaTitleInput
+                Layout.fillWidth: true
+                color: "#f8fafc"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+            }
+            Text {
+                text: "Artist"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            TextField {
+                id: metaArtistInput
+                Layout.fillWidth: true
+                color: "#f8fafc"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+            }
+            Text {
+                text: "Album"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            TextField {
+                id: metaAlbumInput
+                Layout.fillWidth: true
+                color: "#f8fafc"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+            }
+            Text {
+                text: "Genre"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            ComboBox {
+                id: metaGenreCombo
+                Layout.fillWidth: true
+                editable: true
+                model: localAudioService.allNarrowGenreNames
+            }
+            Text {
+                text: "Year"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            TextField {
+                id: metaYearInput
+                Layout.fillWidth: true
+                color: "#f8fafc"
+                validator: IntValidator {
+                    bottom: 0
+                    top: 9999
+                }
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+            }
+            Text {
+                text: "Track #"
+                color: "#94a3b8"
+                font.pixelSize: 12
+            }
+            TextField {
+                id: metaTrackNoInput
+                Layout.fillWidth: true
+                color: "#f8fafc"
+                validator: IntValidator {
+                    bottom: 0
+                    top: 9999
+                }
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+            }
         }
     }
 
@@ -314,6 +754,12 @@ Rectangle {
                                 count: localAudioService.totalTrackCount
                             },
                             {
+                                mode: "genres",
+                                label: "Genres",
+                                icon: "◈",
+                                count: localAudioService.broadGenresCount
+                            },
+                            {
                                 mode: "mostplayed",
                                 label: "Most Played",
                                 icon: "▶",
@@ -507,6 +953,256 @@ Rectangle {
                 }
             }
 
+            // Sidebar 1: Broad Genres (Genres mode)
+            Rectangle {
+                visible: localAudioService.viewMode === "genres"
+                Layout.preferredWidth: 200
+                Layout.fillHeight: true
+                radius: 12
+                color: "#0f172a"
+                border.color: "#1e293b"
+                border.width: 1
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: "BROAD GENRES"
+                            color: "#64748b"
+                            font.pixelSize: 10
+                            font.bold: true
+                            Layout.leftMargin: 4
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            text: "+"
+                            implicitWidth: 22
+                            implicitHeight: 22
+                            background: Rectangle {
+                                color: parent.hovered ? "#334155" : "#1e293b"
+                                border.color: "#475569"
+                                border.width: 1
+                                radius: 5
+                            }
+                            contentItem: Text {
+                                text: "+"
+                                color: "#e2e8f0"
+                                font.pixelSize: 13
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Add Broad Genre"
+                            onClicked: addBroadGenreDialog.open()
+                        }
+                    }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 3
+                        model: localAudioService.broadGenres
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                            width: 6
+                        }
+                        delegate: Rectangle {
+                            width: Math.max(0, ListView.view.width - 8)
+                            height: 32
+                            radius: 6
+                            property bool isSelected: localAudioService.selectedBroadGenre.toLowerCase() === (modelData.name || "").toLowerCase()
+                            color: isSelected ? "#4c1d95" : (bgMouse.containsMouse ? "#1e293b" : "transparent")
+                            border.color: isSelected ? "#a78bfa" : "transparent"
+                            border.width: isSelected ? 1 : 0
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 4
+                                spacing: 4
+                                Text {
+                                    text: modelData.name || ""
+                                    color: isSelected ? "#f8fafc" : "#cbd5e1"
+                                    font.pixelSize: 12
+                                    font.bold: isSelected || modelData.isAll === true
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: String(modelData.count || 0)
+                                    color: isSelected ? "#ddd6fe" : "#64748b"
+                                    font.pixelSize: 10
+                                }
+                                Button {
+                                    text: "⋮"
+                                    implicitWidth: 22
+                                    implicitHeight: 22
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 4
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#cbd5e1"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: bgMenu.popup()
+                                    Menu {
+                                        id: bgMenu
+                                        MenuItem {
+                                            text: "Play All (Replace Queue)"
+                                            onTriggered: localAudioService.replaceQueueWithBroadGenre(modelData.name || "All")
+                                        }
+                                        MenuItem {
+                                            text: "Add All to Queue"
+                                            onTriggered: localAudioService.enqueueBroadGenre(modelData.name || "All")
+                                        }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                id: bgMouse
+                                anchors.fill: parent
+                                anchors.rightMargin: 26
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: localAudioService.selectBroadGenre(modelData.name || "All")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sidebar 2: Narrow Genres (Genres mode)
+            Rectangle {
+                visible: localAudioService.viewMode === "genres"
+                Layout.preferredWidth: 220
+                Layout.fillHeight: true
+                radius: 12
+                color: "#0f172a"
+                border.color: "#1e293b"
+                border.width: 1
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    Text {
+                        text: "NARROW GENRES"
+                        color: "#64748b"
+                        font.pixelSize: 10
+                        font.bold: true
+                        Layout.leftMargin: 4
+                    }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 3
+                        model: localAudioService.narrowGenres
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                            width: 6
+                        }
+                        delegate: Rectangle {
+                            width: Math.max(0, ListView.view.width - 8)
+                            height: 32
+                            radius: 6
+                            property bool isSelected: localAudioService.selectedNarrowGenre.toLowerCase() === (modelData.name || "").toLowerCase()
+                            color: isSelected ? "#4c1d95" : (ngMouse.containsMouse ? "#1e293b" : "transparent")
+                            border.color: isSelected ? "#a78bfa" : "transparent"
+                            border.width: isSelected ? 1 : 0
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 4
+                                spacing: 4
+                                Text {
+                                    text: modelData.name || ""
+                                    color: isSelected ? "#f8fafc" : "#cbd5e1"
+                                    font.pixelSize: 12
+                                    font.bold: isSelected || modelData.isAll === true
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: String(modelData.count || 0)
+                                    color: isSelected ? "#ddd6fe" : "#64748b"
+                                    font.pixelSize: 10
+                                }
+                                Button {
+                                    visible: modelData.isAll !== true
+                                    text: "⋮"
+                                    implicitWidth: 22
+                                    implicitHeight: 22
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 4
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#cbd5e1"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: ngMenu.popup()
+                                    Menu {
+                                        id: ngMenu
+                                        MenuItem {
+                                            text: "Play All (Replace Queue)"
+                                            onTriggered: localAudioService.replaceQueueWithNarrowGenre(modelData.name || "All")
+                                        }
+                                        MenuItem {
+                                            text: "Add All to Queue"
+                                            onTriggered: localAudioService.enqueueNarrowGenre(modelData.name || "All")
+                                        }
+                                        MenuSeparator {}
+                                        MenuItem {
+                                            text: "Move to Broad Genre..."
+                                            onTriggered: {
+                                                remapGenreDialog.targetNarrow = modelData.name || "";
+                                                remapGenreDialog.currentBroad = modelData.broadGenre || "Unknown";
+                                                remapGenreDialog.open();
+                                            }
+                                        }
+                                        MenuItem {
+                                            enabled: !localAudioService.genreRenaming
+                                            text: "Rename Narrow Genre..."
+                                            onTriggered: {
+                                                renameNarrowGenreDialog.targetNarrow = modelData.name || "";
+                                                renameNarrowGenreDialog.targetCount = modelData.count || 0;
+                                                renameNarrowGenreInput.text = modelData.name || "";
+                                                renameNarrowGenreDialog.open();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                id: ngMouse
+                                anchors.fill: parent
+                                anchors.rightMargin: modelData.isAll !== true ? 26 : 0
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: localAudioService.selectNarrowGenre(modelData.name || "All")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Sidebar 1: Artists (Library mode)
             Rectangle {
                 visible: localAudioService.viewMode === "library"
@@ -676,7 +1372,7 @@ Rectangle {
                             width: Math.max(0, artistsList.width - 14)
                             height: 32
                             radius: 6
-                            property bool isSelected: localAudioService.selectedArtist === modelData.name
+                            property bool isSelected: (localAudioService.selectedArtist || "").replace(/_/g, " ").trim().toLowerCase() === (modelData.name || "").replace(/_/g, " ").trim().toLowerCase()
                             property bool isFav: modelData.isPseudo !== true && localAudioService.isArtistFavorite(modelData.name)
                             color: isSelected ? "#4c1d95" : (artistMouse.containsMouse ? "#1e293b" : "transparent")
                             border.color: isSelected ? "#a78bfa" : "transparent"
@@ -714,6 +1410,16 @@ Rectangle {
                                 MenuItem {
                                     text: "Add Artist to Playlist..."
                                     onTriggered: root.openAddToPlaylist("artist", "", modelData.name, "")
+                                }
+                                MenuItem {
+                                    text: "Assign Genre..."
+                                    onTriggered: {
+                                        assignGenreDialog.targetFilePath = "";
+                                        assignGenreDialog.targetAlbum = "";
+                                        assignGenreDialog.targetArtist = modelData.name;
+                                        assignGenreDialog.currentGenre = "";
+                                        assignGenreDialog.open();
+                                    }
                                 }
                                 MenuItem {
                                     text: isFav ? "Unfavourite Artist" : "Favourite Artist"
@@ -944,7 +1650,7 @@ Rectangle {
                             width: Math.max(0, albumsList.width - 14)
                             height: modelData.isPseudo === true ? 32 : 38
                             radius: 6
-                            property bool isSelected: localAudioService.selectedAlbum === modelData.name
+                            property bool isSelected: (localAudioService.selectedAlbum || "").replace(/_/g, " ").trim().toLowerCase() === (modelData.name || "").replace(/_/g, " ").trim().toLowerCase()
                             property bool isFav: modelData.isPseudo !== true && localAudioService.isAlbumFavorite(localAudioService.selectedArtist, modelData.name)
                             color: isSelected ? "#4c1d95" : (albumMouse.containsMouse ? "#1e293b" : "transparent")
                             border.color: isSelected ? "#a78bfa" : "transparent"
@@ -982,6 +1688,16 @@ Rectangle {
                                 MenuItem {
                                     text: "Add Album to Playlist..."
                                     onTriggered: root.openAddToPlaylist("album", "", localAudioService.selectedArtist, modelData.name)
+                                }
+                                MenuItem {
+                                    text: "Assign Genre..."
+                                    onTriggered: {
+                                        assignGenreDialog.targetFilePath = "";
+                                        assignGenreDialog.targetArtist = localAudioService.selectedArtist;
+                                        assignGenreDialog.targetAlbum = modelData.name;
+                                        assignGenreDialog.currentGenre = "";
+                                        assignGenreDialog.open();
+                                    }
                                 }
                                 MenuItem {
                                     text: isFav ? "Unfavourite Album" : "Favourite Album"
@@ -1084,7 +1800,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 8
                         Text {
-                            text: localAudioService.viewMode === "cleanup" ? "NEEDS CLEANUP" : (localAudioService.viewMode === "queue" ? "PLAY QUEUE" : (localAudioService.viewMode === "favorites" ? "FAVOURITES" : (localAudioService.viewMode === "mostplayed" ? "MOST PLAYED" : (localAudioService.viewMode === "playlist" ? root.activePlaylistName().toUpperCase() : "TRACKS"))))
+                            text: localAudioService.viewMode === "cleanup" ? "NEEDS CLEANUP" : (localAudioService.viewMode === "queue" ? "PLAY QUEUE" : (localAudioService.viewMode === "favorites" ? "FAVOURITES" : (localAudioService.viewMode === "mostplayed" ? "MOST PLAYED" : (localAudioService.viewMode === "genres" ? "GENRES" : (localAudioService.viewMode === "playlist" ? root.activePlaylistName().toUpperCase() : "TRACKS")))))
                             color: "#94a3b8"
                             font.pixelSize: 11
                             font.bold: true
@@ -1480,6 +2196,16 @@ Rectangle {
                                                         text: "Add to Playlist..."
                                                         onTriggered: root.openAddToPlaylist("album", "", modelData.artist, modelData.album)
                                                     }
+                                                    MenuItem {
+                                                        text: "Assign Genre..."
+                                                        onTriggered: {
+                                                            assignGenreDialog.targetFilePath = "";
+                                                            assignGenreDialog.targetArtist = modelData.artist;
+                                                            assignGenreDialog.targetAlbum = modelData.album;
+                                                            assignGenreDialog.currentGenre = "";
+                                                            assignGenreDialog.open();
+                                                        }
+                                                    }
                                                     MenuSeparator {}
                                                     MenuItem {
                                                         text: "Unfavourite"
@@ -1860,7 +2586,7 @@ Rectangle {
                                 }
 
                                 Button {
-                                    visible: !isQueueMode
+                                    visible: true
                                     text: "⋮"
                                     implicitWidth: 26
                                     implicitHeight: 26
@@ -1901,9 +2627,44 @@ Rectangle {
                                             onTriggered: localAudioService.toggleFavoriteTrack(model.filePath)
                                         }
                                         MenuItem {
-                                            visible: (model.lastPosition || 0) > 0
                                             text: "Reset Progress"
+                                            visible: (model.lastPosition || 0) > 0
                                             onTriggered: localAudioService.resetTrackProgress(model.filePath)
+                                        }
+                                        MenuSeparator {}
+                                        MenuItem {
+                                            enabled: (model.primaryArtist || model.artist || "").length > 0
+                                            text: "Go to Artist"
+                                            onTriggered: root.navigateToLibrary(model.primaryArtist || model.artist || "", "")
+                                        }
+                                        MenuItem {
+                                            enabled: (model.album || "").length > 0
+                                            text: "Go to Album"
+                                            onTriggered: root.navigateToLibrary(model.primaryArtist || model.artist || "", model.album || "")
+                                        }
+                                        MenuSeparator {}
+                                        MenuItem {
+                                            text: "Assign Genre..."
+                                            onTriggered: {
+                                                assignGenreDialog.targetArtist = "";
+                                                assignGenreDialog.targetAlbum = "";
+                                                assignGenreDialog.targetFilePath = model.filePath;
+                                                assignGenreDialog.currentGenre = model.genre || "";
+                                                assignGenreDialog.open();
+                                            }
+                                        }
+                                        MenuItem {
+                                            text: "Edit Metadata..."
+                                            onTriggered: {
+                                                editMetadataDialog.targetFilePath = model.filePath;
+                                                metaTitleInput.text = model.title || "";
+                                                metaArtistInput.text = model.artist || "";
+                                                metaAlbumInput.text = model.album || "";
+                                                metaGenreCombo.editText = model.genre || "";
+                                                metaYearInput.text = (model.year && model.year > 0) ? String(model.year) : "";
+                                                metaTrackNoInput.text = (model.trackNumber && model.trackNumber > 0) ? String(model.trackNumber) : "";
+                                                editMetadataDialog.open();
+                                            }
                                         }
                                     }
                                 }

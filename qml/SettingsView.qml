@@ -2348,6 +2348,338 @@ RowLayout {
                             }
                         }
                     }
+
+                    // Genre Mapping Editor Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: genreMapCol.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: genreMapCol
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Text {
+                                text: "Genre Mapping Editor"
+                                color: "#f8fafc"
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+                            Text {
+                                text: "Group narrow genres from track tags into broad genres. Add custom broad genres or remap any narrow genre below."
+                                color: "#94a3b8"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            // Live rename progress banner
+                            Rectangle {
+                                visible: localAudioService.genreRenameStatus.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: genreRenameStatusTxt.implicitHeight + 12
+                                radius: 6
+                                color: localAudioService.genreRenaming ? "#422006" : "#0b1220"
+                                border.color: localAudioService.genreRenaming ? "#f59e0b" : "#334155"
+                                border.width: 1
+                                Text {
+                                    id: genreRenameStatusTxt
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    text: localAudioService.genreRenameStatus
+                                    color: localAudioService.genreRenaming ? "#fde68a" : "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            // Narrow & Broad Genre Filters
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                TextField {
+                                    id: narrowGenreFilterInput
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    placeholderText: "Filter narrow genres..."
+                                    color: "#f8fafc"
+                                    placeholderTextColor: "#64748b"
+                                    rightPadding: narrowGenreFilterInput.text.length > 0 ? 28 : 8
+                                    background: Rectangle {
+                                        color: "#1e293b"
+                                        border.color: narrowGenreFilterInput.activeFocus ? "#60a5fa" : "#334155"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    Button {
+                                        visible: narrowGenreFilterInput.text.length > 0
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        implicitWidth: 20
+                                        implicitHeight: 20
+                                        text: "×"
+                                        background: Rectangle {
+                                            color: "transparent"
+                                        }
+                                        contentItem: Text {
+                                            text: "×"
+                                            color: "#94a3b8"
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        onClicked: narrowGenreFilterInput.text = ""
+                                    }
+                                }
+                                Text {
+                                    text: "Broad:"
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                }
+                                ComboBox {
+                                    id: broadGenreFilterCombo
+                                    implicitWidth: 160
+                                    implicitHeight: 30
+                                    model: ["All"].concat(localAudioService.allBroadGenreNames)
+                                }
+                            }
+
+                            ListView {
+                                Layout.fillWidth: true
+                                property var filteredMappings: {
+                                    var nf = narrowGenreFilterInput.text.trim().toLowerCase();
+                                    var bf = broadGenreFilterCombo.currentText || "All";
+                                    var src = localAudioService.genreMappings || [];
+                                    var out = [];
+                                    for (var i = 0; i < src.length; i++) {
+                                        var row = src[i];
+                                        if (nf.length > 0 && (row.narrowGenre || "").toLowerCase().indexOf(nf) === -1)
+                                            continue;
+                                        if (bf !== "All" && (row.broadGenre || "").toLowerCase() !== bf.toLowerCase())
+                                            continue;
+                                        out.push(row);
+                                    }
+                                    return out;
+                                }
+                                Layout.preferredHeight: Math.min(280, Math.max(40, filteredMappings.length * 38))
+                                clip: true
+                                spacing: 4
+                                model: filteredMappings
+                                ScrollBar.vertical: ScrollBar {
+                                    policy: ScrollBar.AsNeeded
+                                    width: 6
+                                }
+                                delegate: Rectangle {
+                                    width: Math.max(0, ListView.view.width - 8)
+                                    height: 34
+                                    radius: 6
+                                    color: "#0b1220"
+                                    border.color: "#1e293b"
+                                    border.width: 1
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 6
+                                        spacing: 6
+
+                                        Text {
+                                            text: modelData.narrowGenre || ""
+                                            color: "#e2e8f0"
+                                            font.pixelSize: 12
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                        Button {
+                                            text: "✎"
+                                            enabled: !localAudioService.genreRenaming
+                                            implicitWidth: 24
+                                            implicitHeight: 24
+                                            background: Rectangle {
+                                                color: parent.hovered ? "#334155" : "#1e293b"
+                                                border.color: "#475569"
+                                                border.width: 1
+                                                radius: 4
+                                            }
+                                            contentItem: Text {
+                                                text: "✎"
+                                                color: "#e2e8f0"
+                                                font.pixelSize: 11
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: "Rename narrow genre (updates DB & file tags)"
+                                            onClicked: {
+                                                settingsRenameGenreDialog.targetNarrow = modelData.narrowGenre || "";
+                                                settingsRenameGenreDialog.targetCount = modelData.count || 0;
+                                                settingsRenameGenreInput.text = modelData.narrowGenre || "";
+                                                settingsRenameGenreDialog.open();
+                                            }
+                                        }
+                                        Text {
+                                            text: (modelData.count || 0) + " track(s)"
+                                            color: "#64748b"
+                                            font.pixelSize: 10
+                                        }
+                                        ComboBox {
+                                            implicitWidth: 170
+                                            implicitHeight: 26
+                                            editable: true
+                                            model: localAudioService.allBroadGenreNames
+                                            currentIndex: model.indexOf(modelData.broadGenre || "Unknown")
+                                            editText: modelData.broadGenre || "Unknown"
+                                            onActivated: {
+                                                localAudioService.setGenreMapping(modelData.narrowGenre, currentText);
+                                                root.setFeedback("Mapped '" + modelData.narrowGenre + "' to '" + currentText + "'.");
+                                            }
+                                            onAccepted: {
+                                                var bg = editText.trim();
+                                                if (bg.length > 0) {
+                                                    localAudioService.addBroadGenre(bg);
+                                                    localAudioService.setGenreMapping(modelData.narrowGenre, bg);
+                                                    root.setFeedback("Mapped '" + modelData.narrowGenre + "' to '" + bg + "'.");
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Item {
+                                    Layout.fillWidth: true
+                                }
+                                Button {
+                                    text: "Add Broad Genre"
+                                    implicitHeight: 32
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#3b82f6" : "#2563eb"
+                                        border.color: "#60a5fa"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#eff6ff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    onClicked: settingsAddBroadGenreDialog.open()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Add Broad Genre Dialog
+                Dialog {
+                    id: settingsAddBroadGenreDialog
+                    modal: true
+                    anchors.centerIn: Overlay.overlay
+                    width: 360
+                    title: "Add Broad Genre"
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    background: Rectangle {
+                        color: "#0f172a"
+                        border.color: "#475569"
+                        border.width: 1
+                        radius: 10
+                    }
+                    onOpened: {
+                        settingsAddBroadGenreInput.text = "";
+                        settingsAddBroadGenreInput.forceActiveFocus();
+                    }
+                    onAccepted: {
+                        var g = settingsAddBroadGenreInput.text.trim();
+                        if (g.length > 0) {
+                            localAudioService.addBroadGenre(g);
+                            root.setFeedback("Added broad genre '" + g + "'.");
+                        }
+                    }
+                    contentItem: TextField {
+                        id: settingsAddBroadGenreInput
+                        placeholderText: "Broad genre name..."
+                        color: "#f8fafc"
+                        placeholderTextColor: "#64748b"
+                        background: Rectangle {
+                            color: "#1e293b"
+                            border.color: settingsAddBroadGenreInput.activeFocus ? "#60a5fa" : "#334155"
+                            border.width: 1
+                            radius: 6
+                        }
+                        onAccepted: settingsAddBroadGenreDialog.accept()
+                    }
+                }
+
+                // Rename Narrow Genre Warning Dialog
+                Dialog {
+                    id: settingsRenameGenreDialog
+                    modal: true
+                    anchors.centerIn: Overlay.overlay
+                    width: 420
+                    title: "Rename Narrow Genre"
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    property string targetNarrow: ""
+                    property int targetCount: 0
+                    background: Rectangle {
+                        color: "#0f172a"
+                        border.color: "#475569"
+                        border.width: 1
+                        radius: 10
+                    }
+                    onAccepted: {
+                        var ng = settingsRenameGenreInput.text.trim();
+                        if (targetNarrow.length > 0 && ng.length > 0 && ng !== targetNarrow) {
+                            localAudioService.renameNarrowGenre(targetNarrow, ng);
+                            root.setFeedback("Started renaming '" + targetNarrow + "' to '" + ng + "'...");
+                        }
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: 10
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: warnRenameTxt.implicitHeight + 14
+                            radius: 6
+                            color: "#422006"
+                            border.color: "#f59e0b"
+                            border.width: 1
+                            Text {
+                                id: warnRenameTxt
+                                anchors.fill: parent
+                                anchors.margins: 7
+                                text: "⚠ Updating this genre across " + settingsRenameGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
+                                color: "#fde68a"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        TextField {
+                            id: settingsRenameGenreInput
+                            Layout.fillWidth: true
+                            placeholderText: "New narrow genre name..."
+                            color: "#f8fafc"
+                            placeholderTextColor: "#64748b"
+                            background: Rectangle {
+                                color: "#1e293b"
+                                border.color: settingsRenameGenreInput.activeFocus ? "#60a5fa" : "#334155"
+                                border.width: 1
+                                radius: 6
+                            }
+                            onAccepted: settingsRenameGenreDialog.accept()
+                        }
+                    }
                 }
 
                 // Global feedback message

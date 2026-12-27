@@ -450,47 +450,62 @@ Rectangle {
                 }
             }
 
-            Rectangle {
-                Layout.preferredWidth: 44
-                Layout.preferredHeight: 44
-                radius: 6
-                color: "#0f172a"
-                clip: true
-
-                Image {
-                    anchors.fill: parent
-                    source: root.startupItem ? (root.startupItem.thumbnailUrl || "") : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                }
-                Text {
-                    anchors.centerIn: parent
-                    visible: !(root.startupItem && root.startupItem.thumbnailUrl && root.startupItem.thumbnailUrl.length > 0)
-                    text: resumeBarCol.resSid === "youtube" ? "▶" : (resumeBarCol.resSid === "difm" ? "◎" : "♫")
-                    color: resumeBarCol.resAccent
-                    font.pixelSize: 18
-                }
-            }
-
-            ColumnLayout {
+            Item {
                 Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: root.startupItem ? (root.startupItem.title || root.startupItem.itemKey || "") : ""
-                    color: "#f8fafc"
-                    font.pixelSize: 13
-                    font.bold: true
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: root.startupItem ? (root.startupItem.subtitle || "") : ""
-                    visible: text.length > 0
-                    color: "#94a3b8"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                RowLayout {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        Layout.alignment: Qt.AlignVCenter
+                        radius: 6
+                        color: "#0f172a"
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            source: root.startupItem ? (root.startupItem.thumbnailUrl || "") : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: true
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !(root.startupItem && root.startupItem.thumbnailUrl && root.startupItem.thumbnailUrl.length > 0)
+                            text: resumeBarCol.resSid === "youtube" ? "▶" : (resumeBarCol.resSid === "difm" ? "◎" : "♫")
+                            color: resumeBarCol.resAccent
+                            font.pixelSize: 18
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.maximumWidth: Math.max(80, parent.parent.width - 54)
+                        spacing: 2
+                        Text {
+                            text: root.startupItem ? (root.startupItem.title || root.startupItem.itemKey || "") : ""
+                            color: "#f8fafc"
+                            font.pixelSize: 13
+                            font.bold: true
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: root.startupItem ? (root.startupItem.subtitle || "") : ""
+                            visible: text.length > 0
+                            color: "#94a3b8"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            Layout.fillWidth: true
+                        }
+                    }
                 }
             }
 
@@ -728,12 +743,14 @@ Rectangle {
                 onClicked: root.switchToServiceRequested("localaudio")
 
                 RowLayout {
-                    anchors.fill: parent
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
                     spacing: 10
 
                     Rectangle {
                         Layout.preferredWidth: 42
                         Layout.preferredHeight: 42
+                        Layout.alignment: Qt.AlignVCenter
                         radius: 6
                         color: "#1e1b4b"
                         border.color: "#4c1d95"
@@ -760,7 +777,8 @@ Rectangle {
                     }
 
                     ColumnLayout {
-                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.maximumWidth: Math.max(80, parent.parent.width - 52)
                         spacing: 1
                         Text {
                             text: localAudioService.currentTrackTitle || "Local Audio"
@@ -768,6 +786,7 @@ Rectangle {
                             font.pixelSize: 12
                             font.bold: true
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
                         Text {
@@ -775,6 +794,7 @@ Rectangle {
                             color: "#94a3b8"
                             font.pixelSize: 10
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
                     }
@@ -1059,12 +1079,14 @@ Rectangle {
                 onClicked: root.switchToServiceRequested("difm")
 
                 RowLayout {
-                    anchors.fill: parent
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
                     spacing: 10
 
                     Item {
                         Layout.preferredWidth: 42
                         Layout.preferredHeight: 42
+                        Layout.alignment: Qt.AlignVCenter
 
                         Rectangle {
                             anchors.fill: parent
@@ -1092,7 +1114,8 @@ Rectangle {
                     }
 
                     ColumnLayout {
-                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.maximumWidth: Math.max(80, parent.parent.width - 52)
                         spacing: 2
 
                         Text {
@@ -1101,6 +1124,7 @@ Rectangle {
                             font.pixelSize: 13
                             font.bold: true
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
 
@@ -1109,6 +1133,7 @@ Rectangle {
                             color: "#94a3b8"
                             font.pixelSize: 11
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
                     }
@@ -1536,12 +1561,14 @@ Rectangle {
                 ToolTip.text: playerController.videoTitle || ""
 
                 RowLayout {
-                    anchors.fill: parent
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
                     spacing: 8
 
                     Rectangle {
                         Layout.preferredWidth: 52
                         Layout.preferredHeight: 30
+                        Layout.alignment: Qt.AlignVCenter
                         radius: 5
                         color: "#020617"
                         clip: true
@@ -1565,7 +1592,8 @@ Rectangle {
                     }
 
                     ColumnLayout {
-                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.maximumWidth: Math.max(80, parent.parent.width - 60)
                         spacing: 1
                         Text {
                             text: playerController.videoTitle || "YouTube"
@@ -1573,6 +1601,7 @@ Rectangle {
                             font.pixelSize: 12
                             font.bold: true
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
                         Text {
@@ -1580,6 +1609,7 @@ Rectangle {
                             color: "#94a3b8"
                             font.pixelSize: 10
                             elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
                             Layout.fillWidth: true
                         }
                     }

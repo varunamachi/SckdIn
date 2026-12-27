@@ -1,5 +1,6 @@
 #include <QFile>
 #include <QNetworkAccessManager>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -103,6 +104,82 @@ private slots:
         const int fullSep = rFull.indexOf("\r\n\r\n");
         QVERIFY(fullSep > 0);
         QCOMPARE(rFull.mid(fullSep + 4), payload);
+    }
+
+    void serveProxyDrainsLargeUpstreamBody() {
+        // Spin up a local loopback upstream HTTP server that bursts >1 MB
+        // and closes immediately so QNetworkReply::finished fires while the
+        // proxy client socket still has buffered data under backpressure.
+        QByteArray payload(1536 * 1024, '\0');
+        for (int i = 0; i < payload.size(); ++i) {
+            payload[i] = static_cast<char>('a' + (i % 26));
+        }
+
+        QTcpServer upstream;
+        QVERIFY(upstream.listen(QHostAddress::LocalHost, 0));
+        QObject::connect(&upstream, &QTcpServer::newConnection, [&]() {
+            while (upstream.hasPendingConnections()) {
+                QTcpSocket* s = upstream.nextPendingConnection();
+                QObject::connect(s, &QTcpSocket::readyRead, s, [s, &payload]() {
+                    s->readAll();
+                    QByteArray hdr = "HTTP/1.1 200 OK\r\n"
+                                     "Content-Type: audio/mp4\r\n"
+                                     "Content-Length: "
+                        + QByteArray::number(payload.size())
+                        + "\r\nConnection: close\r\n\r\n";
+                    s->write(hdr);
+                    s->write(payload);
+                    s->disconnectFromHost();
+                });
+                QObject::connect(
+                    s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+            }
+        });
+
+        QNetworkAccessManager nam;
+        CastHttpServer srv(&nam);
+        QVERIFY(srv.ensureRunning());
+        srv.setProxyUpstream(QStringLiteral("proxytok"),
+                             QStringLiteral("http://127.0.0.1:%1/stream")
+                                 .arg(upstream.serverPort()),
+                             QStringLiteral("audio/mp4"));
+
+        QTcpSocket client;
+        QByteArray resp;
+        bool disconnected = false;
+        QEventLoop loop;
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+        QObject::connect(&client, &QTcpSocket::connected, &client, [&client]() {
+            client.setReadBufferSize(16384);
+            client.write("GET /proxy/proxytok HTTP/1.1\r\n"
+                         "Host: localhost\r\n\r\n");
+            client.flush();
+        });
+        QObject::connect(&client, &QTcpSocket::readyRead, &client, [&]() {
+            // Read in small delayed chunks to force backpressure on the proxy
+            QTimer::singleShot(2, &client, [&]() {
+                resp.append(client.readAll());
+            });
+        });
+        QObject::connect(&client, &QTcpSocket::disconnected, &loop, [&]() {
+            disconnected = true;
+            resp.append(client.readAll());
+            loop.quit();
+        });
+        timeout.start(5000);
+        client.connectToHost(QStringLiteral("127.0.0.1"), srv.serverPort());
+        loop.exec();
+        resp.append(client.readAll());
+
+        QVERIFY2(disconnected,
+                 "Proxy did not close client socket after upstream finished");
+        const int sep = resp.indexOf("\r\n\r\n");
+        QVERIFY(sep > 0);
+        const QByteArray body = resp.mid(sep + 4);
+        QCOMPARE(body.size(), payload.size());
+        QCOMPARE(body, payload);
     }
 };
 

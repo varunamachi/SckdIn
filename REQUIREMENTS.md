@@ -29,6 +29,7 @@ This document consolidates the functional and non-functional requirements for **
 | **CORE-13** | **Consistent List Scrolling**: Provide fast, uniform mouse-wheel scrolling across all list views without horizontal scrollbar clipping or scroll-event bleed into parent widgets. |
 | **CORE-14** | **Optional Debug Page**: Hide the Debug diagnostics/logs page from the left sidebar by default; allow toggling it on/off only from **General Settings** (persisted in `app_config`). |
 | **CORE-15** | **Optional Resource Usage Monitor**: Provide a toggleable (default off, persisted in `app_config`) live CPU, RAM, and GPU usage readout on the global player bar (toggleable from **General Settings** or right-clicking the player bar), implemented in `ResourceMonitor` with Linux support (`/proc`, DRM sysfs) and initial Windows/macOS CPU & RAM implementations. |
+| **CORE-16** | **Power & Screen-Lock Inhibition**: Prevent system sleep/suspend whenever any media is playing and prevent screen locking/idle whenever YouTube video is playing locally. Implemented cross-platform via XDG Desktop Portal (`org.freedesktop.portal.Inhibit`, native Linux & Flatpak), `SetThreadExecutionState` (Windows), and `IOPMAssertion` (macOS). |
 
 ---
 
@@ -71,6 +72,7 @@ This document consolidates the functional and non-functional requirements for **
 | **LA-05** | **Favourites**: Support favouriting artists, albums (via 3-dot menus), and tracks (star button + Favourites playlist), with a dedicated Favourites view linking directly to Library filters and the Favourites playlist. |
 | **LA-06** | **Track Progress & Most Played**: Remember per-track playback position (including while Chromecast audio-casting), render subtle progress bars on track rows immediately on launch, resume saved progress only when a track is explicitly clicked (ignoring it during play queue progression and resetting a completed track's progress to 0 when it is played again), offer *Reset Progress* per track and *Reset All Progress* in Settings, count plays per track, and provide a **Most Played** view sorted by play count. |
 | **LA-07** | **Database Optimization & Cleanup**: Provide a background **Optimize Database** workflow that checkpoints WAL + vacuums, prunes missing/0-byte tracks, computes SHA-256 hashes for exact duplicate detection/removal, normalizes `primary_artist` (preserving `&` bands and `AC/DC`), flags bad tags in a **Needs Cleanup** view with one-click folder-path fix suggestions, and removes legacy config keys. |
+| **LA-08** | **Broad/Narrow Genres & Tag Editing**: Group narrow genres into editable **Broad Genre** buckets (persisted in `local_audio_genre_map`, with custom broad genres persisted in `app_config` and untagged tracks grouped under **Unknown**), provide a 3-column **Genres** view (Broad Genre → Narrow Genre → Tracks) with a button to add Broad Genres, a **Genre Mapping Editor** in Local Audio Settings, full track metadata editing (with an editable Genre combobox), and quick **Assign Genre** — writing both embedded file tags via **TagLib** and SQLite. |
 
 ---
 

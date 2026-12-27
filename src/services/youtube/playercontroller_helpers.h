@@ -63,6 +63,10 @@ inline bool shouldRetryRssFetch(int attempt,
         || httpStatus >= 500;
 }
 
+inline int rssRetryDelayMs(int attempt) {
+    return (attempt <= 0) ? 2000 : 4000;
+}
+
 inline QString formatAgeLabel(const QDateTime& dt) {
     if (!dt.isValid()) {
         return {};
