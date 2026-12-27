@@ -13,39 +13,36 @@
 namespace {
 constexpr char LOUNGE_API_BASE[] = "https://www.youtube.com/api/lounge";
 constexpr char TV_USER_AGENT[] = "Mozilla/5.0 (SmartTV; QtPlayer/1.0)";
-void applyLoungeHeaders(QNetworkRequest &req)
-{
+void applyLoungeHeaders(QNetworkRequest& req) {
     req.setHeader(QNetworkRequest::UserAgentHeader, TV_USER_AGENT);
     req.setRawHeader("Origin", "https://www.youtube.com");
     req.setRawHeader("Referer", "https://www.youtube.com/tv");
 }
 } // namespace
 
-LoungeService::LoungeService(const QString &screenId,
-                             const QString &deviceName,
-                             QObject *parent)
+LoungeService::LoungeService(const QString& screenId,
+                             const QString& deviceName,
+                             QObject* parent)
     : QObject(parent)
     , m_nam(new QNetworkAccessManager(this))
     , m_reconnectTimer(new QTimer(this))
     , m_deviceName(deviceName)
-    , m_screenId(screenId.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : screenId)
-{
+    , m_screenId(screenId.isEmpty()
+                     ? QUuid::createUuid().toString(QUuid::WithoutBraces)
+                     : screenId) {
     m_reconnectTimer->setSingleShot(true);
     connect(m_reconnectTimer, &QTimer::timeout, this, &LoungeService::pollNext);
 }
 
-LoungeService::~LoungeService()
-{
+LoungeService::~LoungeService() {
     stop();
 }
 
-void LoungeService::log(const QString &msg)
-{
+void LoungeService::log(const QString& msg) {
     emit logMessage(QString("[Lounge] %1").arg(msg));
 }
 
-void LoungeService::initialize()
-{
+void LoungeService::initialize() {
     ensureScreenId([this]() {
         fetchPairingCode([this]() {
             fetchLoungeToken([this](bool) {
@@ -55,15 +52,15 @@ void LoungeService::initialize()
     });
 }
 
-void LoungeService::stop()
-{
+void LoungeService::stop() {
     m_running = false;
     if (m_reconnectTimer) {
         m_reconnectTimer->stop();
     }
     if (m_listenReply) {
         m_listenReply->abort();
-        if (m_listenReply) m_listenReply->deleteLater();
+        if (m_listenReply)
+            m_listenReply->deleteLater();
         m_listenReply = nullptr;
     }
 
@@ -89,7 +86,8 @@ void LoungeService::stop()
 
         QNetworkRequest req(url);
         req.setHeader(QNetworkRequest::UserAgentHeader, TV_USER_AGENT);
-        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+        req.setHeader(QNetworkRequest::ContentTypeHeader,
+                      "application/x-www-form-urlencoded");
         req.setRawHeader("X-YouTube-LoungeId-Token", m_loungeToken.toUtf8());
         req.setTransferTimeout(1200);
 
@@ -97,8 +95,9 @@ void LoungeService::stop()
         QTimer timeout;
         timeout.setSingleShot(true);
         QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-        QNetworkReply *reply = m_nam->post(req, QByteArray());
-        QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+        QNetworkReply* reply = m_nam->post(req, QByteArray());
+        QObject::connect(
+            reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         timeout.start(1200);
         loop.exec();
         reply->deleteLater();
@@ -107,8 +106,8 @@ void LoungeService::stop()
     }
 }
 
-void LoungeService::ensureScreenId(std::function<void()> onDone, bool forceNew)
-{
+void LoungeService::ensureScreenId(std::function<void()> onDone,
+                                   bool forceNew) {
     if (!forceNew && !m_screenId.isEmpty() && !m_screenId.contains('-')) {
         if (onDone) {
             onDone();
@@ -116,23 +115,27 @@ void LoungeService::ensureScreenId(std::function<void()> onDone, bool forceNew)
         return;
     }
 
-    QNetworkRequest req(QUrl(QString("%1/pairing/generate_screen_id").arg(LOUNGE_API_BASE)));
+    QNetworkRequest req(
+        QUrl(QString("%1/pairing/generate_screen_id").arg(LOUNGE_API_BASE)));
     applyLoungeHeaders(req);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     req.setTransferTimeout(5000);
 
-    QNetworkReply *reply = m_nam->post(req, QByteArray());
+    QNetworkReply* reply = m_nam->post(req, QByteArray());
     connect(reply, &QNetworkReply::finished, this, [this, reply, onDone]() {
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) {
             const QString sid = QString::fromUtf8(reply->readAll()).trimmed();
             if (!sid.isEmpty()) {
                 m_screenId = sid;
-                log(QString("Acquired Screen ID from YouTube: %1").arg(m_screenId));
+                log(QString("Acquired Screen ID from YouTube: %1")
+                        .arg(m_screenId));
                 emit screenIdUpdated(m_screenId);
             }
         } else {
-            log(QString("Using local Screen ID (%1): %2").arg(reply->errorString(), m_screenId));
+            log(QString("Using local Screen ID (%1): %2")
+                    .arg(reply->errorString(), m_screenId));
         }
         if (onDone) {
             onDone();
@@ -140,8 +143,7 @@ void LoungeService::ensureScreenId(std::function<void()> onDone, bool forceNew)
     });
 }
 
-void LoungeService::regenerateScreenAndReconnect()
-{
+void LoungeService::regenerateScreenAndReconnect() {
     if (m_regeneratingScreen || !m_running) {
         return;
     }
@@ -151,31 +153,34 @@ void LoungeService::regenerateScreenAndReconnect()
     m_gsessionid.clear();
     m_aid = 0;
 
-    log("Regenerating YouTube Lounge Screen ID after repeated auth/secret errors...");
-    ensureScreenId([this]() {
-        fetchPairingCode([this]() {
-            fetchLoungeToken([this](bool ok) {
-                m_regeneratingScreen = false;
-                if (ok) {
-                    scheduleReconnect(500);
-                } else {
-                    scheduleReconnect(30000);
-                }
+    log("Regenerating YouTube Lounge Screen ID after repeated auth/secret "
+        "errors...");
+    ensureScreenId(
+        [this]() {
+            fetchPairingCode([this]() {
+                fetchLoungeToken([this](bool ok) {
+                    m_regeneratingScreen = false;
+                    if (ok) {
+                        scheduleReconnect(500);
+                    } else {
+                        scheduleReconnect(30000);
+                    }
+                });
             });
-        });
-    }, /*forceNew=*/true);
+        },
+        /*forceNew=*/true);
 }
 
-void LoungeService::refreshPairingCode()
-{
+void LoungeService::refreshPairingCode() {
     fetchPairingCode();
 }
 
-void LoungeService::fetchPairingCode(std::function<void()> onDone)
-{
-    QNetworkRequest req(QUrl(QString("%1/pairing/get_pairing_code").arg(LOUNGE_API_BASE)));
+void LoungeService::fetchPairingCode(std::function<void()> onDone) {
+    QNetworkRequest req(
+        QUrl(QString("%1/pairing/get_pairing_code").arg(LOUNGE_API_BASE)));
     req.setHeader(QNetworkRequest::UserAgentHeader, TV_USER_AGENT);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     req.setTransferTimeout(5000);
 
     QUrlQuery body;
@@ -183,23 +188,29 @@ void LoungeService::fetchPairingCode(std::function<void()> onDone)
     body.addQueryItem("screen_id", m_screenId);
     body.addQueryItem("access_type", "permanent");
 
-    QNetworkReply *reply = m_nam->post(req, body.toString(QUrl::FullyEncoded).toUtf8());
+    QNetworkReply* reply = m_nam->post(
+        req, body.toString(QUrl::FullyEncoded).toUtf8());
     connect(reply, &QNetworkReply::finished, this, [this, reply, onDone]() {
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) {
-            const QString rawCode = QString::fromUtf8(reply->readAll()).trimmed();
+            const QString rawCode = QString::fromUtf8(reply->readAll())
+                                        .trimmed();
             QString clean = rawCode;
             clean.remove(QRegularExpression("[^\\d]"));
             if (clean.size() == 12) {
                 m_pairingCode = QString("%1 %2 %3 %4")
-                                    .arg(clean.mid(0, 3), clean.mid(3, 3), clean.mid(6, 3), clean.mid(9, 3));
+                                    .arg(clean.mid(0, 3),
+                                         clean.mid(3, 3),
+                                         clean.mid(6, 3),
+                                         clean.mid(9, 3));
             } else {
                 m_pairingCode = rawCode;
             }
             log(QString("Active TV Pairing Code: %1").arg(m_pairingCode));
         } else {
             m_pairingCode = "Unavailable (Offline)";
-            log(QString("Could not fetch pairing code: %1").arg(reply->errorString()));
+            log(QString("Could not fetch pairing code: %1")
+                    .arg(reply->errorString()));
         }
         emit pairingCodeUpdated(m_pairingCode);
         if (onDone) {
@@ -208,16 +219,18 @@ void LoungeService::fetchPairingCode(std::function<void()> onDone)
     });
 }
 
-void LoungeService::registerPairingCode(const QString &codeFromPhone)
-{
+void LoungeService::registerPairingCode(const QString& codeFromPhone) {
     if (codeFromPhone.isEmpty()) {
         return;
     }
-    log(QString("Registering phone pairing code: %1 with screen_id: %2...").arg(codeFromPhone, m_screenId));
+    log(QString("Registering phone pairing code: %1 with screen_id: %2...")
+            .arg(codeFromPhone, m_screenId));
 
-    QNetworkRequest req(QUrl(QString("%1/pairing/register_pairing_code").arg(LOUNGE_API_BASE)));
+    QNetworkRequest req(
+        QUrl(QString("%1/pairing/register_pairing_code").arg(LOUNGE_API_BASE)));
     applyLoungeHeaders(req);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     if (!m_loungeToken.isEmpty()) {
         req.setRawHeader("X-YouTube-LoungeId-Token", m_loungeToken.toUtf8());
     }
@@ -232,24 +245,31 @@ void LoungeService::registerPairingCode(const QString &codeFromPhone)
         body.addQueryItem("lounge_token", m_loungeToken);
     }
 
-    QNetworkReply *reply = m_nam->post(req, body.toString(QUrl::FullyEncoded).toUtf8());
+    QNetworkReply* reply = m_nam->post(
+        req, body.toString(QUrl::FullyEncoded).toUtf8());
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         const QByteArray respBytes = reply->readAll();
         if (reply->error() == QNetworkReply::NoError) {
             log(QString("Pairing registration response: %1")
-                    .arg(respBytes.isEmpty() ? "OK (200)" : QString::fromUtf8(respBytes)));
+                    .arg(respBytes.isEmpty() ? "OK (200)"
+                                             : QString::fromUtf8(respBytes)));
             const QJsonDocument doc = QJsonDocument::fromJson(respBytes);
             if (doc.isObject()) {
                 const QJsonObject obj = doc.object();
                 QString tok = obj.value("loungeToken").toString();
                 if (tok.isEmpty()) {
-                    tok = obj.value("screen").toObject().value("loungeToken").toString();
+                    tok = obj.value("screen")
+                              .toObject()
+                              .value("loungeToken")
+                              .toString();
                 }
                 if (!tok.isEmpty()) {
                     const bool tokenChanged = (tok != m_loungeToken);
                     m_loungeToken = tok;
-                    log(QString("Lounge Token acquired from pairing response: %1...").arg(tok.left(12)));
+                    log(QString("Lounge Token acquired from pairing response: "
+                                "%1...")
+                            .arg(tok.left(12)));
                     if (tokenChanged && m_running) {
                         m_sid.clear();
                         m_gsessionid.clear();
@@ -260,7 +280,8 @@ void LoungeService::registerPairingCode(const QString &codeFromPhone)
                 }
             }
         } else {
-            log(QString("Pairing registration error (%1)").arg(reply->errorString()));
+            log(QString("Pairing registration error (%1)")
+                    .arg(reply->errorString()));
         }
 
         if (m_loungeToken.isEmpty()) {
@@ -277,17 +298,19 @@ void LoungeService::registerPairingCode(const QString &codeFromPhone)
     });
 }
 
-void LoungeService::fetchLoungeToken(std::function<void(bool)> onDone)
-{
-    QNetworkRequest req(QUrl(QString("%1/pairing/get_lounge_token_batch").arg(LOUNGE_API_BASE)));
+void LoungeService::fetchLoungeToken(std::function<void(bool)> onDone) {
+    QNetworkRequest req(QUrl(
+        QString("%1/pairing/get_lounge_token_batch").arg(LOUNGE_API_BASE)));
     applyLoungeHeaders(req);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     req.setTransferTimeout(5000);
 
     QUrlQuery body;
     body.addQueryItem("screen_ids", m_screenId);
 
-    QNetworkReply *reply = m_nam->post(req, body.toString(QUrl::FullyEncoded).toUtf8());
+    QNetworkReply* reply = m_nam->post(
+        req, body.toString(QUrl::FullyEncoded).toUtf8());
     connect(reply, &QNetworkReply::finished, this, [this, reply, onDone]() {
         reply->deleteLater();
         bool ok = false;
@@ -295,15 +318,20 @@ void LoungeService::fetchLoungeToken(std::function<void(bool)> onDone)
             const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
             const QJsonArray screens = doc.object().value("screens").toArray();
             if (!screens.isEmpty()) {
-                const QString tok = screens.first().toObject().value("loungeToken").toString();
+                const QString tok = screens.first()
+                                        .toObject()
+                                        .value("loungeToken")
+                                        .toString();
                 if (!tok.isEmpty()) {
                     m_loungeToken = tok;
-                    log(QString("Lounge Token acquired: %1...").arg(tok.left(12)));
+                    log(QString("Lounge Token acquired: %1...")
+                            .arg(tok.left(12)));
                     ok = true;
                 }
             }
         } else {
-            log(QString("Could not fetch lounge token: %1").arg(reply->errorString()));
+            log(QString("Could not fetch lounge token: %1")
+                    .arg(reply->errorString()));
         }
         if (onDone) {
             onDone(ok);
@@ -311,8 +339,7 @@ void LoungeService::fetchLoungeToken(std::function<void(bool)> onDone)
     });
 }
 
-void LoungeService::startChannelListener()
-{
+void LoungeService::startChannelListener() {
     if (m_running) {
         return;
     }
@@ -321,15 +348,13 @@ void LoungeService::startChannelListener()
     pollNext();
 }
 
-void LoungeService::scheduleReconnect(int delayMs)
-{
+void LoungeService::scheduleReconnect(int delayMs) {
     if (m_running && !m_reconnectTimer->isActive()) {
         m_reconnectTimer->start(delayMs);
     }
 }
 
-void LoungeService::pollNext()
-{
+void LoungeService::pollNext() {
     if (!m_running) {
         return;
     }
@@ -350,8 +375,7 @@ void LoungeService::pollNext()
     }
 }
 
-void LoungeService::doInitialBind()
-{
+void LoungeService::doInitialBind() {
     m_rid += 1;
     m_ofs = 0;
 
@@ -372,41 +396,50 @@ void LoungeService::doInitialBind()
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     applyLoungeHeaders(req);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     req.setRawHeader("X-YouTube-LoungeId-Token", m_loungeToken.toUtf8());
     req.setTransferTimeout(10000);
 
-    QNetworkReply *reply = m_nam->post(req, QByteArray("count=0"));
+    QNetworkReply* reply = m_nam->post(req, QByteArray("count=0"));
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const int status = reply
+                               ->attribute(
+                                   QNetworkRequest::HttpStatusCodeAttribute)
+                               .toInt();
         if (reply->error() != QNetworkReply::NoError) {
             const QString errStr = reply->errorString();
-            if (status == 401 || status == 403 || errStr.contains("secret", Qt::CaseInsensitive)) {
+            if (status == 401 || status == 403
+                || errStr.contains("secret", Qt::CaseInsensitive)) {
                 m_secretErrorCount += 1;
                 m_loungeToken.clear();
                 m_sid.clear();
                 m_gsessionid.clear();
                 m_aid = 0;
                 if (m_secretErrorCount == 1) {
-                    log(QString("Lounge auth/secret error (%1, HTTP %2). Refreshing token...")
+                    log(QString("Lounge auth/secret error (%1, HTTP %2). "
+                                "Refreshing token...")
                             .arg(errStr)
                             .arg(status));
                     scheduleReconnect(2000);
                 } else if (m_secretErrorCount == 2) {
-                    log(QString("Lounge auth/secret error persists (%1, HTTP %2). Regenerating Screen ID...")
+                    log(QString("Lounge auth/secret error persists (%1, HTTP "
+                                "%2). Regenerating Screen ID...")
                             .arg(errStr)
                             .arg(status));
                     regenerateScreenAndReconnect();
                 } else {
-                    log(QString("Lounge auth/secret error (%1, HTTP %2). Backing off 30s...")
+                    log(QString("Lounge auth/secret error (%1, HTTP %2). "
+                                "Backing off 30s...")
                             .arg(errStr)
                             .arg(status));
                     scheduleReconnect(30000);
                 }
                 return;
             }
-            log(QString("Lounge initial bind error (%1). Reconnecting...").arg(errStr));
+            log(QString("Lounge initial bind error (%1). Reconnecting...")
+                    .arg(errStr));
             scheduleReconnect(5000);
             return;
         }
@@ -416,8 +449,7 @@ void LoungeService::doInitialBind()
     });
 }
 
-void LoungeService::listenForEvents()
-{
+void LoungeService::listenForEvents() {
     if (m_listenReply) {
         m_listenReply->abort();
         m_listenReply->deleteLater();
@@ -451,18 +483,24 @@ void LoungeService::listenForEvents()
     req.setTransferTimeout(45000);
 
     m_listenReply = m_nam->get(req);
-    connect(m_listenReply, &QNetworkReply::readyRead, this, &LoungeService::onListenReadyRead);
-    connect(m_listenReply, &QNetworkReply::finished, this, &LoungeService::onListenFinished);
+    connect(m_listenReply,
+            &QNetworkReply::readyRead,
+            this,
+            &LoungeService::onListenReadyRead);
+    connect(m_listenReply,
+            &QNetworkReply::finished,
+            this,
+            &LoungeService::onListenFinished);
 }
 
-void LoungeService::onListenReadyRead()
-{
+void LoungeService::onListenReadyRead() {
     if (!m_listenReply) {
         return;
     }
     m_streamBuffer.append(m_listenReply->readAll());
 
-    // BrowserChannel <length>\n<payload> counts length in Unicode characters, not UTF-8 bytes
+    // BrowserChannel <length>\n<payload> counts length in Unicode characters,
+    // not UTF-8 bytes
     QString text = QString::fromUtf8(m_streamBuffer);
     int pos = 0;
     while (pos < text.size()) {
@@ -490,8 +528,7 @@ void LoungeService::onListenReadyRead()
     }
 }
 
-void LoungeService::onListenFinished()
-{
+void LoungeService::onListenFinished() {
     if (!m_listenReply) {
         return;
     }
@@ -499,7 +536,7 @@ void LoungeService::onListenFinished()
         parseBindChunks(m_streamBuffer);
         m_streamBuffer.clear();
     }
-    QNetworkReply *reply = m_listenReply;
+    QNetworkReply* reply = m_listenReply;
     m_listenReply = nullptr;
     reply->deleteLater();
 
@@ -507,7 +544,9 @@ void LoungeService::onListenFinished()
         return;
     }
 
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const int status = reply
+                           ->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                           .toInt();
     if (status == 401 || status == 403) {
         m_secretErrorCount += 1;
         m_loungeToken.clear();
@@ -515,10 +554,14 @@ void LoungeService::onListenFinished()
         m_gsessionid.clear();
         m_aid = 0;
         if (m_secretErrorCount >= 2) {
-            log(QString("Lounge listener auth error HTTP %1. Regenerating Screen ID...").arg(status));
+            log(QString("Lounge listener auth error HTTP %1. Regenerating "
+                        "Screen ID...")
+                    .arg(status));
             regenerateScreenAndReconnect();
         } else {
-            log(QString("Lounge authorization error HTTP %1. Refreshing token...").arg(status));
+            log(QString("Lounge authorization error HTTP %1. Refreshing "
+                        "token...")
+                    .arg(status));
             scheduleReconnect(2000);
         }
         return;
@@ -532,8 +575,10 @@ void LoungeService::onListenFinished()
         return;
     }
 
-    if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::TimeoutError) {
-        log(QString("Lounge channel reconnecting (%1)...").arg(reply->errorString()));
+    if (reply->error() != QNetworkReply::NoError
+        && reply->error() != QNetworkReply::TimeoutError) {
+        log(QString("Lounge channel reconnecting (%1)...")
+                .arg(reply->errorString()));
         scheduleReconnect(3000);
         return;
     }
@@ -542,9 +587,12 @@ void LoungeService::onListenFinished()
     scheduleReconnect(50);
 }
 
-void LoungeService::reportState(const QString &videoId, double currentTime, double duration, bool isPlaying)
-{
-    if (!m_running || m_sid.isEmpty() || m_loungeToken.isEmpty() || videoId.isEmpty()) {
+void LoungeService::reportState(const QString& videoId,
+                                double currentTime,
+                                double duration,
+                                bool isPlaying) {
+    if (!m_running || m_sid.isEmpty() || m_loungeToken.isEmpty()
+        || videoId.isEmpty()) {
         return;
     }
 
@@ -573,24 +621,28 @@ void LoungeService::reportState(const QString &videoId, double currentTime, doub
     form.addQueryItem("count", "1");
     form.addQueryItem("ofs", QString::number(ofs));
     form.addQueryItem("req0__sc", "onStateChange");
-    form.addQueryItem("req0_currentTime", QString::number(qMax(0.0, currentTime), 'f', 3));
-    form.addQueryItem("req0_duration", QString::number(qMax(0.0, duration), 'f', 3));
+    form.addQueryItem("req0_currentTime",
+                      QString::number(qMax(0.0, currentTime), 'f', 3));
+    form.addQueryItem("req0_duration",
+                      QString::number(qMax(0.0, duration), 'f', 3));
     form.addQueryItem("req0_state", isPlaying ? "1" : "2");
     form.addQueryItem("req0_videoId", videoId);
 
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     req.setHeader(QNetworkRequest::UserAgentHeader, TV_USER_AGENT);
-    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    req.setHeader(QNetworkRequest::ContentTypeHeader,
+                  "application/x-www-form-urlencoded");
     req.setRawHeader("X-YouTube-LoungeId-Token", m_loungeToken.toUtf8());
     req.setTransferTimeout(5000);
 
-    QNetworkReply *reply = m_nam->post(req, form.toString(QUrl::FullyEncoded).toUtf8());
-    connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
+    QNetworkReply* reply = m_nam->post(
+        req, form.toString(QUrl::FullyEncoded).toUtf8());
+    connect(
+        reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
 }
 
-void LoungeService::parseBindChunks(const QByteArray &text)
-{
+void LoungeService::parseBindChunks(const QByteArray& text) {
     const QByteArray stripped = text.trimmed();
     if (stripped.isEmpty()) {
         return;
@@ -626,8 +678,9 @@ void LoungeService::parseBindChunks(const QByteArray &text)
         }
     }
 
-    for (const QJsonArray &chunk : arrays) {
-        if (chunk.size() == 2 && chunk[0].isDouble() && (chunk[1].isArray() || chunk[1].isObject())) {
+    for (const QJsonArray& chunk : arrays) {
+        if (chunk.size() == 2 && chunk[0].isDouble()
+            && (chunk[1].isArray() || chunk[1].isObject())) {
             processEventItem(chunk);
         } else if (!chunk.isEmpty() && chunk[0].isString()) {
             QJsonArray wrapped;
@@ -635,7 +688,7 @@ void LoungeService::parseBindChunks(const QByteArray &text)
             wrapped.append(chunk);
             processEventItem(wrapped);
         } else {
-            for (const QJsonValue &val : chunk) {
+            for (const QJsonValue& val : chunk) {
                 if (val.isArray()) {
                     processEventItem(val.toArray());
                 }
@@ -644,8 +697,7 @@ void LoungeService::parseBindChunks(const QByteArray &text)
     }
 }
 
-void LoungeService::processEventItem(const QJsonArray &item)
-{
+void LoungeService::processEventItem(const QJsonArray& item) {
     if (item.isEmpty()) {
         return;
     }
@@ -682,7 +734,8 @@ void LoungeService::processEventItem(const QJsonArray &item)
         if (eventData.size() > 2 && !eventData[2].toString().isEmpty()) {
             m_gsessionid = eventData[2].toString();
         }
-        log(QString("Connected to Lounge channel session: %1...").arg(m_sid.left(8)));
+        log(QString("Connected to Lounge channel session: %1...")
+                .arg(m_sid.left(8)));
     } else if (eventType == "S") {
         if (eventData.size() > 1) {
             m_gsessionid = eventData[1].toString();
@@ -703,21 +756,24 @@ void LoungeService::processEventItem(const QJsonArray &item)
             emit videoReceived(videoId, startTime, listId);
         }
     } else if (eventType == "remoteConnected") {
-        const QString name = eventPayload.value("name").toString("Remote Device");
+        const QString name = eventPayload.value("name").toString("Remote "
+                                                                 "Device");
         const QString user = eventPayload.value("user").toString();
         log(QString("Remote connected: %1 (%2)").arg(name, user));
         emit remoteConnected(name, user);
     } else if (eventType == "remoteDisconnected") {
-        const QString name = eventPayload.value("name").toString("Remote Device");
+        const QString name = eventPayload.value("name").toString("Remote "
+                                                                 "Device");
         log(QString("Remote disconnected: %1").arg(name));
         emit remoteDisconnected(name);
     } else if (eventType == "loungeStatus") {
         const QJsonArray devices = eventPayload.value("devices").toArray();
-        for (const QJsonValue &val : devices) {
+        for (const QJsonValue& val : devices) {
             const QJsonObject dev = val.toObject();
             const QString type = dev.value("type").toString();
             if (type.contains("REMOTE") || type.contains("PHONE")) {
-                const QString name = dev.value("name").toString("Mobile Device");
+                const QString name = dev.value("name").toString("Mobile "
+                                                                "Device");
                 const QString user = dev.value("user").toString();
                 emit remoteConnected(name, user);
             }
@@ -729,20 +785,21 @@ void LoungeService::processEventItem(const QJsonArray &item)
         log("Received Command: pause");
         emit pauseRequested();
     } else if (eventType == "seekTo") {
-        const double offset = eventPayload.value("newTime").toVariant().toDouble();
+        const double
+            offset = eventPayload.value("newTime").toVariant().toDouble();
         log(QString("Received Command: seekTo %1s").arg(offset));
         emit seekRequested(offset);
-    } else if (eventType == "stop" || eventType == "stopVideo" || eventType == "clearPlaylist") {
+    } else if (eventType == "stop" || eventType == "stopVideo"
+               || eventType == "clearPlaylist") {
         log(QString("Received Command: %1").arg(eventType));
         emit stopRequested();
     }
 }
 
-void LoungeService::extractVideoInfo(const QJsonObject &payload,
-                                     QString &outVideoId,
-                                     double &outStartTime,
-                                     QString &outListId) const
-{
+void LoungeService::extractVideoInfo(const QJsonObject& payload,
+                                     QString& outVideoId,
+                                     double& outStartTime,
+                                     QString& outListId) const {
     outVideoId = payload.value("videoId").toString();
     if (outVideoId.isEmpty()) {
         outVideoId = payload.value("v").toString();
@@ -754,12 +811,17 @@ void LoungeService::extractVideoInfo(const QJsonObject &payload,
         if (vidsVal.isArray()) {
             const QJsonArray arr = vidsVal.toArray();
             if (!arr.isEmpty()) {
-                outVideoId = (idx >= 0 && idx < arr.size()) ? arr[idx].toString() : arr[0].toString();
+                outVideoId = (idx >= 0 && idx < arr.size())
+                    ? arr[idx].toString()
+                    : arr[0].toString();
             }
         } else if (vidsVal.isString()) {
-            const QStringList parts = vidsVal.toString().split(',', Qt::SkipEmptyParts);
+            const QStringList parts = vidsVal.toString().split(
+                ',', Qt::SkipEmptyParts);
             if (!parts.isEmpty()) {
-                outVideoId = (idx >= 0 && idx < parts.size()) ? parts[idx].trimmed() : parts[0].trimmed();
+                outVideoId = (idx >= 0 && idx < parts.size())
+                    ? parts[idx].trimmed()
+                    : parts[0].trimmed();
             }
         }
     }

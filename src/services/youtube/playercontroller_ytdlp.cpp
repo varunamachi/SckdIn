@@ -33,42 +33,49 @@
 
 using namespace SckdYouTube;
 
-QString PlayerController::cookiesFilePath() const
-{
-    const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+QString PlayerController::cookiesFilePath() const {
+    const QString base = QStandardPaths::writableLocation(
+        QStandardPaths::AppDataLocation);
     QDir().mkpath(base);
     return QDir(base).filePath(QStringLiteral("youtube_cookies.txt"));
 }
 
-QString PlayerController::ytdlpPath() const
-{
+QString PlayerController::ytdlpPath() const {
     return MpvVideoItem::resolveYtdlpPath();
 }
 
-void PlayerController::refreshYtdlpVersion()
-{
+void PlayerController::refreshYtdlpVersion() {
     const QString path = MpvVideoItem::resolveYtdlpPath();
     if (path.isEmpty()) {
         m_ytdlpVersion = QStringLiteral("not found");
         emit ytdlpInfoChanged();
         return;
     }
-    auto *proc = new QProcess(this);
-    connect(proc, &QProcess::errorOccurred, this, [proc](QProcess::ProcessError err) {
-        if (err == QProcess::FailedToStart) proc->deleteLater();
-    });
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this, proc](int exitCode, QProcess::ExitStatus) {
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
-        proc->deleteLater();
-        m_ytdlpVersion = (exitCode == 0 && !out.isEmpty()) ? out : QStringLiteral("unknown");
-        emit ytdlpInfoChanged();
-    });
+    auto* proc = new QProcess(this);
+    connect(proc,
+            &QProcess::errorOccurred,
+            this,
+            [proc](QProcess::ProcessError err) {
+                if (err == QProcess::FailedToStart)
+                    proc->deleteLater();
+            });
+    connect(proc,
+            QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this,
+            [this, proc](int exitCode, QProcess::ExitStatus) {
+                const QString out = QString::fromUtf8(
+                                        proc->readAllStandardOutput())
+                                        .trimmed();
+                proc->deleteLater();
+                m_ytdlpVersion = (exitCode == 0 && !out.isEmpty())
+                    ? out
+                    : QStringLiteral("unknown");
+                emit ytdlpInfoChanged();
+            });
     proc->start(path, {QStringLiteral("--version")});
 }
 
-void PlayerController::checkAndUpdateYtdlp(bool force)
-{
+void PlayerController::checkAndUpdateYtdlp(bool force) {
     if (m_ytdlpUpdating) {
         return;
     }
@@ -76,28 +83,38 @@ void PlayerController::checkAndUpdateYtdlp(bool force)
     emit ytdlpInfoChanged();
     addLog(QStringLiteral("Checking GitHub for latest yt-dlp release..."));
 
-    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest")));
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("SckdIn/1.0"));
-    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/"
+                                            "yt-dlp/yt-dlp/releases/latest")));
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("SckdIn/1.0"));
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                     QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setTransferTimeout(15000);
 
-    QNetworkReply *reply = m_nam->get(req);
+    QNetworkReply* reply = m_nam->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, force]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             m_ytdlpUpdating = false;
             emit ytdlpInfoChanged();
-            const QString msg = QStringLiteral("Failed to check yt-dlp release: %1").arg(reply->errorString());
+            const QString msg = QStringLiteral("Failed to check yt-dlp "
+                                               "release: %1")
+                                    .arg(reply->errorString());
             addLog(msg);
             emit toastRequested(msg, true);
             return;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        const QString latest = doc.object().value(QStringLiteral("tag_name")).toString().trimmed();
+        const QString latest = doc.object()
+                                   .value(QStringLiteral("tag_name"))
+                                   .toString()
+                                   .trimmed();
         if (latest.isEmpty()) {
             m_ytdlpUpdating = false;
             emit ytdlpInfoChanged();
-            emit toastRequested(QStringLiteral("Could not determine latest yt-dlp version."), true);
+            emit toastRequested(QStringLiteral("Could not determine latest "
+                                               "yt-dlp version."),
+                                true);
             return;
         }
         if (!force && !m_ytdlpVersion.isEmpty()
@@ -106,73 +123,97 @@ void PlayerController::checkAndUpdateYtdlp(bool force)
             && latest <= m_ytdlpVersion) {
             m_ytdlpUpdating = false;
             emit ytdlpInfoChanged();
-            const QString msg = QStringLiteral("yt-dlp is already up to date (%1).").arg(m_ytdlpVersion);
+            const QString msg = QStringLiteral("yt-dlp is already up to date "
+                                               "(%1).")
+                                    .arg(m_ytdlpVersion);
             addLog(msg);
             emit toastRequested(msg, false);
             return;
         }
 
-        const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const QString dataDir = QStandardPaths::writableLocation(
+            QStandardPaths::AppDataLocation);
         QDir().mkpath(dataDir);
-        const QString destPath = QDir(dataDir).filePath(QStringLiteral("yt-dlp"));
+        const QString destPath = QDir(dataDir).filePath(QStringLiteral("yt-"
+                                                                       "dlp"));
 
         addLog(QString("Downloading yt-dlp %1 to %2...").arg(latest, destPath));
-        emit toastRequested(QString("Downloading yt-dlp %1...").arg(latest), false);
+        emit toastRequested(QString("Downloading yt-dlp %1...").arg(latest),
+                            false);
 
-        QNetworkRequest dlReq(QUrl(QString("https://github.com/yt-dlp/yt-dlp/releases/download/%1/yt-dlp").arg(latest)));
-        dlReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("SckdIn/1.0"));
-        dlReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkRequest dlReq(QUrl(QString("https://github.com/yt-dlp/yt-dlp/"
+                                           "releases/download/%1/yt-dlp")
+                                       .arg(latest)));
+        dlReq.setHeader(QNetworkRequest::UserAgentHeader,
+                        QStringLiteral("SckdIn/1.0"));
+        dlReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                           QNetworkRequest::NoLessSafeRedirectPolicy);
         dlReq.setTransferTimeout(60000);
 
-        QNetworkReply *dlReply = m_nam->get(dlReq);
-        connect(dlReply, &QNetworkReply::finished, this, [this, dlReply, destPath, latest]() {
-            dlReply->deleteLater();
-            m_ytdlpUpdating = false;
-            if (dlReply->error() != QNetworkReply::NoError) {
-                emit ytdlpInfoChanged();
-                const QString msg = QStringLiteral("Failed to download yt-dlp: %1").arg(dlReply->errorString());
-                addLog(msg);
-                emit toastRequested(msg, true);
-                return;
-            }
-            const QByteArray payload = dlReply->readAll();
-            if (payload.size() < 100000) {
-                emit ytdlpInfoChanged();
-                emit toastRequested(QStringLiteral("Downloaded yt-dlp file looks incomplete."), true);
-                return;
-            }
-            QSaveFile out(destPath);
-            if (!out.open(QIODevice::WriteOnly) || out.write(payload) != payload.size() || !out.commit()) {
-                emit ytdlpInfoChanged();
-                emit toastRequested(QStringLiteral("Failed to save yt-dlp to AppDataLocation."), true);
-                return;
-            }
-            QFile::setPermissions(destPath,
-                                  QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
-                                      | QFileDevice::ReadGroup | QFileDevice::ExeGroup
-                                      | QFileDevice::ReadOther | QFileDevice::ExeOther);
-            m_ytdlpVersion = latest;
-            emit ytdlpInfoChanged();
-            const QString msg = QStringLiteral("Updated yt-dlp to %1.").arg(latest);
-            addLog(QString("%1 (%2)").arg(msg, destPath));
-            emit toastRequested(msg, false);
-        });
+        QNetworkReply* dlReply = m_nam->get(dlReq);
+        connect(dlReply,
+                &QNetworkReply::finished,
+                this,
+                [this, dlReply, destPath, latest]() {
+                    dlReply->deleteLater();
+                    m_ytdlpUpdating = false;
+                    if (dlReply->error() != QNetworkReply::NoError) {
+                        emit ytdlpInfoChanged();
+                        const QString msg = QStringLiteral("Failed to download "
+                                                           "yt-dlp: %1")
+                                                .arg(dlReply->errorString());
+                        addLog(msg);
+                        emit toastRequested(msg, true);
+                        return;
+                    }
+                    const QByteArray payload = dlReply->readAll();
+                    if (payload.size() < 100000) {
+                        emit ytdlpInfoChanged();
+                        emit toastRequested(QStringLiteral("Downloaded yt-dlp "
+                                                           "file looks "
+                                                           "incomplete."),
+                                            true);
+                        return;
+                    }
+                    QSaveFile out(destPath);
+                    if (!out.open(QIODevice::WriteOnly)
+                        || out.write(payload) != payload.size()
+                        || !out.commit()) {
+                        emit ytdlpInfoChanged();
+                        emit toastRequested(QStringLiteral("Failed to save "
+                                                           "yt-dlp to "
+                                                           "AppDataLocation."),
+                                            true);
+                        return;
+                    }
+                    QFile::setPermissions(
+                        destPath,
+                        QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                            | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                            | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                            | QFileDevice::ExeOther);
+                    m_ytdlpVersion = latest;
+                    emit ytdlpInfoChanged();
+                    const QString msg = QStringLiteral("Updated yt-dlp to %1.")
+                                            .arg(latest);
+                    addLog(QString("%1 (%2)").arg(msg, destPath));
+                    emit toastRequested(msg, false);
+                });
     });
 }
 
-
-void PlayerController::setSignedIn(bool signedIn)
-{
+void PlayerController::setSignedIn(bool signedIn) {
     if (m_isSignedIn != signedIn) {
         m_isSignedIn = signedIn;
         emit isSignedInChanged(signedIn);
-        addLog(signedIn ? "YouTube account signed in." : "YouTube account signed out.");
-        // Account subscriptions & progress sync are manual (on-demand) from Settings -> YouTube
+        addLog(signedIn ? "YouTube account signed in."
+                        : "YouTube account signed out.");
+        // Account subscriptions & progress sync are manual (on-demand) from
+        // Settings -> YouTube
     }
 }
 
-void PlayerController::signOut()
-{
+void PlayerController::signOut() {
     stopBrowserCookiePolling();
     QFile::remove(cookiesFilePath());
     m_ytCookies.clear();
@@ -180,39 +221,50 @@ void PlayerController::signOut()
     setSignedIn(false);
 }
 
-void PlayerController::openBrowserLogin()
-{
+void PlayerController::openBrowserLogin() {
     const QUrl loginUrl(
-        QStringLiteral("https://accounts.google.com/ServiceLogin?service=youtube&passive=false&uilel=3&hl=en&continue=")
-        + QString::fromUtf8(QUrl::toPercentEncoding(QStringLiteral("https://www.youtube.com/"))));
+        QStringLiteral("https://accounts.google.com/"
+                       "ServiceLogin?service=youtube&passive=false&uilel=3&hl="
+                       "en&continue=")
+        + QString::fromUtf8(QUrl::toPercentEncoding(QStringLiteral("https://"
+                                                                   "www."
+                                                                   "youtube."
+                                                                   "com/"))));
     const bool opened = QDesktopServices::openUrl(loginUrl);
     if (opened) {
-        addLog(QStringLiteral("Opened YouTube sign-in in system default browser; watching for login cookies..."));
-        emit toastRequested(QStringLiteral("Sign in in your browser — SckdIn will detect login automatically."), false);
+        addLog(QStringLiteral("Opened YouTube sign-in in system default "
+                              "browser; watching for login cookies..."));
+        emit toastRequested(QStringLiteral("Sign in in your browser — SckdIn "
+                                           "will detect login automatically."),
+                            false);
         startBrowserCookiePolling();
     } else {
-        addLog(QStringLiteral("Failed to open system default browser for YouTube sign-in."));
-        emit toastRequested(QStringLiteral("Could not open your default browser."), true);
+        addLog(QStringLiteral("Failed to open system default browser for "
+                              "YouTube sign-in."));
+        emit toastRequested(QStringLiteral("Could not open your default "
+                                           "browser."),
+                            true);
     }
 }
 
-void PlayerController::startBrowserCookiePolling()
-{
+void PlayerController::startBrowserCookiePolling() {
     if (m_isSignedIn) {
         return;
     }
     if (!m_browserLoginPollTimer) {
         m_browserLoginPollTimer = new QTimer(this);
         m_browserLoginPollTimer->setInterval(5000);
-        connect(m_browserLoginPollTimer, &QTimer::timeout, this, &PlayerController::pollBrowserCookiesStep);
+        connect(m_browserLoginPollTimer,
+                &QTimer::timeout,
+                this,
+                &PlayerController::pollBrowserCookiesStep);
     }
     m_browserLoginPollAttempts = 0;
     m_browserCandidateIndex = 0;
     m_browserLoginPollTimer->start();
 }
 
-void PlayerController::stopBrowserCookiePolling()
-{
+void PlayerController::stopBrowserCookiePolling() {
     if (m_browserLoginPollTimer) {
         m_browserLoginPollTimer->stop();
     }
@@ -223,8 +275,7 @@ void PlayerController::stopBrowserCookiePolling()
     }
 }
 
-void PlayerController::pollBrowserCookiesStep()
-{
+void PlayerController::pollBrowserCookiesStep() {
     if (m_isSignedIn) {
         stopBrowserCookiePolling();
         return;
@@ -234,7 +285,9 @@ void PlayerController::pollBrowserCookiesStep()
     }
     if (++m_browserLoginPollAttempts > 24) { // ~2 minutes max
         stopBrowserCookiePolling();
-        addLog(QStringLiteral("Stopped auto-detecting browser login (timed out). You can still click Import from Browser."));
+        addLog(QStringLiteral("Stopped auto-detecting browser login (timed "
+                              "out). You can still click Import from "
+                              "Browser."));
         return;
     }
     const QString ytdlp = MpvVideoItem::resolveYtdlpPath();
@@ -243,52 +296,62 @@ void PlayerController::pollBrowserCookiesStep()
         return;
     }
 
-    static const QStringList browsers = {
-        QStringLiteral("firefox"), QStringLiteral("chrome"), QStringLiteral("chromium"),
-        QStringLiteral("brave"), QStringLiteral("edge"), QStringLiteral("vivaldi")
-    };
-    const QString browser = browsers.at(m_browserCandidateIndex % browsers.size());
+    static const QStringList browsers = {QStringLiteral("firefox"),
+                                         QStringLiteral("chrome"),
+                                         QStringLiteral("chromium"),
+                                         QStringLiteral("brave"),
+                                         QStringLiteral("edge"),
+                                         QStringLiteral("vivaldi")};
+    const QString browser = browsers.at(m_browserCandidateIndex
+                                        % browsers.size());
     ++m_browserCandidateIndex;
 
     const QString tmpOut = QDir::temp().filePath(
-        QStringLiteral("sckdin_yt_poll_%1.txt").arg(QCoreApplication::applicationPid()));
+        QStringLiteral("sckdin_yt_poll_%1.txt")
+            .arg(QCoreApplication::applicationPid()));
     QFile::remove(tmpOut);
 
-    auto *proc = new QProcess(this);
+    auto* proc = new QProcess(this);
     m_cookieImportProc = proc;
-    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this, proc, tmpOut, browser](int exitCode, QProcess::ExitStatus) {
-        if (m_cookieImportProc == proc) {
-            m_cookieImportProc = nullptr;
-        }
-        proc->deleteLater();
-        if (exitCode == 0 && QFile::exists(tmpOut) && loadCookiesFromNetscapeFile(tmpOut, true)) {
-            QFile::remove(tmpOut);
-            stopBrowserCookiePolling();
-            emit toastRequested(QStringLiteral("YouTube login detected from %1!").arg(browser), false);
-            return;
-        }
-        QFile::remove(tmpOut);
-    });
-    proc->start(ytdlp, {
-        QStringLiteral("--cookies-from-browser"), browser,
-        QStringLiteral("--cookies"), tmpOut,
-        QStringLiteral("--skip-download"),
-        QStringLiteral("--no-warnings"),
-        QStringLiteral("https://www.youtube.com/")
-    });
+    connect(proc,
+            QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this,
+            [this, proc, tmpOut, browser](int exitCode, QProcess::ExitStatus) {
+                if (m_cookieImportProc == proc) {
+                    m_cookieImportProc = nullptr;
+                }
+                proc->deleteLater();
+                if (exitCode == 0 && QFile::exists(tmpOut)
+                    && loadCookiesFromNetscapeFile(tmpOut, true)) {
+                    QFile::remove(tmpOut);
+                    stopBrowserCookiePolling();
+                    emit toastRequested(QStringLiteral("YouTube login detected "
+                                                       "from %1!")
+                                            .arg(browser),
+                                        false);
+                    return;
+                }
+                QFile::remove(tmpOut);
+            });
+    proc->start(ytdlp,
+                {QStringLiteral("--cookies-from-browser"),
+                 browser,
+                 QStringLiteral("--cookies"),
+                 tmpOut,
+                 QStringLiteral("--skip-download"),
+                 QStringLiteral("--no-warnings"),
+                 QStringLiteral("https://www.youtube.com/")});
 }
 
-bool PlayerController::loadCookiesFromNetscapeFile(const QString &path, bool persistCopy)
-{
+bool PlayerController::loadCookiesFromNetscapeFile(const QString& path,
+                                                   bool persistCopy) {
     QFile f(path);
     if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return false;
     }
 
     static const QSet<QByteArray> authNames = {
-        "LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"
-    };
+        "LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"};
     QHash<QByteArray, QByteArray> parsed;
     bool hasAuth = false;
     const QByteArray raw = f.readAll();
@@ -315,7 +378,8 @@ bool PlayerController::loadCookiesFromNetscapeFile(const QString &path, bool per
             if (authNames.contains(name)) {
                 hasAuth = true;
             }
-        } else if (domain.contains(QStringLiteral("google.com")) && authNames.contains(name) && !parsed.contains(name)) {
+        } else if (domain.contains(QStringLiteral("google.com"))
+                   && authNames.contains(name) && !parsed.contains(name)) {
             parsed.insert(name, val);
         }
     }
@@ -326,7 +390,8 @@ bool PlayerController::loadCookiesFromNetscapeFile(const QString &path, bool per
 
     if (persistCopy) {
         const QString dest = cookiesFilePath();
-        if (QFileInfo(path).absoluteFilePath() != QFileInfo(dest).absoluteFilePath()) {
+        if (QFileInfo(path).absoluteFilePath()
+            != QFileInfo(dest).absoluteFilePath()) {
             QFile::remove(dest);
             QFile::copy(path, dest);
         }
@@ -334,12 +399,13 @@ bool PlayerController::loadCookiesFromNetscapeFile(const QString &path, bool per
 
     m_ytCookies = parsed;
     setSignedIn(true);
-    addLog(QString("Loaded %1 YouTube cookies from %2").arg(m_ytCookies.size()).arg(path));
+    addLog(QString("Loaded %1 YouTube cookies from %2")
+               .arg(m_ytCookies.size())
+               .arg(path));
     return true;
 }
 
-QString PlayerController::importCookiesFromFile(const QString &filePathOrUrl)
-{
+QString PlayerController::importCookiesFromFile(const QString& filePathOrUrl) {
     QString path = filePathOrUrl.trimmed();
     if (path.startsWith(QStringLiteral("file://"))) {
         path = QUrl(path).toLocalFile();
@@ -348,45 +414,57 @@ QString PlayerController::importCookiesFromFile(const QString &filePathOrUrl)
         return QStringLiteral("Invalid cookies file path.");
     }
     if (!loadCookiesFromNetscapeFile(path, true)) {
-        return QStringLiteral("Could not find valid YouTube login cookies in that file.");
+        return QStringLiteral("Could not find valid YouTube login cookies in "
+                              "that file.");
     }
-    emit toastRequested(QStringLiteral("YouTube cookies imported successfully."), false);
+    emit toastRequested(QStringLiteral("YouTube cookies imported "
+                                       "successfully."),
+                        false);
     return QStringLiteral("Signed in using imported YouTube cookies.");
 }
 
-QString PlayerController::importCookiesFromBrowser(const QString &browserName)
-{
+QString PlayerController::importCookiesFromBrowser(const QString& browserName) {
     const QString ytdlp = MpvVideoItem::resolveYtdlpPath();
     if (ytdlp.isEmpty()) {
-        return QStringLiteral("Could not find yt-dlp. Install yt-dlp or import a cookies.txt file instead.");
+        return QStringLiteral("Could not find yt-dlp. Install yt-dlp or import "
+                              "a cookies.txt file instead.");
     }
 
     const QString dest = cookiesFilePath();
     const QStringList candidates = browserName.trimmed().isEmpty()
-        ? QStringList{QStringLiteral("firefox"), QStringLiteral("chrome"), QStringLiteral("chromium"),
-                      QStringLiteral("brave"), QStringLiteral("edge"), QStringLiteral("vivaldi")}
+        ? QStringList{QStringLiteral("firefox"),
+                      QStringLiteral("chrome"),
+                      QStringLiteral("chromium"),
+                      QStringLiteral("brave"),
+                      QStringLiteral("edge"),
+                      QStringLiteral("vivaldi")}
         : QStringList{browserName.trimmed().toLower()};
 
-    for (const QString &browser : candidates) {
+    for (const QString& browser : candidates) {
         const QString tmpOut = QDir::temp().filePath(
-            QStringLiteral("sckdin_yt_cookies_%1.txt").arg(QCoreApplication::applicationPid()));
+            QStringLiteral("sckdin_yt_cookies_%1.txt")
+                .arg(QCoreApplication::applicationPid()));
         QFile::remove(tmpOut);
         QProcess proc;
-        proc.start(ytdlp, {
-            QStringLiteral("--cookies-from-browser"), browser,
-            QStringLiteral("--cookies"), tmpOut,
-            QStringLiteral("--skip-download"),
-            QStringLiteral("--no-warnings"),
-            QStringLiteral("https://www.youtube.com/")
-        });
+        proc.start(ytdlp,
+                   {QStringLiteral("--cookies-from-browser"),
+                    browser,
+                    QStringLiteral("--cookies"),
+                    tmpOut,
+                    QStringLiteral("--skip-download"),
+                    QStringLiteral("--no-warnings"),
+                    QStringLiteral("https://www.youtube.com/")});
         if (!proc.waitForFinished(15000)) {
             proc.kill();
             QFile::remove(tmpOut);
             continue;
         }
-        if (QFile::exists(tmpOut) && loadCookiesFromNetscapeFile(tmpOut, true)) {
+        if (QFile::exists(tmpOut)
+            && loadCookiesFromNetscapeFile(tmpOut, true)) {
             QFile::remove(tmpOut);
-            const QString msg = QStringLiteral("Signed in using YouTube cookies from %1.").arg(browser);
+            const QString msg = QStringLiteral("Signed in using YouTube "
+                                               "cookies from %1.")
+                                    .arg(browser);
             emit toastRequested(msg, false);
             return msg;
         }
@@ -396,28 +474,26 @@ QString PlayerController::importCookiesFromBrowser(const QString &browserName)
     if (QFile::exists(dest) && loadCookiesFromNetscapeFile(dest, false)) {
         return QStringLiteral("Restored existing YouTube cookies.");
     }
-    return QStringLiteral("Could not read YouTube login cookies from your browser. Make sure you are signed in to YouTube, or export cookies.txt.");
+    return QStringLiteral("Could not read YouTube login cookies from your "
+                          "browser. Make sure you are signed in to YouTube, or "
+                          "export cookies.txt.");
 }
 
-void PlayerController::recheckCookies()
-{
+void PlayerController::recheckCookies() {
     const QString saved = cookiesFilePath();
     if (QFile::exists(saved)) {
         loadCookiesFromNetscapeFile(saved, false);
     }
 }
 
-
-void PlayerController::clearBrowserHistoryResults()
-{
+void PlayerController::clearBrowserHistoryResults() {
     m_browserHistoryResults.clear();
     emit browserHistoryResultsChanged();
     m_browserHistoryStatus.clear();
     emit browserHistoryStatusChanged(m_browserHistoryStatus);
 }
 
-void PlayerController::scanBrowserHistory(const QString &browser, int days)
-{
+void PlayerController::scanBrowserHistory(const QString& browser, int days) {
     if (m_browserHistoryLoading) {
         return;
     }
@@ -430,7 +506,9 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
     emit browserHistoryLoadingChanged(true);
     m_browserHistoryResults.clear();
     emit browserHistoryResultsChanged();
-    m_browserHistoryStatus = QString("Scanning browser history (last %1 days) and bookmarks...").arg(scanDays);
+    m_browserHistoryStatus = QString("Scanning browser history (last %1 days) "
+                                     "and bookmarks...")
+                                 .arg(scanDays);
     emit browserHistoryStatusChanged(m_browserHistoryStatus);
 
     const QString home = QDir::homePath();
@@ -441,14 +519,21 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
 
     QSet<QString> candidateUrls;
 
-    auto scanSqliteCopy = [&](const QString &srcPath, const QString &querySql, qint64 cutoff) {
-        if (!QFile::exists(srcPath)) return;
+    auto scanSqliteCopy = [&](const QString& srcPath,
+                              const QString& querySql,
+                              qint64 cutoff) {
+        if (!QFile::exists(srcPath))
+            return;
         const QString tmpPath = QDir::temp().filePath(
-            QString("sckdin_hist_%1_%2.sqlite").arg(QCoreApplication::applicationPid()).arg(qHash(srcPath)));
+            QString("sckdin_hist_%1_%2.sqlite")
+                .arg(QCoreApplication::applicationPid())
+                .arg(qHash(srcPath)));
         QFile::remove(tmpPath);
-        if (!QFile::copy(srcPath, tmpPath)) return;
+        if (!QFile::copy(srcPath, tmpPath))
+            return;
 
-        const QString connName = QString("sckdin_hist_conn_%1").arg(qHash(tmpPath));
+        const QString connName = QString("sckdin_hist_conn_%1")
+                                     .arg(qHash(tmpPath));
         {
             QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
             db.setDatabaseName(tmpPath);
@@ -471,25 +556,32 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
         QFile::remove(tmpPath);
     };
 
-    auto scanChromeBookmarksFile = [&](const QString &bmPath) {
+    auto scanChromeBookmarksFile = [&](const QString& bmPath) {
         QFile f(bmPath);
-        if (!f.exists() || !f.open(QIODevice::ReadOnly)) return;
+        if (!f.exists() || !f.open(QIODevice::ReadOnly))
+            return;
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-        if (!doc.isObject()) return;
-        std::function<void(const QJsonObject &)> walk = [&](const QJsonObject &node) {
-            if (node.value("type").toString() == QLatin1String("url")) {
-                const QString u = node.value("url").toString().trimmed();
-                if (u.contains(QStringLiteral("youtube.com"), Qt::CaseInsensitive)) {
-                    candidateUrls.insert(u);
+        if (!doc.isObject())
+            return;
+        std::function<void(const QJsonObject&)> walk =
+            [&](const QJsonObject& node) {
+                if (node.value("type").toString() == QLatin1String("url")) {
+                    const QString u = node.value("url").toString().trimmed();
+                    if (u.contains(QStringLiteral("youtube.com"),
+                                   Qt::CaseInsensitive)) {
+                        candidateUrls.insert(u);
+                    }
                 }
-            }
-            for (const QJsonValue &child : node.value("children").toArray()) {
-                if (child.isObject()) walk(child.toObject());
-            }
-        };
+                for (const QJsonValue& child :
+                     node.value("children").toArray()) {
+                    if (child.isObject())
+                        walk(child.toObject());
+                }
+            };
         const QJsonObject roots = doc.object().value("roots").toObject();
         for (auto it = roots.constBegin(); it != roots.constEnd(); ++it) {
-            if (it.value().isObject()) walk(it.value().toObject());
+            if (it.value().isObject())
+                walk(it.value().toObject());
         }
     };
 
@@ -499,20 +591,28 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
             home + "/snap/firefox/common/.mozilla/firefox",
             home + "/.var/app/org.mozilla.firefox/.mozilla/firefox",
         };
-        const QString ffSql = QStringLiteral(
-            "SELECT DISTINCT p.url FROM moz_places p "
-            "JOIN moz_historyvisits v ON v.place_id = p.id "
-            "WHERE v.visit_date >= ? AND p.url LIKE '%youtube.com%' "
-            "ORDER BY v.visit_date DESC LIMIT 200");
-        const QString ffBmSql = QStringLiteral(
-            "SELECT DISTINCT p.url FROM moz_bookmarks b "
-            "JOIN moz_places p ON b.fk = p.id "
-            "WHERE ? >= 0 AND p.url LIKE '%youtube.com%' LIMIT 200");
-        for (const QString &root : ffRoots) {
+        const QString ffSql = QStringLiteral("SELECT DISTINCT p.url FROM "
+                                             "moz_places p "
+                                             "JOIN moz_historyvisits v ON "
+                                             "v.place_id = p.id "
+                                             "WHERE v.visit_date >= ? AND "
+                                             "p.url LIKE '%youtube.com%' "
+                                             "ORDER BY v.visit_date DESC LIMIT "
+                                             "200");
+        const QString ffBmSql = QStringLiteral("SELECT DISTINCT p.url FROM "
+                                               "moz_bookmarks b "
+                                               "JOIN moz_places p ON b.fk = "
+                                               "p.id "
+                                               "WHERE ? >= 0 AND p.url LIKE "
+                                               "'%youtube.com%' LIMIT 200");
+        for (const QString& root : ffRoots) {
             QDir d(root);
-            if (!d.exists()) continue;
-            for (const QString &sub : d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-                scanSqliteCopy(d.filePath(sub + "/places.sqlite"), ffSql, ffCutoff);
+            if (!d.exists())
+                continue;
+            for (const QString& sub :
+                 d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                scanSqliteCopy(
+                    d.filePath(sub + "/places.sqlite"), ffSql, ffCutoff);
                 scanSqliteCopy(d.filePath(sub + "/places.sqlite"), ffBmSql, 0);
             }
         }
@@ -527,15 +627,19 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
             home + "/.var/app/com.google.Chrome/config/google-chrome",
             home + "/.var/app/org.chromium.Chromium/config/chromium",
         };
-        const QString chSql = QStringLiteral(
-            "SELECT url FROM urls "
-            "WHERE last_visit_time >= ? AND url LIKE '%youtube.com%' "
-            "ORDER BY last_visit_time DESC LIMIT 200");
-        for (const QString &root : chRoots) {
+        const QString chSql = QStringLiteral("SELECT url FROM urls "
+                                             "WHERE last_visit_time >= ? AND "
+                                             "url LIKE '%youtube.com%' "
+                                             "ORDER BY last_visit_time DESC "
+                                             "LIMIT 200");
+        for (const QString& root : chRoots) {
             QDir d(root);
-            if (!d.exists()) continue;
-            for (const QString &sub : d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-                scanSqliteCopy(d.filePath(sub + "/History"), chSql, chromeCutoff);
+            if (!d.exists())
+                continue;
+            for (const QString& sub :
+                 d.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                scanSqliteCopy(
+                    d.filePath(sub + "/History"), chSql, chromeCutoff);
                 scanChromeBookmarksFile(d.filePath(sub + "/Bookmarks"));
             }
         }
@@ -543,22 +647,26 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
 
     // Deduplicate into lookup targets (direct channel paths or watch video IDs)
     static const QRegularExpression chUrlRe(
-        "youtube\\.com/((?:channel/UC[a-zA-Z0-9_-]+)|(?:@[a-zA-Z0-9._-]+)|(?:c/[^/?#]+)|(?:user/[^/?#]+))",
+        "youtube\\.com/((?:channel/UC[a-zA-Z0-9_-]+)|(?:@[a-zA-Z0-9._-]+)|(?:c/"
+        "[^/?#]+)|(?:user/[^/?#]+))",
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression vidRe("[?&]v=([a-zA-Z0-9_-]{11})");
 
     QStringList fetchUrls;
     QSet<QString> seenTargets;
-    for (const QString &u : candidateUrls) {
-        if (fetchUrls.size() >= 45) break;
+    for (const QString& u : candidateUrls) {
+        if (fetchUrls.size() >= 45)
+            break;
         if (const auto cm = chUrlRe.match(u); cm.hasMatch()) {
-            const QString target = QString("https://www.youtube.com/%1").arg(cm.captured(1));
+            const QString target = QString("https://www.youtube.com/%1")
+                                       .arg(cm.captured(1));
             if (!seenTargets.contains(target)) {
                 seenTargets.insert(target);
                 fetchUrls.append(target);
             }
         } else if (const auto vm = vidRe.match(u); vm.hasMatch()) {
-            const QString target = QString("https://www.youtube.com/watch?v=%1").arg(vm.captured(1));
+            const QString target = QString("https://www.youtube.com/watch?v=%1")
+                                       .arg(vm.captured(1));
             if (!seenTargets.contains(target)) {
                 seenTargets.insert(target);
                 fetchUrls.append(target);
@@ -569,85 +677,121 @@ void PlayerController::scanBrowserHistory(const QString &browser, int days)
     if (fetchUrls.isEmpty()) {
         m_browserHistoryLoading = false;
         emit browserHistoryLoadingChanged(false);
-        m_browserHistoryStatus = QStringLiteral("No YouTube channels or videos found in browser history (last 30 days).");
+        m_browserHistoryStatus = QStringLiteral("No YouTube channels or videos "
+                                                "found in browser history "
+                                                "(last 30 days).");
         emit browserHistoryStatusChanged(m_browserHistoryStatus);
         return;
     }
 
-    m_browserHistoryStatus = QString("Resolving channels from %1 recent history links...").arg(fetchUrls.size());
+    m_browserHistoryStatus = QString("Resolving channels from %1 recent "
+                                     "history links...")
+                                 .arg(fetchUrls.size());
     emit browserHistoryStatusChanged(m_browserHistoryStatus);
 
     auto pending = std::make_shared<int>(fetchUrls.size());
     auto seenChannelIds = std::make_shared<QSet<QString>>();
     auto resolved = std::make_shared<QVariantList>();
 
-    for (const QString &targetUrl : fetchUrls) {
+    for (const QString& targetUrl : fetchUrls) {
         QNetworkRequest req((QUrl(targetUrl)));
         req.setHeader(QNetworkRequest::UserAgentHeader,
-                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
         req.setRawHeader("Accept-Language", "en-US,en;q=0.9");
         req.setTransferTimeout(8000);
-        QNetworkReply *reply = m_nam->get(req);
-        connect(reply, &QNetworkReply::finished, this, [this, reply, targetUrl, pending, seenChannelIds, resolved]() {
-            reply->deleteLater();
-            if (reply->error() == QNetworkReply::NoError) {
-                const QString html = QString::fromUtf8(reply->readAll());
-                QString cid;
-                QString title;
-                QString navUrl;
-                QString avatar;
+        QNetworkReply* reply = m_nam->get(req);
+        connect(
+            reply,
+            &QNetworkReply::finished,
+            this,
+            [this, reply, targetUrl, pending, seenChannelIds, resolved]() {
+                reply->deleteLater();
+                if (reply->error() == QNetworkReply::NoError) {
+                    const QString html = QString::fromUtf8(reply->readAll());
+                    QString cid;
+                    QString title;
+                    QString navUrl;
+                    QString avatar;
 
-                if (targetUrl.contains("/watch?v=")) {
-                    const QJsonObject pr = extractJsonObject(html, "ytInitialPlayerResponse = ");
-                    const QJsonObject vd = pr.value("videoDetails").toObject();
-                    cid = vd.value("channelId").toString().trimmed();
-                    title = vd.value("author").toString().trimmed();
-                    if (!cid.isEmpty()) {
-                        navUrl = QString("/channel/%1").arg(cid);
+                    if (targetUrl.contains("/watch?v=")) {
+                        const QJsonObject pr = extractJsonObject(
+                            html, "ytInitialPlayerResponse = ");
+                        const QJsonObject vd = pr.value("videoDetails")
+                                                   .toObject();
+                        cid = vd.value("channelId").toString().trimmed();
+                        title = vd.value("author").toString().trimmed();
+                        if (!cid.isEmpty()) {
+                            navUrl = QString("/channel/%1").arg(cid);
+                        }
+                    } else {
+                        const QJsonObject idata = extractJsonObject(html,
+                                                                    "ytInitialD"
+                                                                    "ata = ");
+                        const QJsonObject meta = idata.value("metadata")
+                                                     .toObject()
+                                                     .value("channelMetadataRen"
+                                                            "derer")
+                                                     .toObject();
+                        cid = meta.value("externalId").toString().trimmed();
+                        title = meta.value("title").toString().trimmed();
+                        navUrl = meta.value("vanityChannelUrl")
+                                     .toString()
+                                     .trimmed();
+                        if (navUrl.startsWith("http://www.youtube.com"))
+                            navUrl = navUrl.mid(22);
+                        else if (navUrl.startsWith("https://www.youtube.com"))
+                            navUrl = navUrl.mid(23);
+                        const QJsonArray thumbs = meta.value("avatar")
+                                                      .toObject()
+                                                      .value("thumbnails")
+                                                      .toArray();
+                        if (!thumbs.isEmpty()) {
+                            avatar = thumbs.last()
+                                         .toObject()
+                                         .value("url")
+                                         .toString();
+                            if (avatar.startsWith("//"))
+                                avatar.prepend("https:");
+                        }
                     }
-                } else {
-                    const QJsonObject idata = extractJsonObject(html, "ytInitialData = ");
-                    const QJsonObject meta = idata.value("metadata").toObject()
-                                                 .value("channelMetadataRenderer").toObject();
-                    cid = meta.value("externalId").toString().trimmed();
-                    title = meta.value("title").toString().trimmed();
-                    navUrl = meta.value("vanityChannelUrl").toString().trimmed();
-                    if (navUrl.startsWith("http://www.youtube.com")) navUrl = navUrl.mid(22);
-                    else if (navUrl.startsWith("https://www.youtube.com")) navUrl = navUrl.mid(23);
-                    const QJsonArray thumbs = meta.value("avatar").toObject().value("thumbnails").toArray();
-                    if (!thumbs.isEmpty()) {
-                        avatar = thumbs.last().toObject().value("url").toString();
-                        if (avatar.startsWith("//")) avatar.prepend("https:");
+
+                    if (!cid.isEmpty() && !title.isEmpty()
+                        && !seenChannelIds->contains(cid)) {
+                        seenChannelIds->insert(cid);
+                        resolved->append(QVariantMap{
+                            {"id", cid},
+                            {"title", title},
+                            {"url", navUrl},
+                            {"avatar", avatar},
+                            {"subscribers", ""},
+                            {"isFollowed", isChannelFollowed(cid)},
+                        });
                     }
                 }
 
-                if (!cid.isEmpty() && !title.isEmpty() && !seenChannelIds->contains(cid)) {
-                    seenChannelIds->insert(cid);
-                    resolved->append(QVariantMap{
-                        {"id", cid},
-                        {"title", title},
-                        {"url", navUrl},
-                        {"avatar", avatar},
-                        {"subscribers", ""},
-                        {"isFollowed", isChannelFollowed(cid)},
-                    });
+                if (--(*pending) == 0) {
+                    std::sort(
+                        resolved->begin(),
+                        resolved->end(),
+                        [](const QVariant& a, const QVariant& b) {
+                            return a.toMap().value("title").toString().compare(
+                                       b.toMap().value("title").toString(),
+                                       Qt::CaseInsensitive)
+                                < 0;
+                        });
+                    m_browserHistoryResults = *resolved;
+                    m_browserHistoryLoading = false;
+                    emit browserHistoryLoadingChanged(false);
+                    emit browserHistoryResultsChanged();
+                    m_browserHistoryStatus = QString("Found %1 channels from "
+                                                     "last 30 days of browser "
+                                                     "history.")
+                                                 .arg(m_browserHistoryResults
+                                                          .size());
+                    emit browserHistoryStatusChanged(m_browserHistoryStatus);
+                    addLog(m_browserHistoryStatus);
                 }
-            }
-
-            if (--(*pending) == 0) {
-                std::sort(resolved->begin(), resolved->end(), [](const QVariant &a, const QVariant &b) {
-                    return a.toMap().value("title").toString().compare(b.toMap().value("title").toString(), Qt::CaseInsensitive) < 0;
-                });
-                m_browserHistoryResults = *resolved;
-                m_browserHistoryLoading = false;
-                emit browserHistoryLoadingChanged(false);
-                emit browserHistoryResultsChanged();
-                m_browserHistoryStatus = QString("Found %1 channels from last 30 days of browser history.")
-                                             .arg(m_browserHistoryResults.size());
-                emit browserHistoryStatusChanged(m_browserHistoryStatus);
-                addLog(m_browserHistoryStatus);
-            }
-        });
+            });
     }
 }
-

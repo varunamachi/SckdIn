@@ -58,10 +58,23 @@ Rectangle {
                 columnSpacing: 18
                 rowSpacing: 8
 
-                Text { text: "Device Name:"; color: "#64748b"; font.pixelSize: 12 }
-                Text { text: playerController.deviceName; color: "#e2e8f0"; font.pixelSize: 12; font.bold: true }
+                Text {
+                    text: "Device Name:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
+                Text {
+                    text: playerController.deviceName
+                    color: "#e2e8f0"
+                    font.pixelSize: 12
+                    font.bold: true
+                }
 
-                Text { text: "Local Endpoint:"; color: "#64748b"; font.pixelSize: 12 }
+                Text {
+                    text: "Local Endpoint:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
                 Text {
                     text: "http://" + playerController.localIp + ":" + playerController.dialPort + "/dd.xml"
                     color: "#38bdf8"
@@ -69,23 +82,33 @@ Rectangle {
                     font.family: "Monospace"
                 }
 
-                Text { text: "Sender Status:"; color: "#64748b"; font.pixelSize: 12 }
                 Text {
-                    text: playerController.senderConnected
-                          ? ("Connected: " + (playerController.senderName || "Mobile App"))
-                          : "Idle (listening for DIAL / Lounge)"
+                    text: "Sender Status:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
+                Text {
+                    text: playerController.senderConnected ? ("Connected: " + (playerController.senderName || "Mobile App")) : "Idle (listening for DIAL / Lounge)"
                     color: playerController.senderConnected ? "#34d399" : "#cbd5e1"
                     font.pixelSize: 12
                 }
 
-                Text { text: "YouTube Account:"; color: "#64748b"; font.pixelSize: 12 }
+                Text {
+                    text: "YouTube Account:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
                 Text {
                     text: playerController.isSignedIn ? "Signed In (progress sync active)" : "Signed Out"
                     color: playerController.isSignedIn ? "#34d399" : "#cbd5e1"
                     font.pixelSize: 12
                 }
 
-                Text { text: "Database Mode:"; color: "#64748b"; font.pixelSize: 12 }
+                Text {
+                    text: "Database Mode:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
                 Text {
                     text: playerController.isTestMode ? "TEST MODE (temporary empty DB)" : "Normal (persistent)"
                     color: playerController.isTestMode ? "#facc15" : "#cbd5e1"
@@ -93,7 +116,11 @@ Rectangle {
                     font.bold: playerController.isTestMode
                 }
 
-                Text { text: "Active Database:"; color: "#64748b"; font.pixelSize: 12 }
+                Text {
+                    text: "Active Database:"
+                    color: "#64748b"
+                    font.pixelSize: 12
+                }
                 Text {
                     text: playerController.databasePath
                     color: "#94a3b8"
@@ -133,43 +160,69 @@ Rectangle {
                     columnSpacing: 18
                     rowSpacing: 6
 
-                    Text { text: "Service State:"; color: "#64748b"; font.pixelSize: 12 }
+                    Text {
+                        text: "Service State:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
                     Text {
                         text: playerController.difmEnabled ? "Enabled" : "Disabled"
                         color: playerController.difmEnabled ? "#34d399" : "#94a3b8"
                         font.pixelSize: 12
                     }
 
-                    Text { text: "Active Network:"; color: "#64748b"; font.pixelSize: 12 }
-                    Text { text: audioAddictService.activeNetworkName; color: "#cbd5e1"; font.pixelSize: 12 }
-
-                    Text { text: "Listen Key:"; color: "#64748b"; font.pixelSize: 12 }
                     Text {
-                        text: audioAddictService.hasListenKey
-                              ? ("Configured (" + audioAddictService.listenKey.length + " chars)")
-                              : "Not configured"
-                        color: audioAddictService.hasListenKey ? "#34d399" : "#facc15"
+                        text: "Active Network:"
+                        color: "#64748b"
                         font.pixelSize: 12
                     }
-
-                    Text { text: "Stream Quality:"; color: "#64748b"; font.pixelSize: 12 }
-                    Text { text: audioAddictService.quality; color: "#cbd5e1"; font.pixelSize: 12; font.family: "Monospace" }
-
-                    Text { text: "Catalog / Followed:"; color: "#64748b"; font.pixelSize: 12 }
                     Text {
-                        text: audioAddictService.diagnostics.channelsLoaded + " channels • "
-                              + audioAddictService.diagnostics.categoriesCount + " categories • "
-                              + audioAddictService.favoritesCount + " followed • "
-                              + audioAddictService.likedTracksCount + " liked"
+                        text: audioAddictService.activeNetworkName
                         color: "#cbd5e1"
                         font.pixelSize: 12
                     }
 
-                    Text { text: "Active Playback:"; color: "#64748b"; font.pixelSize: 12 }
                     Text {
-                        text: audioAddictService.currentChannelName.length > 0
-                              ? (audioAddictService.currentChannelNetworkName + " — " + audioAddictService.currentChannelName + (audioAddictService.isPlaying ? " (Playing)" : " (Stopped)"))
-                              : "Idle"
+                        text: "Listen Key:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: audioAddictService.hasListenKey ? ("Configured (" + audioAddictService.listenKey.length + " chars)") : "Not configured"
+                        color: audioAddictService.hasListenKey ? "#34d399" : "#facc15"
+                        font.pixelSize: 12
+                    }
+
+                    Text {
+                        text: "Stream Quality:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: audioAddictService.quality
+                        color: "#cbd5e1"
+                        font.pixelSize: 12
+                        font.family: "Monospace"
+                    }
+
+                    Text {
+                        text: "Catalog / Followed:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: audioAddictService.diagnostics.channelsLoaded + " channels • " + audioAddictService.diagnostics.categoriesCount + " categories • " + audioAddictService.favoritesCount + " followed • " + audioAddictService.likedTracksCount + " liked"
+                        color: "#cbd5e1"
+                        font.pixelSize: 12
+                    }
+
+                    Text {
+                        text: "Active Playback:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: audioAddictService.currentChannelName.length > 0 ? (audioAddictService.currentChannelNetworkName + " — " + audioAddictService.currentChannelName + (audioAddictService.isPlaying ? " (Playing)" : " (Stopped)")) : "Idle"
                         color: audioAddictService.isPlaying ? "#38bdf8" : "#cbd5e1"
                         font.pixelSize: 12
                         elide: Text.ElideRight
@@ -191,10 +244,13 @@ Rectangle {
                         Layout.fillWidth: true
                     }
 
-                    Text { text: "Thumbnail Cache:"; color: "#64748b"; font.pixelSize: 12 }
                     Text {
-                        text: thumbnailCache.cachedCount + " images cached • "
-                              + thumbnailCache.hits + " hits / " + thumbnailCache.misses + " misses"
+                        text: "Thumbnail Cache:"
+                        color: "#64748b"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: thumbnailCache.cachedCount + " images cached • " + thumbnailCache.hits + " hits / " + thumbnailCache.misses + " misses"
                         color: "#cbd5e1"
                         font.pixelSize: 12
                     }

@@ -21,7 +21,8 @@ Dialog {
             var parts = raw.split(",");
             for (var i = 0; i < parts.length; i++) {
                 var t = parts[i].trim();
-                if (t.length === 0) continue;
+                if (t.length === 0)
+                    continue;
                 var exists = false;
                 for (var j = 0; j < result.length; j++) {
                     if (result[j].toLowerCase() === t.toLowerCase()) {
@@ -29,7 +30,8 @@ Dialog {
                         break;
                     }
                 }
-                if (!exists) result.push(t);
+                if (!exists)
+                    result.push(t);
             }
         }
         return result;
@@ -45,7 +47,8 @@ Dialog {
                 updated.push(selectedTags[i]);
             }
         }
-        if (!found) updated.push(tag);
+        if (!found)
+            updated.push(tag);
         selectedTags = updated;
     }
 
@@ -193,7 +196,8 @@ Dialog {
                     delegate: Rectangle {
                         property bool isPicked: {
                             for (var i = 0; i < dialog.selectedTags.length; i++) {
-                                if (dialog.selectedTags[i].toLowerCase() === modelData.toLowerCase()) return true;
+                                if (dialog.selectedTags[i].toLowerCase() === modelData.toLowerCase())
+                                    return true;
                             }
                             return false;
                         }
@@ -230,9 +234,7 @@ Dialog {
 
         Text {
             visible: !playerController.channelSearchLoading && playerController.channelSearchResults.length === 0
-            text: searchField.text.trim().length > 0
-                  ? "Press Search to find YouTube channels."
-                  : "Type a channel name or ID above to search."
+            text: searchField.text.trim().length > 0 ? "Press Search to find YouTube channels." : "Type a channel name or ID above to search."
             color: "#64748b"
             font.pixelSize: 12
             Layout.fillWidth: true
@@ -320,12 +322,8 @@ Dialog {
                         leftPadding: 12
                         rightPadding: 12
                         background: Rectangle {
-                            color: parent.followed
-                                   ? (parent.hovered ? "#7f1d1d" : "#065f46")
-                                   : (parent.hovered ? "#2563eb" : "#1e3a8a")
-                            border.color: parent.followed
-                                          ? (parent.hovered ? "#ef4444" : "#10b981")
-                                          : "#3b82f6"
+                            color: parent.followed ? (parent.hovered ? "#7f1d1d" : "#065f46") : (parent.hovered ? "#2563eb" : "#1e3a8a")
+                            border.color: parent.followed ? (parent.hovered ? "#ef4444" : "#10b981") : "#3b82f6"
                             border.width: 1
                             radius: 6
                         }

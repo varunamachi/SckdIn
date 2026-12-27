@@ -6,8 +6,7 @@
 #include <QVariantMap>
 #include <QVector>
 
-struct TrackRecord
-{
+struct TrackRecord {
     QString filePath;
     QString title;
     QString artist;
@@ -25,12 +24,11 @@ struct TrackRecord
     double lastPosition = 0.0;
     bool isFavorite = false;
 
-    static TrackRecord fromVariantMap(const QVariantMap &m, bool fav = false);
+    static TrackRecord fromVariantMap(const QVariantMap& m, bool fav = false);
     QVariantMap toVariantMap() const;
 };
 
-class TrackListModel : public QAbstractListModel
-{
+class TrackListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
@@ -55,23 +53,27 @@ public:
     };
     Q_ENUM(Roles)
 
-    explicit TrackListModel(QObject *parent = nullptr);
+    explicit TrackListModel(QObject* parent = nullptr);
 
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index,
+                  int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setTracks(const QVector<TrackRecord> &tracks);
-    void setTracksFromVariantList(const QVariantList &list, const QSet<QString> &favoritePaths = {});
+    void setTracks(const QVector<TrackRecord>& tracks);
+    void setTracksFromVariantList(const QVariantList& list,
+                                  const QSet<QString>& favoritePaths = {});
     void clear();
 
-    bool updateProgress(const QString &filePath, double positionSecs);
-    bool updatePlayStats(const QString &filePath, int playCount, qint64 lastPlayedAt);
-    bool updateFavorite(const QString &filePath, bool favorite);
-    bool updateArtUrl(const QString &filePath, const QString &artUrl);
+    bool updateProgress(const QString& filePath, double positionSecs);
+    bool updatePlayStats(const QString& filePath,
+                         int playCount,
+                         qint64 lastPlayedAt);
+    bool updateFavorite(const QString& filePath, bool favorite);
+    bool updateArtUrl(const QString& filePath, const QString& artUrl);
 
     Q_INVOKABLE QVariantMap get(int row) const;
-    int indexOfPath(const QString &filePath) const;
+    int indexOfPath(const QString& filePath) const;
 
 signals:
     void countChanged();

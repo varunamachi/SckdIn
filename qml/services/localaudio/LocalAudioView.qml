@@ -6,7 +6,7 @@ Rectangle {
     id: root
     color: "#020617"
 
-    signal openSettingsRequested()
+    signal openSettingsRequested
 
     // Context target for "Add to Playlist" dialog
     property string pendingAddType: ""   // "track" | "album" | "artist"
@@ -15,7 +15,8 @@ Rectangle {
     property string pendingAddAlbum: ""
 
     function formatDuration(sec) {
-        if (!sec || isNaN(sec) || sec <= 0) return "";
+        if (!sec || isNaN(sec) || sec <= 0)
+            return "";
         var s = Math.floor(sec % 60);
         var m = Math.floor((sec / 60) % 60);
         var h = Math.floor(sec / 3600);
@@ -33,7 +34,8 @@ Rectangle {
     }
 
     function applyAddToPlaylist(playlistId) {
-        if (playlistId <= 0) return;
+        if (playlistId <= 0)
+            return;
         if (root.pendingAddType === "track") {
             localAudioService.addTrackToPlaylist(playlistId, root.pendingAddFilePath);
         } else if (root.pendingAddType === "album") {
@@ -46,7 +48,8 @@ Rectangle {
     function activePlaylistName() {
         for (var i = 0; i < localAudioService.playlists.length; i++) {
             var p = localAudioService.playlists[i];
-            if (p.id === localAudioService.selectedPlaylistId) return p.name;
+            if (p.id === localAudioService.selectedPlaylistId)
+                return p.name;
         }
         return "Playlist";
     }
@@ -54,7 +57,8 @@ Rectangle {
     function favouritesPlaylistId() {
         for (var i = 0; i < localAudioService.playlists.length; i++) {
             var p = localAudioService.playlists[i];
-            if (p.isSystem === true || (p.name || "").toLowerCase() === "favourites") return p.id;
+            if (p.isSystem === true || (p.name || "").toLowerCase() === "favourites")
+                return p.id;
         }
         return -1;
     }
@@ -213,9 +217,7 @@ Rectangle {
                         font.bold: true
                     }
                     Text {
-                        text: localAudioService.savedDirectories.length > 0
-                              ? (localAudioService.savedDirectories.length + " folder" + (localAudioService.savedDirectories.length === 1 ? "" : "s") + " configured")
-                              : "No folders configured"
+                        text: localAudioService.savedDirectories.length > 0 ? (localAudioService.savedDirectories.length + " folder" + (localAudioService.savedDirectories.length === 1 ? "" : "s") + " configured") : "No folders configured"
                         color: "#64748b"
                         font.pixelSize: 10
                         elide: Text.ElideMiddle
@@ -223,7 +225,9 @@ Rectangle {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 TextField {
                     id: searchField
@@ -265,9 +269,7 @@ Rectangle {
                 }
 
                 Text {
-                    text: localAudioService.viewMode === "queue"
-                          ? (localAudioService.playQueue.length + " queued")
-                          : (localAudioService.tracks.length + " track" + (localAudioService.tracks.length === 1 ? "" : "s"))
+                    text: localAudioService.viewMode === "queue" ? (localAudioService.playQueue.length + " queued") : (localAudioService.tracks.length + " track" + (localAudioService.tracks.length === 1 ? "" : "s"))
                     color: "#94a3b8"
                     font.pixelSize: 11
                 }
@@ -305,11 +307,36 @@ Rectangle {
 
                     Repeater {
                         model: [
-                            { mode: "library", label: "Library", icon: "♫", count: localAudioService.totalTrackCount },
-                            { mode: "mostplayed", label: "Most Played", icon: "▶", count: localAudioService.mostPlayedCount },
-                            { mode: "favorites", label: "Favourites", icon: "★", count: localAudioService.favoritesCount },
-                            { mode: "queue", label: "Play Queue", icon: "☰", count: localAudioService.playQueue.length },
-                            { mode: "cleanup", label: "Needs Cleanup", icon: "⚠", count: localAudioService.cleanupIssues.length }
+                            {
+                                mode: "library",
+                                label: "Library",
+                                icon: "♫",
+                                count: localAudioService.totalTrackCount
+                            },
+                            {
+                                mode: "mostplayed",
+                                label: "Most Played",
+                                icon: "▶",
+                                count: localAudioService.mostPlayedCount
+                            },
+                            {
+                                mode: "favorites",
+                                label: "Favourites",
+                                icon: "★",
+                                count: localAudioService.favoritesCount
+                            },
+                            {
+                                mode: "queue",
+                                label: "Play Queue",
+                                icon: "☰",
+                                count: localAudioService.playQueue.length
+                            },
+                            {
+                                mode: "cleanup",
+                                label: "Needs Cleanup",
+                                icon: "⚠",
+                                count: localAudioService.cleanupIssues.length
+                            }
                         ]
                         delegate: Rectangle {
                             Layout.fillWidth: true
@@ -325,7 +352,11 @@ Rectangle {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 spacing: 6
-                                Text { text: modelData.icon; color: isActive ? "#f5f3ff" : "#a78bfa"; font.pixelSize: 12 }
+                                Text {
+                                    text: modelData.icon
+                                    color: isActive ? "#f5f3ff" : "#a78bfa"
+                                    font.pixelSize: 12
+                                }
                                 Text {
                                     text: modelData.label
                                     color: isActive ? "#f5f3ff" : "#e2e8f0"
@@ -404,7 +435,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -457,7 +488,10 @@ Rectangle {
                                     implicitWidth: 20
                                     implicitHeight: 20
                                     visible: modelData.isSystem !== true && (plMouse.containsMouse || isSelected)
-                                    background: Rectangle { color: parent.hovered ? "#7f1d1d" : "transparent"; radius: 4 }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#7f1d1d" : "transparent"
+                                        radius: 4
+                                    }
                                     contentItem: Text {
                                         text: "×"
                                         color: "#fca5a5"
@@ -500,9 +534,7 @@ Rectangle {
                             Layout.fillWidth: true
                         }
                         Button {
-                            text: localAudioService.artistSortField === "name"
-                                  ? (localAudioService.artistSortAsc ? "A-Z" : "Z-A")
-                                  : "A-Z"
+                            text: localAudioService.artistSortField === "name" ? (localAudioService.artistSortAsc ? "A-Z" : "Z-A") : "A-Z"
                             implicitHeight: 20
                             leftPadding: 5
                             rightPadding: 5
@@ -514,16 +546,21 @@ Rectangle {
                                 border.width: 1
                                 radius: 4
                             }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e9d5ff"
+                                font.pixelSize: 9
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
                             onClicked: {
                                 var asc = (localAudioService.artistSortField === "name") ? !localAudioService.artistSortAsc : true;
                                 localAudioService.setArtistSort("name", asc);
                             }
                         }
                         Button {
-                            text: localAudioService.artistSortField === "count"
-                                  ? (localAudioService.artistSortAsc ? "#↑" : "#↓")
-                                  : "#"
+                            text: localAudioService.artistSortField === "count" ? (localAudioService.artistSortAsc ? "#↑" : "#↓") : "#"
                             implicitHeight: 20
                             leftPadding: 5
                             rightPadding: 5
@@ -535,7 +572,14 @@ Rectangle {
                                 border.width: 1
                                 radius: 4
                             }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e9d5ff"
+                                font.pixelSize: 9
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
                             onClicked: {
                                 var asc = (localAudioService.artistSortField === "count") ? !localAudioService.artistSortAsc : false;
                                 localAudioService.setArtistSort("count", asc);
@@ -588,7 +632,8 @@ Rectangle {
                         model: {
                             var list = localAudioService.artists;
                             var q = artistFilterField.text.trim().toLowerCase();
-                            if (q.length === 0) return list;
+                            if (q.length === 0)
+                                return list;
                             var out = [];
                             for (var i = 0; i < list.length; i++) {
                                 var item = list[i];
@@ -603,7 +648,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -617,7 +662,9 @@ Rectangle {
                             implicitWidth: 6
                             width: 6
                             padding: 0
-                            background: Rectangle { color: "transparent" }
+                            background: Rectangle {
+                                color: "transparent"
+                            }
                             contentItem: Rectangle {
                                 implicitWidth: 6
                                 radius: 3
@@ -641,7 +688,7 @@ Rectangle {
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: function(mouse) {
+                                onClicked: function (mouse) {
                                     if (mouse.button === Qt.RightButton && modelData.isPseudo !== true) {
                                         artistMenu.popup();
                                     } else {
@@ -696,8 +743,17 @@ Rectangle {
                                     text: "⋮"
                                     implicitWidth: 20
                                     implicitHeight: 20
-                                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 4 }
-                                    contentItem: Text { text: "⋮"; color: "#cbd5e1"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 4
+                                    }
+                                    contentItem: Text {
+                                        text: "⋮"
+                                        color: "#cbd5e1"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                     onClicked: artistMenu.popup()
                                 }
                                 Text {
@@ -738,9 +794,7 @@ Rectangle {
                             Layout.fillWidth: true
                         }
                         Button {
-                            text: localAudioService.albumSortField === "name"
-                                  ? (localAudioService.albumSortAsc ? "A-Z" : "Z-A")
-                                  : "A-Z"
+                            text: localAudioService.albumSortField === "name" ? (localAudioService.albumSortAsc ? "A-Z" : "Z-A") : "A-Z"
                             implicitHeight: 20
                             leftPadding: 5
                             rightPadding: 5
@@ -752,16 +806,21 @@ Rectangle {
                                 border.width: 1
                                 radius: 4
                             }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e9d5ff"
+                                font.pixelSize: 9
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
                             onClicked: {
                                 var asc = (localAudioService.albumSortField === "name") ? !localAudioService.albumSortAsc : true;
                                 localAudioService.setAlbumSort("name", asc);
                             }
                         }
                         Button {
-                            text: localAudioService.albumSortField === "count"
-                                  ? (localAudioService.albumSortAsc ? "#↑" : "#↓")
-                                  : "#"
+                            text: localAudioService.albumSortField === "count" ? (localAudioService.albumSortAsc ? "#↑" : "#↓") : "#"
                             implicitHeight: 20
                             leftPadding: 5
                             rightPadding: 5
@@ -773,7 +832,14 @@ Rectangle {
                                 border.width: 1
                                 radius: 4
                             }
-                            contentItem: Text { text: parent.text; color: "#e9d5ff"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e9d5ff"
+                                font.pixelSize: 9
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
                             onClicked: {
                                 var asc = (localAudioService.albumSortField === "count") ? !localAudioService.albumSortAsc : false;
                                 localAudioService.setAlbumSort("count", asc);
@@ -834,7 +900,8 @@ Rectangle {
                         model: {
                             var list = localAudioService.albums;
                             var q = albumFilterField.text.trim().toLowerCase();
-                            if (q.length === 0) return list;
+                            if (q.length === 0)
+                                return list;
                             var out = [];
                             for (var i = 0; i < list.length; i++) {
                                 var item = list[i];
@@ -849,7 +916,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -863,7 +930,9 @@ Rectangle {
                             implicitWidth: 6
                             width: 6
                             padding: 0
-                            background: Rectangle { color: "transparent" }
+                            background: Rectangle {
+                                color: "transparent"
+                            }
                             contentItem: Rectangle {
                                 implicitWidth: 6
                                 radius: 3
@@ -887,7 +956,7 @@ Rectangle {
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: function(mouse) {
+                                onClicked: function (mouse) {
                                     if (mouse.button === Qt.RightButton && modelData.isPseudo !== true) {
                                         albumMenu.popup();
                                     } else {
@@ -973,8 +1042,17 @@ Rectangle {
                                     text: "⋮"
                                     implicitWidth: 20
                                     implicitHeight: 20
-                                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 4 }
-                                    contentItem: Text { text: "⋮"; color: "#cbd5e1"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 4
+                                    }
+                                    contentItem: Text {
+                                        text: "⋮"
+                                        color: "#cbd5e1"
+                                        font.pixelSize: 12
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                     onClicked: albumMenu.popup()
                                 }
                                 Text {
@@ -1006,17 +1084,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 8
                         Text {
-                            text: localAudioService.viewMode === "cleanup"
-                                  ? "NEEDS CLEANUP"
-                                  : (localAudioService.viewMode === "queue"
-                                     ? "PLAY QUEUE"
-                                     : (localAudioService.viewMode === "favorites"
-                                        ? "FAVOURITES"
-                                        : (localAudioService.viewMode === "mostplayed"
-                                           ? "MOST PLAYED"
-                                           : (localAudioService.viewMode === "playlist"
-                                              ? root.activePlaylistName().toUpperCase()
-                                              : "TRACKS"))))
+                            text: localAudioService.viewMode === "cleanup" ? "NEEDS CLEANUP" : (localAudioService.viewMode === "queue" ? "PLAY QUEUE" : (localAudioService.viewMode === "favorites" ? "FAVOURITES" : (localAudioService.viewMode === "mostplayed" ? "MOST PLAYED" : (localAudioService.viewMode === "playlist" ? root.activePlaylistName().toUpperCase() : "TRACKS"))))
                             color: "#94a3b8"
                             font.pixelSize: 11
                             font.bold: true
@@ -1027,8 +1095,21 @@ Rectangle {
                             visible: localAudioService.viewMode === "cleanup" && localAudioService.cleanupIssues.length > 0
                             text: "Apply All Fixes"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle {
+                                color: parent.hovered ? "#334155" : "#1e293b"
+                                border.color: "#475569"
+                                border.width: 1
+                                radius: 6
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e2e8f0"
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 8
+                                rightPadding: 8
+                            }
                             onClicked: localAudioService.applyAllCleanupFixes()
                         }
                         Button {
@@ -1036,24 +1117,63 @@ Rectangle {
                             text: localAudioService.optimizing ? "Scanning..." : "Optimize DB"
                             enabled: !localAudioService.optimizing && !localAudioService.scanning
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle {
+                                color: parent.hovered ? "#334155" : "#1e293b"
+                                border.color: "#475569"
+                                border.width: 1
+                                radius: 6
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e2e8f0"
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 8
+                                rightPadding: 8
+                            }
                             onClicked: localAudioService.optimizeDatabase()
                         }
                         Button {
                             visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
                             text: "Queue Playlist"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle {
+                                color: parent.hovered ? "#334155" : "#1e293b"
+                                border.color: "#475569"
+                                border.width: 1
+                                radius: 6
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#e2e8f0"
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 8
+                                rightPadding: 8
+                            }
                             onClicked: localAudioService.enqueuePlaylist(localAudioService.selectedPlaylistId)
                         }
                         Button {
                             visible: localAudioService.viewMode === "queue" && localAudioService.playQueue.length > 0
                             text: "Clear Queue"
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#991b1b" : "#7f1d1d"; border.color: "#ef4444"; border.width: 1; radius: 6 }
-                            contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                            background: Rectangle {
+                                color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                                border.color: "#ef4444"
+                                border.width: 1
+                                radius: 6
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#fecaca"
+                                font.pixelSize: 11
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: 8
+                                rightPadding: 8
+                            }
                             onClicked: localAudioService.clearQueue()
                         }
                     }
@@ -1086,9 +1206,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                 }
                                 Text {
-                                    text: localAudioService.scanProgressTotal > 0
-                                          ? (localAudioService.scanProgressCurrent + " / " + localAudioService.scanProgressTotal)
-                                          : "Discovering..."
+                                    text: localAudioService.scanProgressTotal > 0 ? (localAudioService.scanProgressCurrent + " / " + localAudioService.scanProgressTotal) : "Discovering..."
                                     color: "#c4b5fd"
                                     font.pixelSize: 11
                                     font.family: "Monospace"
@@ -1107,7 +1225,11 @@ Rectangle {
                                 from: 0
                                 to: Math.max(1, localAudioService.scanProgressTotal)
                                 value: localAudioService.scanProgressCurrent
-                                background: Rectangle { implicitHeight: 6; radius: 3; color: "#0f172a" }
+                                background: Rectangle {
+                                    implicitHeight: 6
+                                    radius: 3
+                                    color: "#0f172a"
+                                }
                                 contentItem: Item {
                                     implicitHeight: 6
                                     Rectangle {
@@ -1138,17 +1260,45 @@ Rectangle {
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 10
-                            Text { Layout.alignment: Qt.AlignHCenter; text: "♫"; color: "#4c1d95"; font.pixelSize: 42 }
-                            Text { Layout.alignment: Qt.AlignHCenter; text: "No local audio loaded"; color: "#e2e8f0"; font.pixelSize: 15; font.bold: true }
-                            Text { Layout.alignment: Qt.AlignHCenter; text: "Add music directories in Settings → Local Audio to scan them recursively."; color: "#64748b"; font.pixelSize: 12 }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "♫"
+                                color: "#4c1d95"
+                                font.pixelSize: 42
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "No local audio loaded"
+                                color: "#e2e8f0"
+                                font.pixelSize: 15
+                                font.bold: true
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Add music directories in Settings → Local Audio to scan them recursively."
+                                color: "#64748b"
+                                font.pixelSize: 12
+                            }
                             Button {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: "Open Local Audio Settings"
                                 implicitHeight: 34
                                 leftPadding: 16
                                 rightPadding: 16
-                                background: Rectangle { color: parent.hovered ? "#7c3aed" : "#5b21b6"; border.color: "#a78bfa"; border.width: 1; radius: 6 }
-                                contentItem: Text { text: parent.text; color: "#f5f3ff"; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                background: Rectangle {
+                                    color: parent.hovered ? "#7c3aed" : "#5b21b6"
+                                    border.color: "#a78bfa"
+                                    border.width: 1
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#f5f3ff"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                                 onClicked: root.openSettingsRequested()
                             }
                         }
@@ -1156,8 +1306,7 @@ Rectangle {
 
                     // Favourites: Dedicated Favourite Artists & Favourite Albums sections
                     ColumnLayout {
-                        visible: localAudioService.viewMode === "favorites"
-                                 && (localAudioService.favoriteArtists.length > 0 || localAudioService.favoriteAlbums.length > 0)
+                        visible: localAudioService.viewMode === "favorites" && (localAudioService.favoriteArtists.length > 0 || localAudioService.favoriteAlbums.length > 0)
                         Layout.fillWidth: true
                         spacing: 8
 
@@ -1192,22 +1341,51 @@ Rectangle {
                                             id: favArtRow
                                             anchors.centerIn: parent
                                             spacing: 5
-                                            Text { text: "★"; color: "#facc15"; font.pixelSize: 11 }
-                                            Text { text: modelData.artist; color: "#e9d5ff"; font.pixelSize: 11 }
+                                            Text {
+                                                text: "★"
+                                                color: "#facc15"
+                                                font.pixelSize: 11
+                                            }
+                                            Text {
+                                                text: modelData.artist
+                                                color: "#e9d5ff"
+                                                font.pixelSize: 11
+                                            }
                                             Button {
                                                 text: "⋮"
                                                 implicitWidth: 18
                                                 implicitHeight: 18
-                                                background: Rectangle { color: parent.hovered ? "#4c1d95" : "transparent"; radius: 9 }
-                                                contentItem: Text { text: "⋮"; color: "#e9d5ff"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                                background: Rectangle {
+                                                    color: parent.hovered ? "#4c1d95" : "transparent"
+                                                    radius: 9
+                                                }
+                                                contentItem: Text {
+                                                    text: "⋮"
+                                                    color: "#e9d5ff"
+                                                    font.pixelSize: 12
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
                                                 onClicked: favArtistMenu.popup()
                                                 Menu {
                                                     id: favArtistMenu
-                                                    MenuItem { text: "Add to Queue"; onTriggered: localAudioService.enqueueArtist(modelData.artist) }
-                                                    MenuItem { text: "Add to Queue & Play"; onTriggered: localAudioService.playArtistNow(modelData.artist) }
-                                                    MenuItem { text: "Replace Queue & Play"; onTriggered: localAudioService.replaceQueueWithArtist(modelData.artist) }
+                                                    MenuItem {
+                                                        text: "Add to Queue"
+                                                        onTriggered: localAudioService.enqueueArtist(modelData.artist)
+                                                    }
+                                                    MenuItem {
+                                                        text: "Add to Queue & Play"
+                                                        onTriggered: localAudioService.playArtistNow(modelData.artist)
+                                                    }
+                                                    MenuItem {
+                                                        text: "Replace Queue & Play"
+                                                        onTriggered: localAudioService.replaceQueueWithArtist(modelData.artist)
+                                                    }
                                                     MenuSeparator {}
-                                                    MenuItem { text: "Unfavourite"; onTriggered: localAudioService.toggleFavoriteArtist(modelData.artist) }
+                                                    MenuItem {
+                                                        text: "Unfavourite"
+                                                        onTriggered: localAudioService.toggleFavoriteArtist(modelData.artist)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1258,23 +1436,55 @@ Rectangle {
                                             id: favAlbRow
                                             anchors.centerIn: parent
                                             spacing: 5
-                                            Text { text: "★"; color: "#facc15"; font.pixelSize: 11 }
-                                            Text { text: modelData.album + " (" + modelData.artist + ")"; color: "#cbd5e1"; font.pixelSize: 11 }
+                                            Text {
+                                                text: "★"
+                                                color: "#facc15"
+                                                font.pixelSize: 11
+                                            }
+                                            Text {
+                                                text: modelData.album + " (" + modelData.artist + ")"
+                                                color: "#cbd5e1"
+                                                font.pixelSize: 11
+                                            }
                                             Button {
                                                 text: "⋮"
                                                 implicitWidth: 18
                                                 implicitHeight: 18
-                                                background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 9 }
-                                                contentItem: Text { text: "⋮"; color: "#e2e8f0"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                                background: Rectangle {
+                                                    color: parent.hovered ? "#334155" : "transparent"
+                                                    radius: 9
+                                                }
+                                                contentItem: Text {
+                                                    text: "⋮"
+                                                    color: "#e2e8f0"
+                                                    font.pixelSize: 12
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
                                                 onClicked: favAlbumMenu.popup()
                                                 Menu {
                                                     id: favAlbumMenu
-                                                    MenuItem { text: "Add to Queue"; onTriggered: localAudioService.enqueueAlbum(modelData.artist, modelData.album) }
-                                                    MenuItem { text: "Add to Queue & Play"; onTriggered: localAudioService.playAlbumNow(modelData.artist, modelData.album) }
-                                                    MenuItem { text: "Replace Queue & Play"; onTriggered: localAudioService.replaceQueueWithAlbum(modelData.artist, modelData.album) }
-                                                    MenuItem { text: "Add to Playlist..."; onTriggered: root.openAddToPlaylist("album", "", modelData.artist, modelData.album) }
+                                                    MenuItem {
+                                                        text: "Add to Queue"
+                                                        onTriggered: localAudioService.enqueueAlbum(modelData.artist, modelData.album)
+                                                    }
+                                                    MenuItem {
+                                                        text: "Add to Queue & Play"
+                                                        onTriggered: localAudioService.playAlbumNow(modelData.artist, modelData.album)
+                                                    }
+                                                    MenuItem {
+                                                        text: "Replace Queue & Play"
+                                                        onTriggered: localAudioService.replaceQueueWithAlbum(modelData.artist, modelData.album)
+                                                    }
+                                                    MenuItem {
+                                                        text: "Add to Playlist..."
+                                                        onTriggered: root.openAddToPlaylist("album", "", modelData.artist, modelData.album)
+                                                    }
                                                     MenuSeparator {}
-                                                    MenuItem { text: "Unfavourite"; onTriggered: localAudioService.toggleFavoriteAlbum(modelData.artist, modelData.album) }
+                                                    MenuItem {
+                                                        text: "Unfavourite"
+                                                        onTriggered: localAudioService.toggleFavoriteAlbum(modelData.artist, modelData.album)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1324,13 +1534,21 @@ Rectangle {
                                         id: favTracksChipRow
                                         anchors.centerIn: parent
                                         spacing: 6
-                                        Text { text: "★"; color: "#facc15"; font.pixelSize: 11 }
+                                        Text {
+                                            text: "★"
+                                            color: "#facc15"
+                                            font.pixelSize: 11
+                                        }
                                         Text {
                                             text: "Favourites Playlist (" + localAudioService.favoriteTracks.length + ")"
                                             color: "#e9d5ff"
                                             font.pixelSize: 11
                                         }
-                                        Text { text: "→"; color: "#c4b5fd"; font.pixelSize: 11 }
+                                        Text {
+                                            text: "→"
+                                            color: "#c4b5fd"
+                                            font.pixelSize: 11
+                                        }
                                     }
 
                                     MouseArea {
@@ -1349,7 +1567,9 @@ Rectangle {
                             }
                         }
 
-                        Item { Layout.fillHeight: true }
+                        Item {
+                            Layout.fillHeight: true
+                        }
                     }
 
                     // Needs Cleanup ListView
@@ -1365,7 +1585,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -1418,8 +1638,21 @@ Rectangle {
                                 Button {
                                     text: "Apply Fix"
                                     implicitHeight: 28
-                                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; border.color: "#475569"; border.width: 1; radius: 6 }
-                                    contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 10; rightPadding: 10 }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "#1e293b"
+                                        border.color: "#475569"
+                                        border.width: 1
+                                        radius: 6
+                                    }
+                                    contentItem: Text {
+                                        text: parent.text
+                                        color: "#e2e8f0"
+                                        font.pixelSize: 11
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        leftPadding: 10
+                                        rightPadding: 10
+                                    }
                                     onClicked: localAudioService.applyCleanupFix(modelData.filePath, modelData.suggestedArtist, modelData.suggestedAlbum)
                                 }
                             }
@@ -1440,7 +1673,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -1454,7 +1687,9 @@ Rectangle {
                             implicitWidth: 7
                             width: 7
                             padding: 0
-                            background: Rectangle { color: "transparent" }
+                            background: Rectangle {
+                                color: "transparent"
+                            }
                             contentItem: Rectangle {
                                 implicitWidth: 7
                                 radius: 3
@@ -1469,9 +1704,7 @@ Rectangle {
                             height: 58
                             radius: 8
                             property bool isQueueMode: localAudioService.viewMode === "queue"
-                            property bool isCurrent: isQueueMode
-                                                     ? (index === localAudioService.playQueueIndex)
-                                                     : (localAudioService.currentTrackPath === model.filePath)
+                            property bool isCurrent: isQueueMode ? (index === localAudioService.playQueueIndex) : (localAudioService.currentTrackPath === model.filePath)
                             property bool isFav: model.isFavorite || ((localAudioService.favoritesCount >= 0) && localAudioService.isTrackFavorite(model.filePath))
                             color: isCurrent ? "#3b0764" : (trackMouse.containsMouse ? "#1e293b" : "#111827")
                             border.color: isCurrent ? "#a78bfa" : "#1e293b"
@@ -1544,9 +1777,7 @@ Rectangle {
                                         ToolTip.text: model.title || ""
                                     }
                                     Text {
-                                        text: (model.artist || "Unknown Artist")
-                                              + " — " + (model.album || "Unknown Album")
-                                              + (model.genre ? ("  [" + model.genre + "]") : "")
+                                        text: (model.artist || "Unknown Artist") + " — " + (model.album || "Unknown Album") + (model.genre ? ("  [" + model.genre + "]") : "")
                                         color: "#94a3b8"
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
@@ -1559,7 +1790,10 @@ Rectangle {
                                     text: isFav ? "★" : "☆"
                                     implicitWidth: 26
                                     implicitHeight: 26
-                                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 5 }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 5
+                                    }
                                     contentItem: Text {
                                         text: parent.text
                                         color: isFav ? "#facc15" : "#64748b"
@@ -1611,7 +1845,10 @@ Rectangle {
                                     text: "×"
                                     implicitWidth: 26
                                     implicitHeight: 26
-                                    background: Rectangle { color: parent.hovered ? "#7f1d1d" : "transparent"; radius: 5 }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#7f1d1d" : "transparent"
+                                        radius: 5
+                                    }
                                     contentItem: Text {
                                         text: "×"
                                         color: "#fca5a5"
@@ -1627,7 +1864,10 @@ Rectangle {
                                     text: "⋮"
                                     implicitWidth: 26
                                     implicitHeight: 26
-                                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 5 }
+                                    background: Rectangle {
+                                        color: parent.hovered ? "#334155" : "transparent"
+                                        radius: 5
+                                    }
                                     contentItem: Text {
                                         text: "⋮"
                                         color: "#cbd5e1"
@@ -1671,10 +1911,7 @@ Rectangle {
 
                             // Subtle track progress indicator at bottom edge
                             Rectangle {
-                                visible: (model.duration || 0) > 0 && (
-                                             (isCurrent && localAudioService.currentTime > 0.5)
-                                             || (model.lastPosition || 0) > 0.5
-                                         )
+                                visible: (model.duration || 0) > 0 && ((isCurrent && localAudioService.currentTime > 0.5) || (model.lastPosition || 0) > 0.5)
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom

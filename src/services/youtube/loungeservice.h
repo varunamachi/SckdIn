@@ -5,36 +5,44 @@
 #include <QObject>
 #include <QTimer>
 
-class LoungeService : public QObject
-{
+class LoungeService : public QObject {
     Q_OBJECT
 public:
-    explicit LoungeService(const QString &screenId = QString(),
-                           const QString &deviceName = "SckdIn",
-                           QObject *parent = nullptr);
+    explicit LoungeService(const QString& screenId = QString(),
+                           const QString& deviceName = "SckdIn",
+                           QObject* parent = nullptr);
     ~LoungeService() override;
 
-    QString screenId() const { return m_screenId; }
-    QString pairingCode() const { return m_pairingCode; }
+    QString screenId() const {
+        return m_screenId;
+    }
+    QString pairingCode() const {
+        return m_pairingCode;
+    }
 
     void initialize();
     void stop();
     void refreshPairingCode();
-    void registerPairingCode(const QString &codeFromPhone);
+    void registerPairingCode(const QString& codeFromPhone);
     void startChannelListener();
-    void reportState(const QString &videoId, double currentTime, double duration, bool isPlaying);
+    void reportState(const QString& videoId,
+                     double currentTime,
+                     double duration,
+                     bool isPlaying);
 
 signals:
-    void videoReceived(const QString &videoId, double startTime, const QString &listId);
+    void videoReceived(const QString& videoId,
+                       double startTime,
+                       const QString& listId);
     void playRequested();
     void pauseRequested();
     void seekRequested(double seconds);
     void stopRequested();
-    void pairingCodeUpdated(const QString &code);
-    void screenIdUpdated(const QString &screenId);
-    void remoteConnected(const QString &name, const QString &user);
-    void remoteDisconnected(const QString &name);
-    void logMessage(const QString &msg);
+    void pairingCodeUpdated(const QString& code);
+    void screenIdUpdated(const QString& screenId);
+    void remoteConnected(const QString& name, const QString& user);
+    void remoteDisconnected(const QString& name);
+    void logMessage(const QString& msg);
 
 private slots:
     void onListenReadyRead();
@@ -42,24 +50,24 @@ private slots:
     void pollNext();
 
 private:
-    void log(const QString &msg);
+    void log(const QString& msg);
     void ensureScreenId(std::function<void()> onDone, bool forceNew = false);
     void regenerateScreenAndReconnect();
     void fetchPairingCode(std::function<void()> onDone = nullptr);
     void fetchLoungeToken(std::function<void(bool)> onDone = nullptr);
     void doInitialBind();
     void listenForEvents();
-    void parseBindChunks(const QByteArray &text);
-    void processEventItem(const QJsonArray &item);
-    void extractVideoInfo(const QJsonObject &payload,
-                          QString &outVideoId,
-                          double &outStartTime,
-                          QString &outListId) const;
+    void parseBindChunks(const QByteArray& text);
+    void processEventItem(const QJsonArray& item);
+    void extractVideoInfo(const QJsonObject& payload,
+                          QString& outVideoId,
+                          double& outStartTime,
+                          QString& outListId) const;
     void scheduleReconnect(int delayMs);
 
-    QNetworkAccessManager *m_nam = nullptr;
-    QNetworkReply *m_listenReply = nullptr;
-    QTimer *m_reconnectTimer = nullptr;
+    QNetworkAccessManager* m_nam = nullptr;
+    QNetworkReply* m_listenReply = nullptr;
+    QTimer* m_reconnectTimer = nullptr;
 
     QString m_deviceName;
     QString m_screenId;

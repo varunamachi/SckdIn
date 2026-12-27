@@ -53,7 +53,9 @@ Item {
 
             // Click first row and verify playItemRequested fires with PsyChill
             playSpy.clear();
-            tryVerify(function() { return findChild(view, "historyRowMouse_0") !== null; });
+            tryVerify(function () {
+                return findChild(view, "historyRowMouse_0") !== null;
+            });
             var rowMouse = findChild(view, "historyRowMouse_0");
             mouseClick(rowMouse);
             compare(playSpy.count, 1);
@@ -65,7 +67,9 @@ Item {
 
         function test_03_removeAndClearAll() {
             var list = findChild(view, "historyListView");
-            tryVerify(function() { return findChild(view, "removeHistoryBtn_0") !== null; });
+            tryVerify(function () {
+                return findChild(view, "removeHistoryBtn_0") !== null;
+            });
             var rmBtn = findChild(view, "removeHistoryBtn_0");
             mouseClick(rmBtn);
             compare(list.count, 2);

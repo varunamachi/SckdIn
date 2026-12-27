@@ -4,13 +4,11 @@
 #include "../src/core/chromecastservice.h"
 #include "../src/core/thumbnailcache.h"
 
-class TestThumbnailAndCastProtocol : public QObject
-{
+class TestThumbnailAndCastProtocol : public QObject {
     Q_OBJECT
 
 private slots:
-    void thumbnailCacheInsertLookupAndClear()
-    {
+    void thumbnailCacheInsertLookupAndClear() {
         ThumbnailCache cache(4 * 1024 * 1024);
         cache.clear();
 
@@ -32,29 +30,31 @@ private slots:
         QCOMPARE(cache.cacheEpoch(), epochBefore + 1);
     }
 
-    void castV2ProtobufRoundtrip()
-    {
+    void castV2ProtobufRoundtrip() {
         const QString src = QStringLiteral("sender-0");
         const QString dst = QStringLiteral("receiver-0");
-        const QString ns = QStringLiteral("urn:x-cast:com.google.cast.tp.heartbeat");
+        const QString ns = QStringLiteral("urn:x-cast:com.google.cast.tp."
+                                          "heartbeat");
         const QString payload = QStringLiteral("{\"type\":\"PING\"}");
 
-        const QByteArray wire = ChromecastService::encodeCastMessage(src, dst, ns, payload);
+        const QByteArray wire = ChromecastService::encodeCastMessage(
+            src, dst, ns, payload);
         QVERIFY(wire.size() > 4);
         // First 4 bytes are big-endian payload length
         const QByteArray body = wire.mid(4);
 
         QString outSrc, outDst, outNs, outPayload;
-        QVERIFY(ChromecastService::decodeCastMessage(body, outSrc, outDst, outNs, outPayload));
+        QVERIFY(ChromecastService::decodeCastMessage(
+            body, outSrc, outDst, outNs, outPayload));
         QCOMPARE(outSrc, src);
         QCOMPARE(outDst, dst);
         QCOMPARE(outNs, ns);
         QCOMPARE(outPayload, payload);
     }
 
-    void mdnsPtrQueryBuilder()
-    {
-        const QByteArray pkt = ChromecastService::buildMdnsPtrQuery(QStringLiteral("_googlecast._tcp.local"));
+    void mdnsPtrQueryBuilder() {
+        const QByteArray pkt = ChromecastService::buildMdnsPtrQuery(
+            QStringLiteral("_googlecast._tcp.local"));
         QVERIFY(pkt.size() > 12);
         // Standard DNS header: QDCOUNT = 1 at bytes 4..5
         QCOMPARE(static_cast<unsigned char>(pkt[4]), 0);

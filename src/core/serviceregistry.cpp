@@ -7,18 +7,16 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 
-ServiceRegistry::ServiceRegistry(QObject *parent)
-    : QObject(parent)
-{
+ServiceRegistry::ServiceRegistry(QObject* parent)
+    : QObject(parent) {
 }
 
-QString ServiceRegistry::configPath()
-{
+QString ServiceRegistry::configPath() {
     return SckdPaths::deviceConfigPath();
 }
 
-void ServiceRegistry::registerService(ServiceInterface *service, bool defaultEnabled)
-{
+void ServiceRegistry::registerService(ServiceInterface* service,
+                                      bool defaultEnabled) {
     if (!service || m_services.contains(service)) {
         return;
     }
@@ -26,28 +24,38 @@ void ServiceRegistry::registerService(ServiceInterface *service, bool defaultEna
     m_defaults.insert(service->serviceId(), defaultEnabled);
     service->setEnabled(defaultEnabled);
 
-    connect(service, &ServiceInterface::logMessage, this, [this, service](const QString &msg) {
-        appendLog(service->displayName(), msg);
-    });
-    connect(service, &ServiceInterface::playbackStarted, this, [this, service]() {
-        if (m_activeService != service) {
-            m_activeService = service;
-            emit activeServiceChanged(service);
-        }
-        for (ServiceInterface *other : m_services) {
-            if (other != service) {
-                other->pausePlayback();
+    connect(service,
+            &ServiceInterface::logMessage,
+            this,
+            [this, service](const QString& msg) {
+                appendLog(service->displayName(), msg);
+            });
+    connect(
+        service, &ServiceInterface::playbackStarted, this, [this, service]() {
+            if (m_activeService != service) {
+                m_activeService = service;
+                emit activeServiceChanged(service);
             }
-        }
-    });
-    connect(service, &ServiceInterface::enabledChanged, this, &ServiceRegistry::servicesChanged);
-    connect(service, &ServiceInterface::diagnosticsChanged, this, &ServiceRegistry::servicesChanged);
+            for (ServiceInterface* other : m_services) {
+                if (other != service) {
+                    other->pausePlayback();
+                }
+            }
+        });
+    connect(service,
+            &ServiceInterface::enabledChanged,
+            this,
+            &ServiceRegistry::servicesChanged);
+    connect(service,
+            &ServiceInterface::diagnosticsChanged,
+            this,
+            &ServiceRegistry::servicesChanged);
     emit servicesChanged();
 }
 
-void ServiceRegistry::registerServiceGroup(const ServiceGroupInfo &group,
-                                           const QList<ExportedServiceInfo> &exportedServices)
-{
+void ServiceRegistry::registerServiceGroup(
+    const ServiceGroupInfo& group,
+    const QList<ExportedServiceInfo>& exportedServices) {
     ServiceGroupInfo g = group;
     g.serviceIds.clear();
     for (ExportedServiceInfo info : exportedServices) {
@@ -74,10 +82,9 @@ void ServiceRegistry::registerServiceGroup(const ServiceGroupInfo &group,
     emit serviceGroupsChanged();
 }
 
-ServiceInterface *ServiceRegistry::serviceById(const QString &serviceId) const
-{
+ServiceInterface* ServiceRegistry::serviceById(const QString& serviceId) const {
     const QString sid = serviceId.trimmed().toLower();
-    for (ServiceInterface *s : m_services) {
+    for (ServiceInterface* s : m_services) {
         if (s->serviceId().compare(sid, Qt::CaseInsensitive) == 0) {
             return s;
         }
@@ -85,10 +92,9 @@ ServiceInterface *ServiceRegistry::serviceById(const QString &serviceId) const
     return nullptr;
 }
 
-QVariantList ServiceRegistry::services() const
-{
+QVariantList ServiceRegistry::services() const {
     QVariantList out;
-    for (ServiceInterface *s : m_services) {
+    for (ServiceInterface* s : m_services) {
         out.append(QVariantMap{
             {"id", s->serviceId()},
             {"name", s->displayName()},
@@ -103,14 +109,15 @@ QVariantList ServiceRegistry::services() const
     return out;
 }
 
-QVariantList ServiceRegistry::servicesInGroup(const QString &groupId) const
-{
+QVariantList ServiceRegistry::servicesInGroup(const QString& groupId) const {
     QVariantList out;
-    for (const auto &g : m_groups) {
-        if (g.id != groupId) continue;
-        for (const QString &sid : g.serviceIds) {
+    for (const auto& g : m_groups) {
+        if (g.id != groupId)
+            continue;
+        for (const QString& sid : g.serviceIds) {
             const auto it = m_exportedServices.constFind(sid);
-            if (it == m_exportedServices.constEnd()) continue;
+            if (it == m_exportedServices.constEnd())
+                continue;
             out.append(QVariantMap{
                 {"id", it->id},
                 {"groupId", it->groupId},
@@ -126,14 +133,13 @@ QVariantList ServiceRegistry::servicesInGroup(const QString &groupId) const
     return out;
 }
 
-QVariantList ServiceRegistry::serviceGroups() const
-{
+QVariantList ServiceRegistry::serviceGroups() const {
     QVariantList out;
-    for (const auto &g : m_groups) {
+    for (const auto& g : m_groups) {
         const QVariantList children = servicesInGroup(g.id);
         bool anyEnabled = false;
         int enabledCount = 0;
-        for (const QVariant &cv : children) {
+        for (const QVariant& cv : children) {
             if (cv.toMap().value("enabled").toBool()) {
                 anyEnabled = true;
                 ++enabledCount;
@@ -154,10 +160,9 @@ QVariantList ServiceRegistry::serviceGroups() const
     return out;
 }
 
-QVariantList ServiceRegistry::enabledExportedServices() const
-{
+QVariantList ServiceRegistry::enabledExportedServices() const {
     QVariantList out;
-    for (const QString &sid : m_exportedOrder) {
+    for (const QString& sid : m_exportedOrder) {
         const auto it = m_exportedServices.constFind(sid);
         if (it != m_exportedServices.constEnd() && it->enabled) {
             out.append(QVariantMap{
@@ -174,23 +179,22 @@ QVariantList ServiceRegistry::enabledExportedServices() const
     return out;
 }
 
-bool ServiceRegistry::isExportedServiceEnabled(const QString &serviceId) const
-{
+bool ServiceRegistry::isExportedServiceEnabled(const QString& serviceId) const {
     const auto it = m_exportedServices.constFind(serviceId);
     if (it != m_exportedServices.constEnd()) {
         return it->enabled;
     }
-    if (ServiceInterface *s = serviceById(serviceId)) {
+    if (ServiceInterface* s = serviceById(serviceId)) {
         return s->isEnabled();
     }
     return false;
 }
 
-bool ServiceRegistry::isGroupEnabled(const QString &groupId) const
-{
-    for (const auto &g : m_groups) {
-        if (g.id != groupId) continue;
-        for (const QString &sid : g.serviceIds) {
+bool ServiceRegistry::isGroupEnabled(const QString& groupId) const {
+    for (const auto& g : m_groups) {
+        if (g.id != groupId)
+            continue;
+        for (const QString& sid : g.serviceIds) {
             if (m_exportedServices.value(sid).enabled) {
                 return true;
             }
@@ -200,24 +204,22 @@ bool ServiceRegistry::isGroupEnabled(const QString &groupId) const
     return false;
 }
 
-void ServiceRegistry::setConfigStore(ConfigGetter getter, ConfigSetter setter)
-{
+void ServiceRegistry::setConfigStore(ConfigGetter getter, ConfigSetter setter) {
     m_getConfig = std::move(getter);
     m_setConfig = std::move(setter);
 }
 
-void ServiceRegistry::syncLegacyServiceEnabled(const QString &groupId)
-{
-    if (ServiceInterface *s = serviceById(groupId)) {
+void ServiceRegistry::syncLegacyServiceEnabled(const QString& groupId) {
+    if (ServiceInterface* s = serviceById(groupId)) {
         s->setEnabled(isGroupEnabled(groupId));
     }
 }
 
-void ServiceRegistry::loadEnabledStates()
-{
+void ServiceRegistry::loadEnabledStates() {
     QJsonObject enabledMap;
     if (m_getConfig) {
-        const QString raw = m_getConfig(QStringLiteral("enabled_services"), QString());
+        const QString raw = m_getConfig(QStringLiteral("enabled_services"),
+                                        QString());
         if (!raw.isEmpty()) {
             const QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
             if (doc.isObject()) {
@@ -228,12 +230,13 @@ void ServiceRegistry::loadEnabledStates()
 
     // Legacy group-level fallback for AudioAddict ("difm" or "audioaddict")
     const bool hasLegacyAa = enabledMap.contains(QStringLiteral("audioaddict"))
-                             || enabledMap.contains(QStringLiteral("difm"));
+        || enabledMap.contains(QStringLiteral("difm"));
     const bool legacyAaVal = enabledMap.contains(QStringLiteral("audioaddict"))
-                                 ? enabledMap.value(QStringLiteral("audioaddict")).toBool(false)
-                                 : enabledMap.value(QStringLiteral("difm")).toBool(false);
+        ? enabledMap.value(QStringLiteral("audioaddict")).toBool(false)
+        : enabledMap.value(QStringLiteral("difm")).toBool(false);
 
-    for (auto it = m_exportedServices.begin(); it != m_exportedServices.end(); ++it) {
+    for (auto it = m_exportedServices.begin(); it != m_exportedServices.end();
+         ++it) {
         bool enabled = it->defaultEnabled;
         if (enabledMap.contains(it->id)) {
             enabled = enabledMap.value(it->id).toBool(it->defaultEnabled);
@@ -243,13 +246,13 @@ void ServiceRegistry::loadEnabledStates()
         it->enabled = enabled;
     }
 
-    for (ServiceInterface *s : m_services) {
+    for (ServiceInterface* s : m_services) {
         const QString id = s->serviceId();
         if (isGroupEnabled(id)) {
             s->setEnabled(true);
         } else {
             bool hasGroup = false;
-            for (const auto &g : m_groups) {
+            for (const auto& g : m_groups) {
                 if (g.id == id) {
                     hasGroup = true;
                     break;
@@ -259,7 +262,9 @@ void ServiceRegistry::loadEnabledStates()
                 s->setEnabled(false);
             } else {
                 const bool fallback = m_defaults.value(id, false);
-                s->setEnabled(enabledMap.contains(id) ? enabledMap.value(id).toBool(fallback) : fallback);
+                s->setEnabled(enabledMap.contains(id)
+                                  ? enabledMap.value(id).toBool(fallback)
+                                  : fallback);
             }
         }
     }
@@ -267,45 +272,50 @@ void ServiceRegistry::loadEnabledStates()
     emit serviceGroupsChanged();
 }
 
-void ServiceRegistry::saveEnabledStates() const
-{
+void ServiceRegistry::saveEnabledStates() const {
     QJsonObject enabledMap;
-    for (ServiceInterface *s : m_services) {
+    for (ServiceInterface* s : m_services) {
         enabledMap[s->serviceId()] = s->isEnabled();
     }
-    for (auto it = m_exportedServices.constBegin(); it != m_exportedServices.constEnd(); ++it) {
+    for (auto it = m_exportedServices.constBegin();
+         it != m_exportedServices.constEnd();
+         ++it) {
         enabledMap[it.key()] = it.value().enabled;
     }
     if (m_setConfig) {
-        m_setConfig(QStringLiteral("enabled_services"),
-                    QString::fromUtf8(QJsonDocument(enabledMap).toJson(QJsonDocument::Compact)));
+        m_setConfig(
+            QStringLiteral("enabled_services"),
+            QString::fromUtf8(
+                QJsonDocument(enabledMap).toJson(QJsonDocument::Compact)));
     }
 }
 
-void ServiceRegistry::setServiceEnabled(const QString &serviceId, bool enabled)
-{
+void ServiceRegistry::setServiceEnabled(const QString& serviceId,
+                                        bool enabled) {
     if (m_exportedServices.contains(serviceId)) {
         setExportedServiceEnabled(serviceId, enabled);
         return;
     }
-    for (const auto &g : m_groups) {
+    for (const auto& g : m_groups) {
         if (g.id == serviceId) {
             setGroupEnabled(serviceId, enabled);
             return;
         }
     }
-    ServiceInterface *s = serviceById(serviceId);
+    ServiceInterface* s = serviceById(serviceId);
     if (!s || s->isEnabled() == enabled) {
         return;
     }
     s->setEnabled(enabled);
     saveEnabledStates();
-    appendLog(s->displayName(), enabled ? QStringLiteral("Service enabled.") : QStringLiteral("Service disabled."));
+    appendLog(s->displayName(),
+              enabled ? QStringLiteral("Service enabled.")
+                      : QStringLiteral("Service disabled."));
     emit servicesChanged();
 }
 
-void ServiceRegistry::setExportedServiceEnabled(const QString &serviceId, bool enabled)
-{
+void ServiceRegistry::setExportedServiceEnabled(const QString& serviceId,
+                                                bool enabled) {
     auto it = m_exportedServices.find(serviceId);
     if (it == m_exportedServices.end() || it->enabled == enabled) {
         return;
@@ -315,18 +325,20 @@ void ServiceRegistry::setExportedServiceEnabled(const QString &serviceId, bool e
     const QString name = it->displayName;
     syncLegacyServiceEnabled(groupId);
     saveEnabledStates();
-    appendLog(name, enabled ? QStringLiteral("Service enabled.") : QStringLiteral("Service disabled."));
+    appendLog(name,
+              enabled ? QStringLiteral("Service enabled.")
+                      : QStringLiteral("Service disabled."));
     emit exportedServiceEnabledChanged(serviceId, enabled);
     emit serviceGroupsChanged();
     emit servicesChanged();
 }
 
-void ServiceRegistry::setGroupEnabled(const QString &groupId, bool enabled)
-{
+void ServiceRegistry::setGroupEnabled(const QString& groupId, bool enabled) {
     bool changed = false;
-    for (const auto &g : m_groups) {
-        if (g.id != groupId) continue;
-        for (const QString &sid : g.serviceIds) {
+    for (const auto& g : m_groups) {
+        if (g.id != groupId)
+            continue;
+        for (const QString& sid : g.serviceIds) {
             auto it = m_exportedServices.find(sid);
             if (it != m_exportedServices.end() && it->enabled != enabled) {
                 it->enabled = enabled;
@@ -339,24 +351,27 @@ void ServiceRegistry::setGroupEnabled(const QString &groupId, bool enabled)
     syncLegacyServiceEnabled(groupId);
     if (changed) {
         saveEnabledStates();
-        appendLog(groupId, enabled ? QStringLiteral("Service group enabled.") : QStringLiteral("Service group disabled."));
+        appendLog(groupId,
+                  enabled ? QStringLiteral("Service group enabled.")
+                          : QStringLiteral("Service group disabled."));
         emit serviceGroupsChanged();
         emit servicesChanged();
     }
 }
 
-void ServiceRegistry::applyAudioFilter(const QString &af)
-{
-    for (ServiceInterface *s : m_services) {
+void ServiceRegistry::applyAudioFilter(const QString& af) {
+    for (ServiceInterface* s : m_services) {
         if (s) {
             s->setAudioFilter(af);
         }
     }
 }
 
-void ServiceRegistry::appendLog(const QString &serviceTag, const QString &message)
-{
-    const QString line = serviceTag.isEmpty() ? message : QString("[%1] %2").arg(serviceTag, message);
+void ServiceRegistry::appendLog(const QString& serviceTag,
+                                const QString& message) {
+    const QString line = serviceTag.isEmpty()
+        ? message
+        : QString("[%1] %2").arg(serviceTag, message);
     m_logs.append(line);
     if (m_logs.size() > 200) {
         m_logs.removeFirst();

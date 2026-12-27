@@ -11,27 +11,38 @@ Rectangle {
     signal playItemRequested(var item)
 
     function relativeTime(epochSec) {
-        if (!epochSec || epochSec <= 0) return "";
+        if (!epochSec || epochSec <= 0)
+            return "";
         var diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSec);
-        if (diff < 60) return "Just now";
-        if (diff < 3600) return Math.floor(diff / 60) + "m ago";
-        if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
-        if (diff < 86400 * 7) return Math.floor(diff / 86400) + "d ago";
+        if (diff < 60)
+            return "Just now";
+        if (diff < 3600)
+            return Math.floor(diff / 60) + "m ago";
+        if (diff < 86400)
+            return Math.floor(diff / 3600) + "h ago";
+        if (diff < 86400 * 7)
+            return Math.floor(diff / 86400) + "d ago";
         var d = new Date(epochSec * 1000);
         return d.toLocaleDateString();
     }
 
     function serviceLabel(sid) {
-        if (sid === "youtube") return "YouTube";
-        if (sid === "difm") return "AudioAddict";
-        if (sid === "localaudio") return "Local Audio";
+        if (sid === "youtube")
+            return "YouTube";
+        if (sid === "difm")
+            return "AudioAddict";
+        if (sid === "localaudio")
+            return "Local Audio";
         return sid || "";
     }
 
     function serviceColor(sid) {
-        if (sid === "youtube") return "#ef4444";
-        if (sid === "difm") return "#2dd4bf";
-        if (sid === "localaudio") return "#a78bfa";
+        if (sid === "youtube")
+            return "#ef4444";
+        if (sid === "difm")
+            return "#2dd4bf";
+        if (sid === "localaudio")
+            return "#a78bfa";
         return "#94a3b8";
     }
 
@@ -78,15 +89,29 @@ Rectangle {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 // Service filter chips
                 Repeater {
                     model: [
-                        { id: "all", label: "All" },
-                        { id: "youtube", label: "YouTube" },
-                        { id: "difm", label: "AudioAddict" },
-                        { id: "localaudio", label: "Local Audio" }
+                        {
+                            id: "all",
+                            label: "All"
+                        },
+                        {
+                            id: "youtube",
+                            label: "YouTube"
+                        },
+                        {
+                            id: "difm",
+                            label: "AudioAddict"
+                        },
+                        {
+                            id: "localaudio",
+                            label: "Local Audio"
+                        }
                     ]
                     delegate: Button {
                         objectName: "filterBtn_" + modelData.id
@@ -189,7 +214,7 @@ Rectangle {
                 maximumFlickVelocity: 6000
                 WheelHandler {
                     target: histList
-                    onWheel: function(event) {
+                    onWheel: function (event) {
                         var maxY = Math.max(0, histList.contentHeight - histList.height);
                         histList.contentY = Math.max(0, Math.min(maxY, histList.contentY - event.angleDelta.y * 2.2));
                         event.accepted = true;
@@ -200,7 +225,9 @@ Rectangle {
                     implicitWidth: 7
                     width: 7
                     padding: 0
-                    background: Rectangle { color: "transparent" }
+                    background: Rectangle {
+                        color: "transparent"
+                    }
                     contentItem: Rectangle {
                         implicitWidth: 7
                         radius: 3
@@ -311,7 +338,10 @@ Rectangle {
                             text: "×"
                             implicitWidth: 26
                             implicitHeight: 26
-                            background: Rectangle { color: parent.hovered ? "#7f1d1d" : "transparent"; radius: 5 }
+                            background: Rectangle {
+                                color: parent.hovered ? "#7f1d1d" : "transparent"
+                                radius: 5
+                            }
                             contentItem: Text {
                                 text: "×"
                                 color: parent.hovered ? "#fecaca" : "#64748b"

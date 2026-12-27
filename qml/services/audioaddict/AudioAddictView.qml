@@ -12,20 +12,30 @@ Rectangle {
 
     property color accentColor: {
         var nk = audioAddictService.activeNetworkKey;
-        if (nk === "classicalradio") return "#facc15";
-        if (nk === "radiotunes") return "#60a5fa";
-        if (nk === "rockradio") return "#ef4444";
-        if (nk === "jazzradio") return "#fb923c";
-        if (nk === "zenradio") return "#2dd4bf";
+        if (nk === "classicalradio")
+            return "#facc15";
+        if (nk === "radiotunes")
+            return "#60a5fa";
+        if (nk === "rockradio")
+            return "#ef4444";
+        if (nk === "jazzradio")
+            return "#fb923c";
+        if (nk === "zenradio")
+            return "#2dd4bf";
         return "#38bdf8";
     }
     property color accentBg: {
         var nk = audioAddictService.activeNetworkKey;
-        if (nk === "classicalradio") return "#3b2f0b";
-        if (nk === "radiotunes") return "#102a56";
-        if (nk === "rockradio") return "#450a0a";
-        if (nk === "jazzradio") return "#3d1e07";
-        if (nk === "zenradio") return "#0b3b39";
+        if (nk === "classicalradio")
+            return "#3b2f0b";
+        if (nk === "radiotunes")
+            return "#102a56";
+        if (nk === "rockradio")
+            return "#450a0a";
+        if (nk === "jazzradio")
+            return "#3d1e07";
+        if (nk === "zenradio")
+            return "#0b3b39";
         return "#0b3a66";
     }
 
@@ -102,7 +112,8 @@ Rectangle {
                             radius: 6
                         }
                         onAccepted: {
-                            if (text.trim().length > 0) audioAddictService.setListenKey(text);
+                            if (text.trim().length > 0)
+                                audioAddictService.setListenKey(text);
                         }
                     }
 
@@ -113,8 +124,17 @@ Rectangle {
                         implicitHeight: 36
                         leftPadding: 10
                         rightPadding: 10
-                        background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
-                        contentItem: Text { text: parent.text; color: "#cbd5e1"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle {
+                            color: parent.hovered ? "#334155" : "#1e293b"
+                            radius: 6
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: "#cbd5e1"
+                            font.pixelSize: 12
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                 }
 
@@ -187,11 +207,7 @@ Rectangle {
                 }
 
                 Text {
-                    text: audioAddictService.viewMode === "favorites"
-                          ? "Followed"
-                          : (audioAddictService.viewMode === "liked_tracks"
-                             ? "Liked Tracks"
-                             : audioAddictService.activeNetworkName)
+                    text: audioAddictService.viewMode === "favorites" ? "Followed" : (audioAddictService.viewMode === "liked_tracks" ? "Liked Tracks" : audioAddictService.activeNetworkName)
                     color: "#f8fafc"
                     font.pixelSize: 16
                     font.bold: true
@@ -216,7 +232,9 @@ Rectangle {
                     onTextChanged: audioAddictService.setSearchFilter(text)
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 Button {
                     text: audioAddictService.loading ? "..." : "↻"
@@ -225,8 +243,17 @@ Rectangle {
                     implicitHeight: 32
                     ToolTip.visible: hovered
                     ToolTip.text: "Refresh channels for " + audioAddictService.activeNetworkName
-                    background: Rectangle { color: parent.hovered ? "#334155" : "#1e293b"; radius: 6 }
-                    contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "#1e293b"
+                        radius: 6
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#e2e8f0"
+                        font.pixelSize: 14
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: audioAddictService.refreshChannels()
                 }
             }
@@ -250,7 +277,11 @@ Rectangle {
             }
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#1e293b" }
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: "#1e293b"
+        }
 
         // Main Area: Networks Sidebar | Categories Sidebar | Channels / Liked Tracks
         RowLayout {
@@ -295,7 +326,11 @@ Rectangle {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 8
                             spacing: 8
-                            Text { text: "★"; color: "#facc15"; font.pixelSize: 13 }
+                            Text {
+                                text: "★"
+                                color: "#facc15"
+                                font.pixelSize: 13
+                            }
                             Text {
                                 text: "Followed"
                                 color: favNavItem.isActive ? "#fef08a" : "#e2e8f0"
@@ -336,7 +371,11 @@ Rectangle {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 8
                             spacing: 8
-                            Text { text: "♥"; color: "#fb7185"; font.pixelSize: 13 }
+                            Text {
+                                text: "♥"
+                                color: "#fb7185"
+                                font.pixelSize: 13
+                            }
                             Text {
                                 text: "Liked Tracks"
                                 color: likedNavItem.isActive ? "#fecdd3" : "#e2e8f0"
@@ -380,7 +419,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -397,7 +436,8 @@ Rectangle {
                         property real dragPointerY: 0
 
                         function updateDragTarget() {
-                            if (dragNetworkKey.length === 0) return;
+                            if (dragNetworkKey.length === 0)
+                                return;
                             var cy = Math.max(0, Math.min(networksList.contentHeight - 1, networksList.contentY + dragPointerY));
                             var idx = networksList.indexAt(10, cy);
                             if (idx >= 0 && idx < networksList.count) {
@@ -431,8 +471,20 @@ Rectangle {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 spacing: 6
-                                Text { text: "⋮⋮"; color: "#7dd3fc"; font.pixelSize: 12; font.bold: true }
-                                Text { text: networksList.dragNetworkName; color: "#f8fafc"; font.pixelSize: 12; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text {
+                                    text: "⋮⋮"
+                                    color: "#7dd3fc"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: networksList.dragNetworkName
+                                    color: "#f8fafc"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
                             }
                         }
 
@@ -443,9 +495,7 @@ Rectangle {
                             property bool isActive: audioAddictService.viewMode === "station" && audioAddictService.activeNetworkKey === modelData.key
                             property bool isPlayingNet: audioAddictService.isPlaying && audioAddictService.currentChannelNetworkKey === modelData.key
                             property bool isDraggingThis: networksList.dragNetworkKey === modelData.key
-                            property bool isDropTarget: networksList.dragNetworkKey.length > 0
-                                                        && networksList.dragTargetIndex === index
-                                                        && networksList.dragFromIndex !== index
+                            property bool isDropTarget: networksList.dragNetworkKey.length > 0 && networksList.dragTargetIndex === index && networksList.dragFromIndex !== index
                             opacity: isDraggingThis ? 0.35 : 1.0
                             color: isActive ? "#0c4a6e" : (netMouse.containsMouse || netDragMouse.containsMouse ? "#1e293b" : "transparent")
                             border.color: isDropTarget ? "#38bdf8" : (isActive ? "#38bdf8" : "transparent")
@@ -484,7 +534,7 @@ Rectangle {
                                         hoverEnabled: true
                                         preventStealing: true
                                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        onPressed: function(mouse) {
+                                        onPressed: function (mouse) {
                                             networksList.dragNetworkKey = modelData.key;
                                             networksList.dragNetworkName = modelData.name || "";
                                             networksList.dragFromIndex = index;
@@ -492,8 +542,9 @@ Rectangle {
                                             var pt = mapToItem(networksList, mouse.x, mouse.y);
                                             networksList.dragPointerY = pt.y;
                                         }
-                                        onPositionChanged: function(mouse) {
-                                            if (!pressed) return;
+                                        onPositionChanged: function (mouse) {
+                                            if (!pressed)
+                                                return;
                                             var pt = mapToItem(networksList, mouse.x, mouse.y);
                                             networksList.dragPointerY = pt.y;
                                             networksList.updateDragTarget();
@@ -542,7 +593,12 @@ Rectangle {
                 }
             }
 
-            Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#1e293b"; visible: false }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: "#1e293b"
+                visible: false
+            }
 
             // ---- Categories Sidebar (includes service-level Followed & Liked Tracks) ----
             Rectangle {
@@ -576,7 +632,7 @@ Rectangle {
                         maximumFlickVelocity: 6000
                         WheelHandler {
                             target: parent
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var lv = parent;
                                 var maxY = Math.max(0, lv.contentHeight - lv.height);
                                 var delta = event.angleDelta.y * 2.2;
@@ -588,16 +644,20 @@ Rectangle {
                         WheelHandler {
                             target: null
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            onWheel: function(event) {
+                            onWheel: function (event) {
                                 var maxY = Math.max(0, categoriesList.contentHeight - categoriesList.height);
-                                if (maxY <= 0) return;
+                                if (maxY <= 0)
+                                    return;
                                 var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 90.0;
                                 categoriesList.contentY = Math.max(0, Math.min(maxY, categoriesList.contentY - dy));
                                 event.accepted = true;
                             }
                         }
 
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                            width: 6
+                        }
 
                         delegate: Rectangle {
                             width: categoriesList.width - 6
@@ -654,7 +714,11 @@ Rectangle {
                 }
             }
 
-            Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: "#1e293b" }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: "#1e293b"
+            }
 
             // ---- Liked Tracks View ----
             Item {
@@ -729,9 +793,12 @@ Rectangle {
                                 Text {
                                     text: {
                                         var parts = [];
-                                        if ((modelData.artist || "").length > 0) parts.push(modelData.artist);
-                                        if ((modelData.channelName || "").length > 0) parts.push(modelData.channelName);
-                                        if ((modelData.networkName || "").length > 0) parts.push(modelData.networkName);
+                                        if ((modelData.artist || "").length > 0)
+                                            parts.push(modelData.artist);
+                                        if ((modelData.channelName || "").length > 0)
+                                            parts.push(modelData.channelName);
+                                        if ((modelData.networkName || "").length > 0)
+                                            parts.push(modelData.networkName);
                                         return parts.join(" • ");
                                     }
                                     color: "#94a3b8"
@@ -747,8 +814,17 @@ Rectangle {
                                 implicitHeight: 26
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Remove from Liked Tracks"
-                                background: Rectangle { color: parent.hovered ? "#7f1d1d" : "#1e293b"; radius: 6 }
-                                contentItem: Text { text: parent.text; color: "#fca5a5"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                background: Rectangle {
+                                    color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                    radius: 6
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#fca5a5"
+                                    font.pixelSize: 14
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                                 onClicked: audioAddictService.removeLikedTrack(modelData.trackKey)
                             }
                         }
@@ -856,8 +932,7 @@ Rectangle {
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 74
                                             radius: 10
-                                            property bool isCurrent: audioAddictService.currentChannelNetworkKey === stationSection.sectionNetKey
-                                                                     && audioAddictService.currentChannelKey === modelData.key
+                                            property bool isCurrent: audioAddictService.currentChannelNetworkKey === stationSection.sectionNetKey && audioAddictService.currentChannelKey === modelData.key
                                             color: isCurrent ? root.accentBg : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#1e293b" : "#111827")
                                             border.color: isCurrent ? root.accentColor : (gfMouse.containsMouse || gfUnstarBtn.hovered ? "#475569" : "#1e293b")
                                             border.width: 1
@@ -974,9 +1049,7 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     visible: !audioAddictService.loading && audioAddictService.channels.length === 0
-                    text: audioAddictService.viewMode === "favorites"
-                          ? "No followed channels yet across any station. Click ☆ on any channel to follow it locally."
-                          : "No channels loaded. Click ↻ to fetch from api.audioaddict.com."
+                    text: audioAddictService.viewMode === "favorites" ? "No followed channels yet across any station. Click ☆ on any channel to follow it locally." : "No channels loaded. Click ↻ to fetch from api.audioaddict.com."
                     color: "#64748b"
                     font.pixelSize: 13
                 }
@@ -999,7 +1072,8 @@ Rectangle {
                     property real dragPointerY: 0
 
                     function updateDragTarget() {
-                        if (dragChannelKey.length === 0) return;
+                        if (dragChannelKey.length === 0)
+                            return;
                         var cx = Math.max(0, Math.min(channelsGrid.width - 1, dragPointerX));
                         var cy = Math.max(0, Math.min(channelsGrid.contentHeight - 1, channelsGrid.contentY + dragPointerY));
                         var idx = channelsGrid.indexAt(cx, cy);
@@ -1026,7 +1100,8 @@ Rectangle {
                         onTriggered: {
                             var edgeZone = 44;
                             var maxScroll = Math.max(0, channelsGrid.contentHeight - channelsGrid.height);
-                            if (maxScroll <= 0) return;
+                            if (maxScroll <= 0)
+                                return;
                             var y = channelsGrid.dragPointerY;
                             if (y < edgeZone) {
                                 var factorTop = Math.min(1.0, (edgeZone - y) / edgeZone);
@@ -1077,27 +1152,28 @@ Rectangle {
                     WheelHandler {
                         target: null
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                        onWheel: function(event) {
+                        onWheel: function (event) {
                             var maxY = Math.max(0, channelsGrid.contentHeight - channelsGrid.height);
-                            if (maxY <= 0) return;
+                            if (maxY <= 0)
+                                return;
                             var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 130.0;
                             channelsGrid.contentY = Math.max(0, Math.min(maxY, channelsGrid.contentY - dy));
                             event.accepted = true;
                         }
                     }
 
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 8 }
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 8
+                    }
 
                     delegate: Item {
                         width: channelsGrid.cellWidth
                         height: channelsGrid.cellHeight
 
-                        property bool isCurrent: audioAddictService.currentChannelNetworkKey === (modelData.networkKey || audioAddictService.activeNetworkKey)
-                                                 && audioAddictService.currentChannelKey === modelData.key
+                        property bool isCurrent: audioAddictService.currentChannelNetworkKey === (modelData.networkKey || audioAddictService.activeNetworkKey) && audioAddictService.currentChannelKey === modelData.key
                         property bool isDraggingThis: channelsGrid.dragChannelKey === modelData.key
-                        property bool isDropTarget: channelsGrid.dragChannelKey.length > 0
-                                                    && channelsGrid.dragTargetIndex === index
-                                                    && channelsGrid.dragFromIndex !== index
+                        property bool isDropTarget: channelsGrid.dragChannelKey.length > 0 && channelsGrid.dragTargetIndex === index && channelsGrid.dragFromIndex !== index
                         property bool isFollowed: {
                             var _dep = audioAddictService.totalFavoritesCount;
                             return audioAddictService.isScopedChannelFollowed(modelData.networkKey || audioAddictService.activeNetworkKey, modelData.id);
@@ -1147,7 +1223,7 @@ Rectangle {
                                         hoverEnabled: true
                                         preventStealing: true
                                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        onPressed: function(mouse) {
+                                        onPressed: function (mouse) {
                                             channelsGrid.dragChannelKey = modelData.key;
                                             channelsGrid.dragChannelName = modelData.name || "";
                                             channelsGrid.dragFromIndex = index;
@@ -1156,8 +1232,9 @@ Rectangle {
                                             channelsGrid.dragPointerX = pt.x;
                                             channelsGrid.dragPointerY = pt.y;
                                         }
-                                        onPositionChanged: function(mouse) {
-                                            if (!pressed) return;
+                                        onPositionChanged: function (mouse) {
+                                            if (!pressed)
+                                                return;
                                             var pt = mapToItem(channelsGrid, mouse.x, mouse.y);
                                             channelsGrid.dragPointerX = pt.x;
                                             channelsGrid.dragPointerY = pt.y;
@@ -1204,9 +1281,7 @@ Rectangle {
                                         Layout.fillWidth: true
                                     }
                                     Text {
-                                        text: audioAddictService.viewMode === "favorites" && (modelData.networkName || "").length > 0
-                                              ? (modelData.networkName + (modelData.description ? (" • " + modelData.description) : ""))
-                                              : (modelData.description || "")
+                                        text: audioAddictService.viewMode === "favorites" && (modelData.networkName || "").length > 0 ? (modelData.networkName + (modelData.description ? (" • " + modelData.description) : "")) : (modelData.description || "")
                                         color: "#94a3b8"
                                         font.pixelSize: 10
                                         maximumLineCount: 2

@@ -29,12 +29,14 @@ Dialog {
 
     function addTagsFromInput() {
         var raw = newTagField.text.trim();
-        if (raw.length === 0) return;
+        if (raw.length === 0)
+            return;
         var parts = raw.split(",");
         var updated = currentTags.slice();
         for (var i = 0; i < parts.length; i++) {
             var t = parts[i].trim();
-            if (t.length === 0) continue;
+            if (t.length === 0)
+                continue;
             var exists = false;
             for (var j = 0; j < updated.length; j++) {
                 if (updated[j].toLowerCase() === t.toLowerCase()) {
@@ -357,7 +359,9 @@ Dialog {
             }
         }
 
-        Item { Layout.fillHeight: true }
+        Item {
+            Layout.fillHeight: true
+        }
 
         // Footer buttons
         RowLayout {
@@ -388,7 +392,9 @@ Dialog {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
 
             Button {
                 text: "Cancel"

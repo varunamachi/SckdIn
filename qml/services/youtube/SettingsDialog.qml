@@ -30,7 +30,8 @@ Dialog {
         nameFilters: ["SQLite databases (*.db *.sqlite *.sqlite3)", "All files (*)"]
         onAccepted: {
             var p = selectedFile.toString();
-            if (p.indexOf("file://") === 0) p = p.substring(7);
+            if (p.indexOf("file://") === 0)
+                p = p.substring(7);
             dbPathField.text = p;
         }
     }
@@ -302,11 +303,15 @@ Dialog {
             Layout.fillWidth: true
         }
 
-        Item { Layout.fillHeight: true }
+        Item {
+            Layout.fillHeight: true
+        }
 
         RowLayout {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             Button {
                 text: "Close"
                 implicitHeight: 32

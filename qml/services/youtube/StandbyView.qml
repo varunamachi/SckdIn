@@ -8,8 +8,14 @@ Item {
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0f172a" }
-            GradientStop { position: 1.0; color: "#020617" }
+            GradientStop {
+                position: 0.0
+                color: "#0f172a"
+            }
+            GradientStop {
+                position: 1.0
+                color: "#020617"
+            }
         }
     }
 
@@ -35,8 +41,16 @@ Item {
 
                 SequentialAnimation on scale {
                     loops: Animation.Infinite
-                    NumberAnimation { to: 1.32; duration: 1800; easing.type: Easing.InOutQuad }
-                    NumberAnimation { to: 1.0; duration: 1800; easing.type: Easing.InOutQuad }
+                    NumberAnimation {
+                        to: 1.32
+                        duration: 1800
+                        easing.type: Easing.InOutQuad
+                    }
+                    NumberAnimation {
+                        to: 1.0
+                        duration: 1800
+                        easing.type: Easing.InOutQuad
+                    }
                 }
             }
 
@@ -88,7 +102,9 @@ Item {
             }
         }
 
-        Item { height: 6 }
+        Item {
+            height: 6
+        }
 
         // Standby prompt
         Text {

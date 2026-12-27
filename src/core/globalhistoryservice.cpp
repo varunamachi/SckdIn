@@ -3,16 +3,14 @@
 
 #include <QDateTime>
 
-GlobalHistoryService::GlobalHistoryService(QObject *parent)
+GlobalHistoryService::GlobalHistoryService(QObject* parent)
     : QObject(parent)
     , m_model(new GlobalHistoryModel(this))
-    , m_filteredModel(new GlobalHistoryFilterModel(this))
-{
+    , m_filteredModel(new GlobalHistoryFilterModel(this)) {
     m_filteredModel->setSourceModel(m_model);
 }
 
-void GlobalHistoryService::setDatabase(FollowedChannelsDb *db)
-{
+void GlobalHistoryService::setDatabase(FollowedChannelsDb* db) {
     m_db = db;
     refresh();
     m_backStack.clear();
@@ -22,8 +20,7 @@ void GlobalHistoryService::setDatabase(FollowedChannelsDb *db)
     emit historyChanged();
 }
 
-void GlobalHistoryService::refresh()
-{
+void GlobalHistoryService::refresh() {
     if (!m_db) {
         m_items.clear();
     } else {
@@ -33,21 +30,28 @@ void GlobalHistoryService::refresh()
     emit historyChanged();
 }
 
-void GlobalHistoryService::record(const QString &serviceId, const QString &itemKey,
-                                  const QString &title, const QString &subtitle,
-                                  const QString &thumbnailUrl, const QString &metaJson)
-{
+void GlobalHistoryService::record(const QString& serviceId,
+                                  const QString& itemKey,
+                                  const QString& title,
+                                  const QString& subtitle,
+                                  const QString& thumbnailUrl,
+                                  const QString& metaJson) {
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
     if (!m_db || sid.isEmpty() || key.isEmpty()) {
         return;
     }
-    m_db->recordGlobalHistory(sid, key, title, subtitle, thumbnailUrl, metaJson);
+    m_db->recordGlobalHistory(
+        sid, key, title, subtitle, thumbnailUrl, metaJson);
 
     const qint64 now = QDateTime::currentSecsSinceEpoch();
-    HistoryRecord rec{sid, key, title.trimmed(), subtitle.trimmed(),
+    HistoryRecord rec{sid,
+                      key,
+                      title.trimmed(),
+                      subtitle.trimmed(),
                       thumbnailUrl.trimmed(),
-                      metaJson.isEmpty() ? QStringLiteral("{}") : metaJson, now};
+                      metaJson.isEmpty() ? QStringLiteral("{}") : metaJson,
+                      now};
     const QVariantMap recMap = rec.toVariantMap();
 
     const QString fullKey = sid + QLatin1Char(':') + key;
@@ -83,9 +87,10 @@ void GlobalHistoryService::record(const QString &serviceId, const QString &itemK
     emit historyChanged();
 }
 
-QVariantMap GlobalHistoryService::itemProgress(const QString &serviceId, const QString &itemKey) const
-{
-    if (!m_db) return {};
+QVariantMap GlobalHistoryService::itemProgress(const QString& serviceId,
+                                               const QString& itemKey) const {
+    if (!m_db)
+        return {};
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
     if (sid == QLatin1String("localaudio")) {
@@ -97,8 +102,7 @@ QVariantMap GlobalHistoryService::itemProgress(const QString &serviceId, const Q
     return {};
 }
 
-QVariantMap GlobalHistoryService::goBack()
-{
+QVariantMap GlobalHistoryService::goBack() {
     if (m_backStack.size() < 2) {
         return {};
     }
@@ -106,15 +110,15 @@ QVariantMap GlobalHistoryService::goBack()
     const QVariantMap target = m_backStack.last().toMap();
     m_navigatingBack = true;
     m_suppressKey = target.value(QStringLiteral("serviceId")).toString()
-                    + QLatin1Char(':')
-                    + target.value(QStringLiteral("itemKey")).toString();
+        + QLatin1Char(':') + target.value(QStringLiteral("itemKey")).toString();
     emit historyChanged();
     return target;
 }
 
-void GlobalHistoryService::removeItem(const QString &serviceId, const QString &itemKey)
-{
-    if (!m_db) return;
+void GlobalHistoryService::removeItem(const QString& serviceId,
+                                      const QString& itemKey) {
+    if (!m_db)
+        return;
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
     m_db->removeGlobalHistoryItem(sid, key);
@@ -136,9 +140,9 @@ void GlobalHistoryService::removeItem(const QString &serviceId, const QString &i
     emit historyChanged();
 }
 
-void GlobalHistoryService::clearAll()
-{
-    if (!m_db) return;
+void GlobalHistoryService::clearAll() {
+    if (!m_db)
+        return;
     m_db->clearGlobalHistory();
     m_model->clear();
     m_items.clear();

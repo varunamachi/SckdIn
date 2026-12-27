@@ -18,7 +18,7 @@ Item {
     property bool captionMenuOpen: false
     property bool isFullscreen: false
 
-    signal toggleFullscreenRequested()
+    signal toggleFullscreenRequested
 
     Timer {
         id: castToastTimer
@@ -29,7 +29,8 @@ Item {
 
     function chapterAt(seconds) {
         var list = playerController.chapters;
-        if (!list || list.length === 0) return "";
+        if (!list || list.length === 0)
+            return "";
         var title = "";
         for (var i = 0; i < list.length; i++) {
             if (seconds >= list[i].startTime) {
@@ -42,7 +43,8 @@ Item {
     }
 
     function formatTime(totalSeconds) {
-        if (!totalSeconds || isNaN(totalSeconds) || totalSeconds < 0) return "00:00";
+        if (!totalSeconds || isNaN(totalSeconds) || totalSeconds < 0)
+            return "00:00";
         var sec = Math.floor(totalSeconds % 60);
         var min = Math.floor((totalSeconds / 60) % 60);
         var hrs = Math.floor(totalSeconds / 3600);
@@ -84,21 +86,21 @@ Item {
         visible: !playerController.tvCastMode && mpvAvailable && !chromecastService.castingYouTube
         audioFilter: equalizerController.filterString
 
-        onPlaybackStateChanged: function(isPlay, cur, dur) {
+        onPlaybackStateChanged: function (isPlay, cur, dur) {
             if (!root.isSeeking) {
                 playerController.updatePlaybackState(isPlay, cur, dur);
             }
         }
-        onQualityInfoChanged: function(current, available) {
+        onQualityInfoChanged: function (current, available) {
             playerController.updateQualityInfo(current || "auto", available || []);
         }
-        onCaptionInfoChanged: function(current, available) {
+        onCaptionInfoChanged: function (current, available) {
             playerController.updateCaptionInfo(current || "off", available || []);
         }
         onVideoEnded: {
             playerController.stopCast();
         }
-        onErrorOccurred: function(msg) {
+        onErrorOccurred: function (msg) {
             playerController.logFromQml("mpv: " + msg);
             playerController.setStatus(msg);
             root.errorMessage = msg;
@@ -130,9 +132,7 @@ Item {
 
                 Image {
                     anchors.fill: parent
-                    source: playerController.videoId.length > 0
-                            ? ("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg")
-                            : ""
+                    source: playerController.videoId.length > 0 ? ("https://i.ytimg.com/vi/" + playerController.videoId + "/hqdefault.jpg") : ""
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
@@ -163,8 +163,20 @@ Item {
                 implicitHeight: 32
                 leftPadding: 18
                 rightPadding: 18
-                background: Rectangle { color: parent.hovered ? "#991b1b" : "#7f1d1d"; border.color: "#ef4444"; border.width: 1; radius: 8 }
-                contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle {
+                    color: parent.hovered ? "#991b1b" : "#7f1d1d"
+                    border.color: "#ef4444"
+                    border.width: 1
+                    radius: 8
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#fecaca"
+                    font.pixelSize: 12
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: chromecastService.disconnectFromDevice()
             }
         }
@@ -180,9 +192,7 @@ Item {
             width: Math.min(parent.width - 64, 520)
             spacing: 10
             Text {
-                text: playerController.tvCastMode
-                      ? "Waiting for video..."
-                      : "libmpv playback backend not compiled in"
+                text: playerController.tvCastMode ? "Waiting for video..." : "libmpv playback backend not compiled in"
                 color: "#f8fafc"
                 font.pixelSize: 18
                 font.bold: true
@@ -191,9 +201,7 @@ Item {
                 wrapMode: Text.WordWrap
             }
             Text {
-                text: playerController.tvCastMode
-                      ? "Select a video from your channels or search to start playback."
-                      : "Install libmpv development headers (Fedora: sudo dnf install mpv-devel, Debian/Ubuntu: sudo apt install libmpv-dev) and rebuild SckdIn."
+                text: playerController.tvCastMode ? "Select a video from your channels or search to start playback." : "Install libmpv development headers (Fedora: sudo dnf install mpv-devel, Debian/Ubuntu: sudo apt install libmpv-dev) and rebuild SckdIn."
                 color: "#94a3b8"
                 font.pixelSize: 13
                 horizontalAlignment: Text.AlignHCenter
@@ -249,14 +257,9 @@ Item {
             root.qualityMenuOpen = false;
             root.captionMenuOpen = false;
             root.castToastVisible = playerController.isRemoteCast;
-            if (root.castToastVisible) castToastTimer.restart();
-            mpvPlayer.loadVideo(
-                videoId,
-                startTime,
-                playerController.selectedQuality,
-                playerController.selectedCaption,
-                playerController.cookiesFilePath
-            );
+            if (root.castToastVisible)
+                castToastTimer.restart();
+            mpvPlayer.loadVideo(videoId, startTime, playerController.selectedQuality, playerController.selectedCaption, playerController.cookiesFilePath);
             root.showOsdTemporarily();
         }
 
@@ -300,7 +303,8 @@ Item {
             root.qualityMenuOpen = false;
             root.captionMenuOpen = false;
             root.castToastVisible = playerController.isRemoteCast;
-            if (root.castToastVisible) castToastTimer.restart();
+            if (root.castToastVisible)
+                castToastTimer.restart();
             mpvPlayer.pause();
             playerController.logFromQml("TV Leanback launch ignored (WebView removed): " + url);
             root.showOsdTemporarily();
@@ -321,11 +325,21 @@ Item {
         anchors.right: parent.right
         height: 70
         opacity: root.osdVisible ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 250
+            }
+        }
 
         gradient: Gradient {
-            GradientStop { position: 0.0; color: "#d0000000" }
-            GradientStop { position: 1.0; color: "#00000000" }
+            GradientStop {
+                position: 0.0
+                color: "#d0000000"
+            }
+            GradientStop {
+                position: 1.0
+                color: "#00000000"
+            }
         }
 
         RowLayout {
@@ -376,9 +390,7 @@ Item {
                 Text {
                     id: watchedBadgeTxt
                     anchors.centerIn: parent
-                    text: playerController.currentVideoWatchedPercent >= 90
-                          ? "✓ Watched"
-                          : ("Watched " + playerController.currentVideoWatchedPercent + "%")
+                    text: playerController.currentVideoWatchedPercent >= 90 ? "✓ Watched" : ("Watched " + playerController.currentVideoWatchedPercent + "%")
                     color: playerController.currentVideoWatchedPercent >= 90 ? "#6ee7b7" : "#cbd5e1"
                     font.pixelSize: 11
                     font.bold: true
@@ -456,8 +468,17 @@ Item {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.qualityMenuOpen = false
                 }
             }
@@ -552,8 +573,17 @@ Item {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.captionMenuOpen = false
                 }
             }
@@ -649,8 +679,17 @@ Item {
                     text: "✕"
                     implicitWidth: 26
                     implicitHeight: 26
-                    background: Rectangle { color: parent.hovered ? "#334155" : "transparent"; radius: 13 }
-                    contentItem: Text { text: parent.text; color: "#94a3b8"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle {
+                        color: parent.hovered ? "#334155" : "transparent"
+                        radius: 13
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
                     onClicked: root.chapterMenuOpen = false
                 }
             }
@@ -735,7 +774,10 @@ Item {
 
             RowLayout {
                 spacing: 10
-                Text { text: "⚠️"; font.pixelSize: 22 }
+                Text {
+                    text: "⚠️"
+                    font.pixelSize: 22
+                }
                 Text {
                     text: "Playback Unavailable"
                     color: "#f87171"
