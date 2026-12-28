@@ -1,22 +1,7 @@
 #include "resourcemonitor.h"
 
-#include <QDir>
-#include <QFile>
 #include <QThread>
 #include <QtGlobal>
-
-#if defined(Q_OS_LINUX)
-    #include <unistd.h>
-#elif defined(Q_OS_WIN)
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
-    #include <psapi.h>
-    #include <windows.h>
-#elif defined(Q_OS_MACOS)
-    #include <mach/mach.h>
-    #include <sys/resource.h>
-#endif
 
 namespace {
 constexpr const char* kConfigKey = "show_resource_usage";
@@ -24,10 +9,19 @@ constexpr int kSampleIntervalMs = 2000;
 } // namespace
 
 ResourceMonitor::ResourceMonitor(QObject* parent)
-    : QObject(parent) {
+    : ResourceMonitor(createResourceSamplerBackend(), parent) {
+}
+
+ResourceMonitor::ResourceMonitor(
+    std::unique_ptr<ResourceSamplerBackend> backend,
+    QObject* parent)
+    : QObject(parent)
+    , m_backend(std::move(backend)) {
     m_timer.setInterval(kSampleIntervalMs);
     connect(&m_timer, &QTimer::timeout, this, &ResourceMonitor::sampleNow);
 }
+
+ResourceMonitor::~ResourceMonitor() = default;
 
 void ResourceMonitor::setConfigStore(ConfigGetter getter, ConfigSetter setter) {
     m_getConfig = std::move(getter);
@@ -44,7 +38,10 @@ void ResourceMonitor::setConfigStore(ConfigGetter getter, ConfigSetter setter) {
             emit enabledChanged(m_enabled);
         }
         if (m_enabled) {
-            resetCpuBaseline();
+            m_elapsed.restart();
+            if (m_backend) {
+                m_backend->resetBaseline();
+            }
             sampleNow();
             m_timer.start();
         }
@@ -63,12 +60,14 @@ void ResourceMonitor::setEnabled(bool enabled) {
     emit enabledChanged(m_enabled);
 
     if (m_enabled) {
-        resetCpuBaseline();
+        m_elapsed.restart();
+        if (m_backend) {
+            m_backend->resetBaseline();
+        }
         sampleNow();
         m_timer.start();
     } else {
         m_timer.stop();
-        m_hasBaseline = false;
     }
 }
 
@@ -80,6 +79,10 @@ QString ResourceMonitor::summaryText() const {
         .arg(QString::number(m_cpuPercent, 'f', 1))
         .arg(qRound(m_memoryMB))
         .arg(gpuStr);
+}
+
+QString ResourceMonitor::backendName() const {
+    return m_backend ? m_backend->name() : QStringLiteral("None");
 }
 
 qint64 ResourceMonitor::parseProcStatCpuTicks(const QByteArray& statLine) {
@@ -137,109 +140,6 @@ double ResourceMonitor::computeCpuPercent(qint64 deltaProcTicks,
     return qBound(0.0, pct, 100.0);
 }
 
-void ResourceMonitor::resetCpuBaseline() {
-    m_elapsed.restart();
-    m_hasBaseline = false;
-
-#if defined(Q_OS_LINUX)
-    QFile f(QStringLiteral("/proc/self/stat"));
-    if (f.open(QIODevice::ReadOnly)) {
-        const qint64 ticks = parseProcStatCpuTicks(f.readAll());
-        if (ticks >= 0) {
-            m_lastProcTicks = ticks;
-            m_hasBaseline = true;
-        }
-    }
-#elif defined(Q_OS_WIN)
-    FILETIME creation, exit, kernel, user;
-    if (GetProcessTimes(
-            GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
-        ULARGE_INTEGER k, u;
-        k.LowPart = kernel.dwLowDateTime;
-        k.HighPart = kernel.dwHighDateTime;
-        u.LowPart = user.dwLowDateTime;
-        u.HighPart = user.dwHighDateTime;
-        m_lastProcTime100ns = k.QuadPart + u.QuadPart;
-        m_hasBaseline = true;
-    }
-#elif defined(Q_OS_MACOS)
-    struct rusage ru{};
-    if (getrusage(RUSAGE_SELF, &ru) == 0) {
-        m_lastProcUsecs = (static_cast<qint64>(ru.ru_utime.tv_sec) * 1000000LL
-                           + ru.ru_utime.tv_usec)
-            + (static_cast<qint64>(ru.ru_stime.tv_sec) * 1000000LL
-               + ru.ru_stime.tv_usec);
-        m_hasBaseline = true;
-    }
-#endif
-}
-
-double ResourceMonitor::sampleMemoryMB() const {
-#if defined(Q_OS_LINUX)
-    QFile f(QStringLiteral("/proc/self/status"));
-    if (f.open(QIODevice::ReadOnly)) {
-        return parseProcStatusVmRssMB(f.readAll());
-    }
-    return 0.0;
-#elif defined(Q_OS_WIN)
-    PROCESS_MEMORY_COUNTERS pmc{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
-        return static_cast<double>(pmc.WorkingSetSize) / (1024.0 * 1024.0);
-    }
-    return 0.0;
-#elif defined(Q_OS_MACOS)
-    mach_task_basic_info info{};
-    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-    if (task_info(mach_task_self(),
-                  MACH_TASK_BASIC_INFO,
-                  reinterpret_cast<task_info_t>(&info),
-                  &count)
-        == KERN_SUCCESS) {
-        return static_cast<double>(info.resident_size) / (1024.0 * 1024.0);
-    }
-    return 0.0;
-#else
-    return 0.0;
-#endif
-}
-
-int ResourceMonitor::sampleGpuPercent() const {
-#if defined(Q_OS_LINUX)
-    // Fast, zero-dependency sysfs read (supported by amdgpu and several DRM
-    // drivers). Returns -1 if unavailable.
-    QDir drmDir(QStringLiteral("/sys/class/drm"));
-    const QStringList cards = drmDir.entryList(QStringList{QStringLiteral("card"
-                                                                          "*")},
-                                               QDir::Dirs
-                                                   | QDir::NoDotAndDotDot);
-    for (const QString& card : cards) {
-        if (card.contains(QLatin1Char('-'))) {
-            continue;
-        }
-        QFile busyFile(
-            drmDir.filePath(card + QStringLiteral("/device/gpu_busy_percent")));
-        if (busyFile.open(QIODevice::ReadOnly)) {
-            bool ok = false;
-            const int pct = busyFile.readAll().trimmed().toInt(&ok);
-            if (ok) {
-                return qBound(0, pct, 100);
-            }
-        }
-    }
-    return -1;
-#elif defined(Q_OS_WIN)
-    // Initial Windows stub: GPU engine utilization can be wired via PDH
-    // (\GPU Engine(pid_*_engtype_3D)\Utilization Percentage).
-    return -1;
-#elif defined(Q_OS_MACOS)
-    // Initial macOS stub: GPU utilization can be wired via IOKit
-    // IOAccelerator PerformanceStatistics.
-    return -1;
-#else
-    return -1;
-#endif
-}
-
 void ResourceMonitor::sampleNow() {
     const int cpuCount = qMax(1, QThread::idealThreadCount());
     const double elapsedSecs = m_elapsed.isValid()
@@ -247,60 +147,14 @@ void ResourceMonitor::sampleNow() {
         : 0.0;
     m_elapsed.restart();
 
-#if defined(Q_OS_LINUX)
-    QFile f(QStringLiteral("/proc/self/stat"));
-    if (f.open(QIODevice::ReadOnly)) {
-        const qint64 ticks = parseProcStatCpuTicks(f.readAll());
-        if (ticks >= 0) {
-            if (m_hasBaseline && elapsedSecs > 0.05) {
-                const long hz = sysconf(_SC_CLK_TCK);
-                m_cpuPercent = computeCpuPercent(ticks - m_lastProcTicks,
-                                                 hz > 0 ? hz : 100,
-                                                 elapsedSecs,
-                                                 cpuCount);
-            }
-            m_lastProcTicks = ticks;
-            m_hasBaseline = true;
-        }
+    if (m_backend) {
+        m_cpuPercent = m_backend->sampleCpuPercent(elapsedSecs, cpuCount);
+        m_memoryMB = m_backend->sampleMemoryMB();
+        m_gpuPercent = m_backend->sampleGpuPercent();
+    } else {
+        m_cpuPercent = 0.0;
+        m_memoryMB = 0.0;
+        m_gpuPercent = -1;
     }
-#elif defined(Q_OS_WIN)
-    FILETIME creation, exit, kernel, user;
-    if (GetProcessTimes(
-            GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
-        ULARGE_INTEGER k, u;
-        k.LowPart = kernel.dwLowDateTime;
-        k.HighPart = kernel.dwHighDateTime;
-        u.LowPart = user.dwLowDateTime;
-        u.HighPart = user.dwHighDateTime;
-        const quint64 now100ns = k.QuadPart + u.QuadPart;
-        if (m_hasBaseline && elapsedSecs > 0.05) {
-            const qint64 delta = static_cast<qint64>(now100ns
-                                                     - m_lastProcTime100ns);
-            // 1 second = 10,000,000 * 100ns intervals
-            m_cpuPercent = computeCpuPercent(
-                delta, 10000000LL, elapsedSecs, cpuCount);
-        }
-        m_lastProcTime100ns = now100ns;
-        m_hasBaseline = true;
-    }
-#elif defined(Q_OS_MACOS)
-    struct rusage ru{};
-    if (getrusage(RUSAGE_SELF, &ru) == 0) {
-        const qint64 nowUsecs = (static_cast<qint64>(ru.ru_utime.tv_sec)
-                                     * 1000000LL
-                                 + ru.ru_utime.tv_usec)
-            + (static_cast<qint64>(ru.ru_stime.tv_sec) * 1000000LL
-               + ru.ru_stime.tv_usec);
-        if (m_hasBaseline && elapsedSecs > 0.05) {
-            m_cpuPercent = computeCpuPercent(
-                nowUsecs - m_lastProcUsecs, 1000000LL, elapsedSecs, cpuCount);
-        }
-        m_lastProcUsecs = nowUsecs;
-        m_hasBaseline = true;
-    }
-#endif
-
-    m_memoryMB = sampleMemoryMB();
-    m_gpuPercent = sampleGpuPercent();
     emit metricsChanged();
 }

@@ -121,6 +121,11 @@ public slots:
         engine->rootContext()->setContextProperty(QStringLiteral("resourceMonit"
                                                                  "or"),
                                                   &m_resourceMonitor);
+        engine->rootContext()->setContextProperty(QStringLiteral("isDebugBuil"
+                                                                 "d"),
+                                                  false);
+        engine->rootContext()->setContextProperty(QStringLiteral("buildType"),
+                                                  QStringLiteral("Release"));
     }
 
 private:

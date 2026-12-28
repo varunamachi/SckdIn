@@ -17,6 +17,38 @@ set(LOCAL_AUDIO_SOURCES
     ${CMAKE_SOURCE_DIR}/src/services/localaudio/localaudioservice_queue.cpp
 )
 
+if(WIN32)
+    set(TEST_POWER_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_win.cpp
+    )
+    set(TEST_RESOURCE_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_win.cpp
+    )
+    set(TEST_PLATFORM_LIBS psapi)
+elseif(APPLE)
+    set(TEST_POWER_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_mac.cpp
+    )
+    set(TEST_RESOURCE_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_mac.cpp
+    )
+    set(TEST_PLATFORM_LIBS "-framework IOKit" "-framework CoreFoundation")
+else()
+    set(TEST_POWER_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_linux.cpp
+    )
+    set(TEST_RESOURCE_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_linux.cpp
+    )
+    set(TEST_PLATFORM_LIBS "")
+endif()
+
 # 1. Typed QAbstractListModel tests
 add_executable(tst_core_models
     tst_core_models.cpp
@@ -28,8 +60,10 @@ add_executable(tst_core_models
     ${CMAKE_SOURCE_DIR}/src/core/powerinhibitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
+    ${TEST_POWER_BACKEND_SOURCES}
+    ${TEST_RESOURCE_BACKEND_SOURCES}
 )
-target_link_libraries(tst_core_models PRIVATE Qt6::Core Qt6::Test)
+target_link_libraries(tst_core_models PRIVATE Qt6::Core Qt6::Test ${TEST_PLATFORM_LIBS})
 add_test(NAME tst_core_models COMMAND tst_core_models)
 
 # 2. ServiceRegistry + EqualizerController + MockMediaService tests
@@ -126,7 +160,9 @@ set_tests_properties(tst_thumbnail_and_cast_protocol PROPERTIES ENVIRONMENT "QT_
 add_executable(tst_apppaths
     tst_apppaths.cpp
     ${CMAKE_SOURCE_DIR}/src/core/apppaths.h
+    ${CMAKE_SOURCE_DIR}/src/core/buildinfo.h
 )
+target_compile_definitions(tst_apppaths PRIVATE $<$<CONFIG:Debug>:SCKDIN_DEBUG_BUILD=1>)
 target_link_libraries(tst_apppaths PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_apppaths COMMAND tst_apppaths)
 
@@ -139,6 +175,7 @@ add_executable(tst_qml_ui
     ${CMAKE_SOURCE_DIR}/src/core/globalhistoryservice.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
+    ${TEST_RESOURCE_BACKEND_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.h
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.cpp
     ${CMAKE_SOURCE_DIR}/src/core/serviceregistry.h
@@ -165,7 +202,7 @@ add_executable(tst_qml_ui
     ${LOCAL_AUDIO_SOURCES}
     ${DB_SOURCES}
 )
-target_link_libraries(tst_qml_ui PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Sql Qt6::QuickTest)
+target_link_libraries(tst_qml_ui PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Sql Qt6::QuickTest ${TEST_PLATFORM_LIBS})
 target_compile_definitions(tst_qml_ui PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml_ui COMMAND tst_qml_ui)
 set_tests_properties(tst_qml_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

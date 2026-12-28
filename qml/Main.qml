@@ -13,7 +13,7 @@ ApplicationWindow {
     minimumWidth: 960
     minimumHeight: 540
     visible: true
-    title: playerController.deviceName + (playerController.isCasting ? " - Playing" : " - Standby")
+    title: playerController.deviceName + (playerController.isCasting ? " - Playing" : " - Standby") + ((typeof isDebugBuild !== "undefined" && isDebugBuild) ? " [DEBUG]" : "")
     color: "#020617"
 
     property string activeService: playerController.youtubeEnabled ? "youtube" : (playerController.difmEnabled ? "difm" : "settings")

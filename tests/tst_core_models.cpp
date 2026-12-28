@@ -1,10 +1,60 @@
 #include <QSignalSpy>
 #include <QtTest>
+#include <memory>
 
 #include "../src/core/globalhistorymodel.h"
+#include "../src/core/platform/powerinhibitorbackend.h"
+#include "../src/core/platform/resourcesamplerbackend.h"
 #include "../src/core/powerinhibitor.h"
 #include "../src/core/resourcemonitor.h"
 #include "../src/core/tracklistmodel.h"
+
+namespace {
+
+class FakePowerInhibitorBackend : public PowerInhibitorBackend {
+public:
+    unsigned int lastFlags = 0u;
+    int applyCount = 0;
+    int releaseCount = 0;
+
+    void apply(unsigned int flags) override {
+        lastFlags = flags;
+        ++applyCount;
+    }
+    void release() override {
+        lastFlags = 0u;
+        ++releaseCount;
+    }
+    QString name() const override {
+        return QStringLiteral("FakePower");
+    }
+};
+
+class FakeResourceSamplerBackend : public ResourceSamplerBackend {
+public:
+    int resetCount = 0;
+    double cpuVal = 12.5;
+    double memVal = 256.0;
+    int gpuVal = 42;
+
+    void resetBaseline() override {
+        ++resetCount;
+    }
+    double sampleCpuPercent(double, int) override {
+        return cpuVal;
+    }
+    double sampleMemoryMB() const override {
+        return memVal;
+    }
+    int sampleGpuPercent() const override {
+        return gpuVal;
+    }
+    QString name() const override {
+        return QStringLiteral("FakeSampler");
+    }
+};
+
+} // namespace
 
 class TestCoreModels : public QObject {
     Q_OBJECT
@@ -160,6 +210,42 @@ private slots:
         QCOMPARE(inh.activeFlags(), 0u);
         QCOMPARE(inh.suspendInhibited(), false);
         QCOMPARE(inh.idleInhibited(), false);
+    }
+
+    void strategyInjectionForPowerAndResources() {
+        auto fakePower = std::make_unique<FakePowerInhibitorBackend>();
+        FakePowerInhibitorBackend* powerRaw = fakePower.get();
+        PowerInhibitor inh(std::move(fakePower));
+
+        QCOMPARE(inh.backendName(), QStringLiteral("FakePower"));
+        inh.updatePlaybackState(false, true);
+        QCOMPARE(powerRaw->applyCount, 1);
+        QCOMPARE(powerRaw->lastFlags, PowerInhibitor::kInhibitSuspend);
+        QVERIFY(inh.suspendInhibited());
+        QVERIFY(!inh.idleInhibited());
+
+        inh.updatePlaybackState(true, true);
+        QCOMPARE(powerRaw->applyCount, 2);
+        QCOMPARE(powerRaw->lastFlags,
+                 PowerInhibitor::kInhibitSuspend
+                     | PowerInhibitor::kInhibitIdle);
+        QVERIFY(inh.idleInhibited());
+
+        inh.release();
+        QVERIFY(powerRaw->releaseCount >= 1);
+        QCOMPARE(inh.activeFlags(), 0u);
+
+        auto fakeSampler = std::make_unique<FakeResourceSamplerBackend>();
+        FakeResourceSamplerBackend* samplerRaw = fakeSampler.get();
+        ResourceMonitor mon(std::move(fakeSampler));
+        QCOMPARE(mon.backendName(), QStringLiteral("FakeSampler"));
+        mon.setEnabled(true);
+        QVERIFY(samplerRaw->resetCount >= 1);
+        QCOMPARE(mon.cpuPercent(), 12.5);
+        QCOMPARE(mon.memoryMB(), 256.0);
+        QCOMPARE(mon.gpuPercent(), 42);
+        QVERIFY(mon.gpuAvailable());
+        mon.setEnabled(false);
     }
 };
 

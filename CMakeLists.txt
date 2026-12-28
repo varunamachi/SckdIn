@@ -26,9 +26,42 @@ else()
     message(WARNING "libmpv not found — building without native mpv renderer. Install mpv-devel (Fedora) or libmpv-dev (Debian/Ubuntu) for YouTube playback.")
 endif()
 
+if(WIN32)
+    set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/powerinhibitorbackend.h
+        src/core/platform/powerinhibitorbackend_win.cpp
+        src/core/platform/resourcesamplerbackend.h
+        src/core/platform/resourcesamplerbackend_win.cpp
+        src/core/platform/mediasessionbackend.h
+        src/core/platform/mediasessionbackend_win.cpp
+    )
+    set(PLATFORM_LINK_LIBS psapi)
+elseif(APPLE)
+    set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/powerinhibitorbackend.h
+        src/core/platform/powerinhibitorbackend_mac.cpp
+        src/core/platform/resourcesamplerbackend.h
+        src/core/platform/resourcesamplerbackend_mac.cpp
+        src/core/platform/mediasessionbackend.h
+        src/core/platform/mediasessionbackend_mac.cpp
+    )
+    set(PLATFORM_LINK_LIBS "-framework IOKit" "-framework CoreFoundation")
+else()
+    set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/powerinhibitorbackend.h
+        src/core/platform/powerinhibitorbackend_linux.cpp
+        src/core/platform/resourcesamplerbackend.h
+        src/core/platform/resourcesamplerbackend_linux.cpp
+        src/core/platform/mediasessionbackend.h
+        src/core/platform/mediasessionbackend_linux.cpp
+    )
+    set(PLATFORM_LINK_LIBS "")
+endif()
+
 set(CPP_SOURCES
     src/main.cpp
     src/core/apppaths.h
+    src/core/buildinfo.h
     src/core/casthttpserver.h
     src/core/casthttpserver.cpp
     src/core/chromecastservice.h
@@ -45,6 +78,7 @@ set(CPP_SOURCES
     src/core/powerinhibitor.cpp
     src/core/resourcemonitor.h
     src/core/resourcemonitor.cpp
+    ${PLATFORM_BACKEND_SOURCES}
     src/core/serviceinterface.h
     src/core/serviceregistry.h
     src/core/serviceregistry.cpp
@@ -133,6 +167,7 @@ set(SCKDIN_SOURCE_DIR "${CMAKE_SOURCE_DIR}" CACHE PATH "Source or installed reso
 
 target_compile_definitions(SckdIn PRIVATE
     SCKDIN_SOURCE_DIR="${SCKDIN_SOURCE_DIR}"
+    $<$<CONFIG:Debug>:SCKDIN_DEBUG_BUILD=1>
 )
 
 target_link_libraries(SckdIn PRIVATE
@@ -182,8 +217,8 @@ if(Qt6DBus_FOUND)
     target_compile_definitions(SckdIn PRIVATE HAVE_QT_DBUS)
 endif()
 
-if(APPLE)
-    target_link_libraries(SckdIn PRIVATE "-framework IOKit" "-framework CoreFoundation")
+if(PLATFORM_LINK_LIBS)
+    target_link_libraries(SckdIn PRIVATE ${PLATFORM_LINK_LIBS})
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

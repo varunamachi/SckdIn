@@ -1,7 +1,10 @@
 #pragma once
 
+#include "platform/powerinhibitorbackend.h"
+
 #include <QObject>
 #include <QString>
+#include <memory>
 
 class PowerInhibitor : public QObject {
     Q_OBJECT
@@ -10,11 +13,14 @@ class PowerInhibitor : public QObject {
     Q_PROPERTY(bool idleInhibited READ idleInhibited NOTIFY activeFlagsChanged)
 
 public:
-    // XDG Desktop Portal org.freedesktop.portal.Inhibit flags
-    static constexpr unsigned int kInhibitSuspend = 4u;
-    static constexpr unsigned int kInhibitIdle = 8u;
+    static constexpr unsigned int
+        kInhibitSuspend = PowerInhibitorBackend::kInhibitSuspend;
+    static constexpr unsigned int
+        kInhibitIdle = PowerInhibitorBackend::kInhibitIdle;
 
     explicit PowerInhibitor(QObject* parent = nullptr);
+    explicit PowerInhibitor(std::unique_ptr<PowerInhibitorBackend> backend,
+                            QObject* parent = nullptr);
     ~PowerInhibitor() override;
 
     static unsigned int computeInhibitFlags(bool youtubeVideoPlaying,
@@ -32,17 +38,12 @@ public:
     bool idleInhibited() const {
         return (m_activeFlags & kInhibitIdle) != 0;
     }
+    QString backendName() const;
 
 signals:
     void activeFlagsChanged(unsigned int flags);
 
 private:
-    void applyFlags(unsigned int flags);
-    void closeActiveRequest();
-
+    std::unique_ptr<PowerInhibitorBackend> m_backend;
     unsigned int m_activeFlags = 0u;
-    QString m_requestPath;
-#if defined(Q_OS_MACOS)
-    unsigned int m_macAssertionId = 0u;
-#endif
 };

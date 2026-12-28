@@ -1,10 +1,13 @@
 #pragma once
 
+#include "platform/resourcesamplerbackend.h"
+
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 #include <functional>
+#include <memory>
 
 class ResourceMonitor : public QObject {
     Q_OBJECT
@@ -22,6 +25,9 @@ public:
                                             const QString& val)>;
 
     explicit ResourceMonitor(QObject* parent = nullptr);
+    explicit ResourceMonitor(std::unique_ptr<ResourceSamplerBackend> backend,
+                             QObject* parent = nullptr);
+    ~ResourceMonitor() override;
 
     void setConfigStore(ConfigGetter getter, ConfigSetter setter);
 
@@ -43,6 +49,7 @@ public:
         return m_gpuPercent >= 0;
     }
     QString summaryText() const;
+    QString backendName() const;
 
     // Pure testable helpers for Linux /proc parsing and CPU percentage math
     static qint64 parseProcStatCpuTicks(const QByteArray& statLine);
@@ -60,10 +67,7 @@ private slots:
     void sampleNow();
 
 private:
-    double sampleMemoryMB() const;
-    int sampleGpuPercent() const;
-    void resetCpuBaseline();
-
+    std::unique_ptr<ResourceSamplerBackend> m_backend;
     ConfigGetter m_getConfig;
     ConfigSetter m_setConfig;
     bool m_enabled = false;
@@ -73,13 +77,4 @@ private:
 
     QTimer m_timer;
     QElapsedTimer m_elapsed;
-    bool m_hasBaseline = false;
-
-#if defined(Q_OS_LINUX)
-    qint64 m_lastProcTicks = 0;
-#elif defined(Q_OS_WIN)
-    quint64 m_lastProcTime100ns = 0;
-#elif defined(Q_OS_MACOS)
-    qint64 m_lastProcUsecs = 0;
-#endif
 };

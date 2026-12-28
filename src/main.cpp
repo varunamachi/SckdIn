@@ -1,4 +1,5 @@
 #include "core/apppaths.h"
+#include "core/buildinfo.h"
 #include "core/chromecastservice.h"
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
@@ -581,6 +582,10 @@ int main(int argc, char* argv[]) {
                             new ThumbnailCacheProvider(&thumbnailCache));
     engine.rootContext()->setContextProperty("resourceMonitor",
                                              &resourceMonitor);
+    engine.rootContext()->setContextProperty("isDebugBuild",
+                                             SckdBuildInfo::isDebugBuild());
+    engine.rootContext()->setContextProperty(
+        "buildType", QString::fromLatin1(SckdBuildInfo::buildTypeName()));
     engine.rootContext()->setContextProperty("thumbnailCache", &thumbnailCache);
     engine.rootContext()->setContextProperty("serviceRegistry",
                                              &serviceRegistry);

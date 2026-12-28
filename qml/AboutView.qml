@@ -238,6 +238,26 @@ Rectangle {
                 font.pixelSize: 13
                 font.italic: true
             }
+
+            Rectangle {
+                readonly property bool isDbg: typeof isDebugBuild !== "undefined" && isDebugBuild
+                Layout.alignment: Qt.AlignHCenter
+                implicitHeight: 22
+                implicitWidth: buildBadgeTxt.implicitWidth + 18
+                radius: 11
+                color: isDbg ? "#451a03" : "#052e16"
+                border.color: isDbg ? "#f59e0b" : "#22c55e"
+                border.width: 1
+
+                Text {
+                    id: buildBadgeTxt
+                    anchors.centerIn: parent
+                    text: (typeof buildType !== "undefined" ? buildType : (parent.isDbg ? "Debug" : "Release")) + " Build"
+                    color: parent.isDbg ? "#fbbf24" : "#86efac"
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+            }
         }
 
         // Tech stack pill

@@ -187,29 +187,55 @@ Rectangle {
         }
     }
 
-    // Subtle resource usage pill sitting just above the player bar when enabled
+    // Subtle resource usage pill sitting just above the player bar when enabled (or on debug builds)
     Rectangle {
         id: resourcePill
-        visible: resourceMonitor.enabled
+        readonly property bool isDbg: typeof isDebugBuild !== "undefined" && isDebugBuild
+        visible: resourceMonitor.enabled || isDbg
         anchors.bottom: parent.top
         anchors.bottomMargin: 4
         anchors.right: parent.right
         anchors.rightMargin: 14
-        implicitWidth: resourceTxt.implicitWidth + 18
+        implicitWidth: resourceRow.implicitWidth + 16
         implicitHeight: 22
         radius: 11
         color: "#e60f172a"
-        border.color: "#334155"
+        border.color: isDbg && !resourceMonitor.enabled ? "#f59e0b" : "#334155"
         border.width: 1
         z: 35
 
-        Text {
-            id: resourceTxt
+        RowLayout {
+            id: resourceRow
             anchors.centerIn: parent
-            text: resourceMonitor.summaryText
-            color: "#94a3b8"
-            font.pixelSize: 10
-            font.family: "monospace"
+            spacing: 8
+
+            Rectangle {
+                visible: resourcePill.isDbg
+                implicitWidth: dbgTxt.implicitWidth + 10
+                implicitHeight: 15
+                radius: 4
+                color: "#451a03"
+                border.color: "#f59e0b"
+                border.width: 1
+
+                Text {
+                    id: dbgTxt
+                    anchors.centerIn: parent
+                    text: "DEBUG"
+                    color: "#fbbf24"
+                    font.pixelSize: 9
+                    font.bold: true
+                }
+            }
+
+            Text {
+                id: resourceTxt
+                visible: resourceMonitor.enabled
+                text: resourceMonitor.summaryText
+                color: "#94a3b8"
+                font.pixelSize: 10
+                font.family: "monospace"
+            }
         }
 
         MouseArea {
