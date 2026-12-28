@@ -18,6 +18,10 @@ set(LOCAL_AUDIO_SOURCES
 )
 
 if(WIN32)
+    set(TEST_ENV_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend_win.cpp
+    )
     set(TEST_POWER_BACKEND_SOURCES
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_win.cpp
@@ -26,8 +30,12 @@ if(WIN32)
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_win.cpp
     )
-    set(TEST_PLATFORM_LIBS psapi)
+    set(TEST_PLATFORM_LIBS psapi pdh)
 elseif(APPLE)
+    set(TEST_ENV_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend_mac.cpp
+    )
     set(TEST_POWER_BACKEND_SOURCES
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_mac.cpp
@@ -38,6 +46,10 @@ elseif(APPLE)
     )
     set(TEST_PLATFORM_LIBS "-framework IOKit" "-framework CoreFoundation")
 else()
+    set(TEST_ENV_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/platformenvironmentbackend_linux.cpp
+    )
     set(TEST_POWER_BACKEND_SOURCES
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/powerinhibitorbackend_linux.cpp
@@ -60,6 +72,7 @@ add_executable(tst_core_models
     ${CMAKE_SOURCE_DIR}/src/core/powerinhibitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
+    ${TEST_ENV_BACKEND_SOURCES}
     ${TEST_POWER_BACKEND_SOURCES}
     ${TEST_RESOURCE_BACKEND_SOURCES}
 )
@@ -93,6 +106,7 @@ add_executable(tst_cast_http_server
     tst_cast_http_server.cpp
     ${CMAKE_SOURCE_DIR}/src/core/casthttpserver.h
     ${CMAKE_SOURCE_DIR}/src/core/casthttpserver.cpp
+    ${TEST_ENV_BACKEND_SOURCES}
 )
 target_link_libraries(tst_cast_http_server PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 add_test(NAME tst_cast_http_server COMMAND tst_cast_http_server)
@@ -109,6 +123,7 @@ add_test(NAME tst_local_audio_logic COMMAND tst_local_audio_logic)
 # 6. YouTube pure parser tests (video IDs, timestamps, chapters, JSON extraction, dates)
 add_executable(tst_youtube_parsers
     tst_youtube_parsers.cpp
+    ${TEST_ENV_BACKEND_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/serviceinterface.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller_helpers.h
@@ -130,6 +145,7 @@ set_tests_properties(tst_youtube_parsers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM
 # 7. ThumbnailCache + Chromecast Cast v2 protobuf & mDNS packet tests
 add_executable(tst_thumbnail_and_cast_protocol
     tst_thumbnail_and_cast_protocol.cpp
+    ${TEST_ENV_BACKEND_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/thumbnailcache.h
     ${CMAKE_SOURCE_DIR}/src/core/thumbnailcache.cpp
     ${CMAKE_SOURCE_DIR}/src/core/casthttpserver.h
@@ -169,6 +185,7 @@ add_test(NAME tst_apppaths COMMAND tst_apppaths)
 # 8. Automated Headless QML UI Tests (GlobalHistoryView, LocalAudioView, GlobalPlayerBar, DebugView, StandbyView)
 add_executable(tst_qml_ui
     tst_qml_ui.cpp
+    ${TEST_ENV_BACKEND_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.h
     ${CMAKE_SOURCE_DIR}/src/core/globalhistorymodel.cpp
     ${CMAKE_SOURCE_DIR}/src/core/globalhistoryservice.h

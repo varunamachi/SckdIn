@@ -1,4 +1,5 @@
 #include "playercontroller.h"
+#include "../../core/platform/platformenvironmentbackend.h"
 #include "playercontroller_helpers.h"
 #include "followedchannelsdb.h"
 #include "mpvvideoitem.h"
@@ -131,19 +132,23 @@ void PlayerController::checkAndUpdateYtdlp(bool force) {
             return;
         }
 
+        const auto env = createPlatformEnvironmentBackend();
+        const QString ytdlpFile = env ? env->ytdlpFileName()
+                                      : QStringLiteral("yt-dlp");
+        const QString ytdlpAsset = env ? env->ytdlpDownloadAssetName()
+                                       : QStringLiteral("yt-dlp");
         const QString dataDir = QStandardPaths::writableLocation(
             QStandardPaths::AppDataLocation);
         QDir().mkpath(dataDir);
-        const QString destPath = QDir(dataDir).filePath(QStringLiteral("yt-"
-                                                                       "dlp"));
+        const QString destPath = QDir(dataDir).filePath(ytdlpFile);
 
         addLog(QString("Downloading yt-dlp %1 to %2...").arg(latest, destPath));
         emit toastRequested(QString("Downloading yt-dlp %1...").arg(latest),
                             false);
 
         QNetworkRequest dlReq(QUrl(QString("https://github.com/yt-dlp/yt-dlp/"
-                                           "releases/download/%1/yt-dlp")
-                                       .arg(latest)));
+                                           "releases/download/%1/%2")
+                                       .arg(latest, ytdlpAsset)));
         dlReq.setHeader(QNetworkRequest::UserAgentHeader,
                         QStringLiteral("SckdIn/1.0"));
         dlReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
@@ -585,12 +590,10 @@ void PlayerController::scanBrowserHistory(const QString& browser, int days) {
         }
     };
 
+    const auto env = createPlatformEnvironmentBackend();
     if (checkFirefox) {
-        const QStringList ffRoots = {
-            home + "/.mozilla/firefox",
-            home + "/snap/firefox/common/.mozilla/firefox",
-            home + "/.var/app/org.mozilla.firefox/.mozilla/firefox",
-        };
+        const QStringList ffRoots = env ? env->firefoxProfileRoots()
+                                        : QStringList{};
         const QString ffSql = QStringLiteral("SELECT DISTINCT p.url FROM "
                                              "moz_places p "
                                              "JOIN moz_historyvisits v ON "
@@ -619,14 +622,8 @@ void PlayerController::scanBrowserHistory(const QString& browser, int days) {
     }
 
     if (checkChrome) {
-        const QStringList chRoots = {
-            home + "/.config/google-chrome",
-            home + "/.config/chromium",
-            home + "/.config/BraveSoftware/Brave-Browser",
-            home + "/.config/microsoft-edge",
-            home + "/.var/app/com.google.Chrome/config/google-chrome",
-            home + "/.var/app/org.chromium.Chromium/config/chromium",
-        };
+        const QStringList chRoots = env ? env->chromiumProfileRoots()
+                                        : QStringList{};
         const QString chSql = QStringLiteral("SELECT url FROM urls "
                                              "WHERE last_visit_time >= ? AND "
                                              "url LIKE '%youtube.com%' "

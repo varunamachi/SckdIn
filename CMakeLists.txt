@@ -28,6 +28,8 @@ endif()
 
 if(WIN32)
     set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/platformenvironmentbackend.h
+        src/core/platform/platformenvironmentbackend_win.cpp
         src/core/platform/powerinhibitorbackend.h
         src/core/platform/powerinhibitorbackend_win.cpp
         src/core/platform/resourcesamplerbackend.h
@@ -35,9 +37,11 @@ if(WIN32)
         src/core/platform/mediasessionbackend.h
         src/core/platform/mediasessionbackend_win.cpp
     )
-    set(PLATFORM_LINK_LIBS psapi)
+    set(PLATFORM_LINK_LIBS psapi pdh)
 elseif(APPLE)
     set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/platformenvironmentbackend.h
+        src/core/platform/platformenvironmentbackend_mac.cpp
         src/core/platform/powerinhibitorbackend.h
         src/core/platform/powerinhibitorbackend_mac.cpp
         src/core/platform/resourcesamplerbackend.h
@@ -48,6 +52,8 @@ elseif(APPLE)
     set(PLATFORM_LINK_LIBS "-framework IOKit" "-framework CoreFoundation")
 else()
     set(PLATFORM_BACKEND_SOURCES
+        src/core/platform/platformenvironmentbackend.h
+        src/core/platform/platformenvironmentbackend_linux.cpp
         src/core/platform/powerinhibitorbackend.h
         src/core/platform/powerinhibitorbackend_linux.cpp
         src/core/platform/resourcesamplerbackend.h
@@ -143,6 +149,13 @@ set(DOC_FILES
     packaging/flatpak/in.amachi.SckdIn.svg
     packaging/flatpak/in.amachi.SckdIn.yml
     packaging/flatpak/README.md
+    packaging/windows/sckdin.rc
+    packaging/windows/sckdin.iss
+    packaging/windows/build-windows.ps1
+    packaging/windows/README.md
+    packaging/macos/Info.plist.in
+    packaging/macos/build-macos.sh
+    packaging/macos/README.md
 
 )
 
@@ -215,6 +228,30 @@ endif()
 if(Qt6DBus_FOUND)
     target_link_libraries(SckdIn PRIVATE Qt6::DBus)
     target_compile_definitions(SckdIn PRIVATE HAVE_QT_DBUS)
+endif()
+
+if(WIN32)
+    target_sources(SckdIn PRIVATE packaging/windows/sckdin.rc)
+    set_target_properties(SckdIn PROPERTIES
+        WIN32_EXECUTABLE TRUE
+    )
+elseif(APPLE)
+    set(MACOS_ICON_FILE "${CMAKE_SOURCE_DIR}/packaging/macos/SckdIn.icns")
+    if(EXISTS "${MACOS_ICON_FILE}")
+        set_source_files_properties("${MACOS_ICON_FILE}" PROPERTIES
+            MACOSX_PACKAGE_LOCATION "Resources"
+        )
+        target_sources(SckdIn PRIVATE "${MACOS_ICON_FILE}")
+    endif()
+    set_target_properties(SckdIn PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "SckdIn"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "in.amachi.SckdIn"
+        MACOSX_BUNDLE_ICON_FILE "SckdIn.icns"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
+        MACOSX_BUNDLE_BUNDLE_VERSION "0.0.1"
+    )
 endif()
 
 if(PLATFORM_LINK_LIBS)

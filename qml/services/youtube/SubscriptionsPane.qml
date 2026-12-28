@@ -8,6 +8,87 @@ RowLayout {
 
     readonly property bool compactMode: playerController.fcCompactMode
 
+    // Debounced video filter + shared video action menu (prevents Qt 6.8
+    // QQuickMenu destruction crashes when filtering videosListView)
+    property string videoFilterQuery: ""
+    property var menuVideoData: null
+    property bool menuVideoIsFav: false
+    property int menuVideoWatchedPct: 0
+    property int menuVideoRemoteWatchedPct: 0
+
+    Timer {
+        id: videoFilterTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.videoFilterQuery = (playerController.channelVideoFilter || "").trim().toLowerCase()
+    }
+
+    Connections {
+        target: playerController
+        function onChannelVideoFilterChanged() {
+            videoFilterTimer.restart();
+        }
+    }
+
+    Menu {
+        id: videoActionContextMenu
+        MenuItem {
+            text: root.menuVideoIsFav ? "Remove from Favourites" : "Add to Favourites"
+            onTriggered: if (root.menuVideoData)
+                playerController.toggleFavoriteVideo(root.menuVideoData)
+        }
+        MenuItem {
+            property string chId: root.menuVideoData ? (root.menuVideoData.channelId || "") : ""
+            property string chTitle: root.menuVideoData ? (root.menuVideoData.channelTitle || "channel") : "channel"
+            property bool alreadyFollowed: chId.length > 0 && playerController.isChannelFollowed(chId)
+            visible: chId.length > 0 && (playerController.selectedChannelId === playerController.searchChannelId || !alreadyFollowed)
+            height: visible ? implicitHeight : 0
+            text: alreadyFollowed ? ("Unfollow " + chTitle) : ("Follow " + chTitle)
+            onTriggered: {
+                if (alreadyFollowed) {
+                    playerController.unfollowChannel(chId);
+                } else {
+                    playerController.followChannel({
+                        id: chId,
+                        title: chTitle,
+                        url: "https://www.youtube.com/channel/" + chId,
+                        avatar: ""
+                    });
+                }
+            }
+        }
+        MenuItem {
+            text: root.menuVideoRemoteWatchedPct > 0 ? ("Sync to local (" + root.menuVideoRemoteWatchedPct + "%)") : "Sync to local"
+            enabled: playerController.isSignedIn
+            onTriggered: {
+                if (!root.menuVideoData)
+                    return;
+                videosListView.savedContentY = videosListView.contentY;
+                videosListView.preserveScrollOnNextUpdate = true;
+                playerController.syncVideoProgressFromAccount(root.menuVideoData.videoId || "");
+            }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Erase progress"
+            enabled: root.menuVideoWatchedPct > 0
+            onTriggered: {
+                if (!root.menuVideoData)
+                    return;
+                videosListView.savedContentY = videosListView.contentY;
+                videosListView.preserveScrollOnNextUpdate = true;
+                playerController.eraseVideoProgress(root.menuVideoData.videoId || "");
+            }
+        }
+        MenuItem {
+            visible: playerController.selectedChannelId === playerController.historyChannelId
+            height: visible ? implicitHeight : 0
+            text: "Remove from history"
+            onTriggered: if (root.menuVideoData)
+                playerController.removeFromHistory(root.menuVideoData.videoId || "")
+        }
+    }
+
     AddChannelDialog {
         id: addChannelDialog
     }
@@ -998,7 +1079,7 @@ RowLayout {
                         return playerController.videoSearchResults;
                     }
                     var list = playerController.channelVideos;
-                    var q = (playerController.channelVideoFilter || "").trim().toLowerCase();
+                    var q = root.videoFilterQuery;
                     if (q.length === 0)
                         return list;
                     var out = [];
@@ -1194,59 +1275,12 @@ RowLayout {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: vidActionMenu.popup(vidMoreBtn, -140, vidMoreBtn.height + 2)
-
-                        Menu {
-                            id: vidActionMenu
-                            MenuItem {
-                                text: isFavVideo ? "Remove from Favourites" : "Add to Favourites"
-                                onTriggered: playerController.toggleFavoriteVideo(modelData)
-                            }
-                            MenuItem {
-                                property string chId: modelData.channelId || ""
-                                property string chTitle: modelData.channelTitle || "channel"
-                                property bool alreadyFollowed: chId.length > 0 && playerController.isChannelFollowed(chId)
-                                visible: chId.length > 0 && (playerController.selectedChannelId === playerController.searchChannelId || !alreadyFollowed)
-                                height: visible ? implicitHeight : 0
-                                text: alreadyFollowed ? ("Unfollow " + chTitle) : ("Follow " + chTitle)
-                                onTriggered: {
-                                    if (alreadyFollowed) {
-                                        playerController.unfollowChannel(chId);
-                                    } else {
-                                        playerController.followChannel({
-                                            id: chId,
-                                            title: chTitle,
-                                            url: "https://www.youtube.com/channel/" + chId,
-                                            avatar: ""
-                                        });
-                                    }
-                                }
-                            }
-                            MenuItem {
-                                text: remoteWatchedPct > 0 ? ("Sync to local (" + remoteWatchedPct + "%)") : "Sync to local"
-                                enabled: playerController.isSignedIn
-                                onTriggered: {
-                                    videosListView.savedContentY = videosListView.contentY;
-                                    videosListView.preserveScrollOnNextUpdate = true;
-                                    playerController.syncVideoProgressFromAccount(modelData.videoId || "");
-                                }
-                            }
-                            MenuSeparator {}
-                            MenuItem {
-                                text: "Erase progress"
-                                enabled: watchedPct > 0
-                                onTriggered: {
-                                    videosListView.savedContentY = videosListView.contentY;
-                                    videosListView.preserveScrollOnNextUpdate = true;
-                                    playerController.eraseVideoProgress(modelData.videoId || "");
-                                }
-                            }
-                            MenuItem {
-                                visible: playerController.selectedChannelId === playerController.historyChannelId
-                                height: visible ? implicitHeight : 0
-                                text: "Remove from history"
-                                onTriggered: playerController.removeFromHistory(modelData.videoId || "")
-                            }
+                        onClicked: {
+                            root.menuVideoData = modelData;
+                            root.menuVideoIsFav = isFavVideo;
+                            root.menuVideoWatchedPct = watchedPct;
+                            root.menuVideoRemoteWatchedPct = remoteWatchedPct;
+                            videoActionContextMenu.popup(vidMoreBtn, -140, vidMoreBtn.height + 2);
                         }
                     }
 

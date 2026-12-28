@@ -1,4 +1,5 @@
 #include "mpvvideoitem.h"
+#include "../../core/platform/platformenvironmentbackend.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -111,21 +112,15 @@ public:
 #endif
 
 QString MpvVideoItem::resolveYtdlpPath() {
+    const auto env = createPlatformEnvironmentBackend();
     const QString dataDir = QStandardPaths::writableLocation(
         QStandardPaths::AppDataLocation);
-    const QStringList candidates = {
-        QDir(dataDir).filePath(QStringLiteral("yt-dlp")),
-        QDir(QCoreApplication::applicationDirPath())
-            .filePath(QStringLiteral("yt-dlp")),
-        QStringLiteral("/app/bin/yt-dlp"),
-        QStandardPaths::findExecutable(QStringLiteral("yt-dlp")),
-    };
-    for (const QString& p : candidates) {
-        if (!p.isEmpty() && QFile::exists(p) && QFileInfo(p).isExecutable()) {
-            return p;
-        }
+    if (env) {
+        return env->resolveExecutable(QStringLiteral("yt-dlp"),
+                                      dataDir,
+                                      QCoreApplication::applicationDirPath());
     }
-    return {};
+    return QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
 }
 
 QString MpvVideoItem::ytdlFormatForQuality(const QString& quality) {

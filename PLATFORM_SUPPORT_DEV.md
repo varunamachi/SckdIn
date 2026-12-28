@@ -15,10 +15,12 @@ This document tracks what is already implemented for cross-platform support and 
 | **Chromecast + HTTP Server** | Complete | Ready (check firewall prompt) | Ready (check mDNS permissions) | Qt Network |
 | **Power / Sleep Inhibition** | Complete (XDG Portal D-Bus) | Implemented (`SetThreadExecutionState`) | Implemented (`IOPMAssertion`) | `PowerInhibitorBackend` |
 | **Resource Monitor — CPU & RAM** | Complete (`/proc/self/*`) | Implemented (`GetProcessTimes`, `GetProcessMemoryInfo`) | Implemented (`getrusage`, `task_info`) | `ResourceSamplerBackend` |
-| **Resource Monitor — GPU** | Complete (DRM `gpu_busy_percent`) | **Placeholder (`-1`)** | **Placeholder (`-1`)** | `ResourceSamplerBackend` |
+| **Resource Monitor — GPU** | Complete (DRM `gpu_busy_percent`) | Implemented (PDH 3D GPU Engine) | Implemented (IOKit `IOAccelerator`) | `ResourceSamplerBackend` |
 | **System Media Controls** | Complete (`MprisService` D-Bus) | **Placeholder (SMTC)** | **Placeholder (Now Playing)** | `MediaSessionBackend` |
-| **External Tools (`yt-dlp`, `ffmpeg`)** | Complete | Needs `.exe` resolution & bundling | Needs binary resolution & bundling | — |
-| **Packaging / Installers** | Complete (Flatpak, AppImage) | **Missing** | **Missing** | — |
+| **External Tools (`yt-dlp`, `ffmpeg`)** | Complete | Implemented (`.exe`, WinGet) | Implemented (`yt-dlp_macos`, Homebrew) | `PlatformEnvironmentBackend` |
+| **Browser Profile Discovery** | Complete | Implemented (`%APPDATA%` / `%LOCALAPPDATA%`) | Implemented (`~/Library/Application Support`) | `PlatformEnvironmentBackend` |
+| **OpenGL Scene Graph (`libmpv`)** | Default OpenGL | Auto-selected (`requiresOpenGlSceneGraph`) | Auto-selected (`requiresOpenGlSceneGraph`) | `PlatformEnvironmentBackend` |
+| **Packaging / Installers** | Complete (Flatpak, AppImage) | Scaffolded (Inno Setup, `.rc`, `.ico`, `.ps1`) | Scaffolded (`.app`, `Info.plist.in`, `.dmg` script) | `packaging/` |
 | **CI Build Verification** | Local / Flatpak | **Missing** | **Missing** | — |
 
 ---
@@ -42,33 +44,22 @@ The abstract interface is in `src/core/platform/mediasessionbackend.h` with stub
   - **Optional refactor:** Currently `MprisService` (`src/core/mprisservice.{h,cpp}`) owns D-Bus directly while `mediasessionbackend_linux.cpp` is a shim. Migrating `MprisService` into `MediaSessionBackend` will remove the remaining `#ifdef HAVE_QT_DBUS` blocks from `mprisservice.{h,cpp}`.
 
 ### 2. GPU Usage Sampling (`ResourceSamplerBackend::sampleGpuPercent`)
-CPU and RAM sampling are already implemented for Linux, Windows, and macOS.
+Implemented across all three platforms:
+- **Linux (`resourcesamplerbackend_linux.cpp`):** Reads DRM sysfs `/sys/class/drm/card*/device/gpu_busy_percent`.
+- **Windows (`resourcesamplerbackend_win.cpp`):** Uses PDH (`\GPU Engine(pid_<pid>_*_engtype_3D)\Utilization Percentage`, linked with `pdh`). Falls back to `-1` if unavailable.
+- **macOS (`resourcesamplerbackend_mac.cpp`):** Queries IOKit `IOAccelerator` `PerformanceStatistics` (`Device Utilization %` / `GPU Activity(%)`). Falls back to `-1` if unavailable.
 
-- **Windows (`src/core/platform/resourcesamplerbackend_win.cpp`)**
-  - **Missing:** Returns `-1` (UI shows `N/A`).
-  - **Decision needed:** Choose between:
-    - **PDH** (`\GPU Engine(pid_*_engtype_3D)\Utilization Percentage`) — vendor-agnostic, zero extra SDK.
-    - **Vendor SDKs** (NVML / ADL / DXGI) — more detailed, heavier integration.
-
-- **macOS (`src/core/platform/resourcesamplerbackend_mac.cpp`)**
-  - **Missing:** Returns `-1` (UI shows `N/A`).
-  - **Decision needed:** Read `IOAccelerator` `PerformanceStatistics` via **IOKit** (note: keys vary across Intel/AMD/Apple Silicon).
+*(Both Windows and macOS implementations need native-toolchain compile & runtime verification.)*
 
 ### 3. External Tool Resolution & Bundling (`yt-dlp`, `ffmpeg`)
-- **Windows:**
-  - Verify `yt-dlp.exe` and `ffmpeg.exe` discovery/auto-download paths (`QStandardPaths::findExecutable` handles `.exe` when on `PATH`).
-  - Decide whether to bundle `ffmpeg.exe` and `yt-dlp.exe` inside the installer or download on first run.
-- **macOS:**
-  - Handle Homebrew paths (`/opt/homebrew/bin` on Apple Silicon, `/usr/local/bin` on Intel) when launched from Finder (where `PATH` is minimal).
-  - Decide whether to bundle or download `yt-dlp` and `ffmpeg` inside `SckdIn.app/Contents/MacOS/` or `Resources/`.
+Tool naming, auto-download asset names, and extra search directories are now abstracted via `PlatformEnvironmentBackend` (`src/core/platform/platformenvironmentbackend*.{h,cpp}`):
+- **Windows:** Resolves `.exe` binaries (including `%LOCALAPPDATA%\Microsoft\WinGet\Links`) and downloads `yt-dlp.exe`. Still decide whether to bundle `ffmpeg.exe` and `yt-dlp.exe` inside the installer.
+- **macOS:** Resolves Homebrew paths (`/opt/homebrew/bin`, `/usr/local/bin`) and downloads `yt-dlp_macos`. Still decide whether to bundle `yt-dlp` and `ffmpeg` inside `SckdIn.app`.
 
 ### 4. Browser Cookie Import (`playercontroller_ytdlp.cpp`)
-- **Windows:**
-  - Locate Chrome/Edge/Brave/Firefox profile paths under `%LOCALAPPDATA%` and `%APPDATA%`.
-  - Note: Chromium v127+ uses App-Bound Encryption on Windows, which may block direct cookie extraction outside `yt-dlp --cookies-from-browser`.
-- **macOS:**
-  - Locate browser profiles under `~/Library/Application Support/...`.
-  - Chromium cookie decryption relies on the macOS Keychain (may trigger a Keychain prompt).
+Firefox and Chromium profile root directories are now abstracted via `PlatformEnvironmentBackend::firefoxProfileRoots()` and `chromiumProfileRoots()`.
+- **Windows:** Uses `%APPDATA%\Mozilla\Firefox\Profiles` and `%LOCALAPPDATA%\...` (Chrome, Chromium, Brave, Edge). Note: Chromium v127+ uses App-Bound Encryption on Windows, which may block direct cookie extraction outside `yt-dlp --cookies-from-browser`.
+- **macOS:** Uses `~/Library/Application Support/...` (Firefox, Chrome, Chromium, Brave, Edge). Chromium cookie decryption relies on the macOS Keychain (may trigger a Keychain prompt).
 
 ### 5. Networking, Discovery & OS Permissions
 - **Windows:**
@@ -103,6 +94,7 @@ The new Windows and macOS strategy files in `src/core/platform/` were authored o
 
 All OS-specific backends live under `src/core/platform/` and are selected at configure time in `CMakeLists.txt`:
 
+- `platformenvironmentbackend.{h}` + `_{linux,win,mac}.cpp`
 - `powerinhibitorbackend.{h}` + `_{linux,win,mac}.cpp`
 - `resourcesamplerbackend.{h}` + `_{linux,win,mac}.cpp`
 - `mediasessionbackend.{h}` + `_{linux,win,mac}.cpp`

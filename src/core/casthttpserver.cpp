@@ -1,5 +1,7 @@
 #include "casthttpserver.h"
+#include "platform/platformenvironmentbackend.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -19,6 +21,17 @@
 namespace {
 constexpr qint64 kChunkSize = 65536;
 constexpr qint64 kMaxBufferedBytes = 262144;
+
+QString resolveFfmpegPath() {
+    const auto env = createPlatformEnvironmentBackend();
+    if (!env) {
+        return QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+    }
+    return env->resolveExecutable(
+        QStringLiteral("ffmpeg"),
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
+        QCoreApplication::applicationDirPath());
+}
 } // namespace
 
 CastHttpServer::CastHttpServer(QNetworkAccessManager* nam, QObject* parent)
@@ -87,7 +100,7 @@ QString CastHttpServer::stripLavfiWrapper(const QString& af) {
 
 bool CastHttpServer::isFfmpegEqActive() const {
     return !stripLavfiWrapper(m_equalizerFilter).isEmpty()
-        && !QStandardPaths::findExecutable(QStringLiteral("ffmpeg")).isEmpty();
+        && !resolveFfmpegPath().isEmpty();
 }
 
 QString CastHttpServer::mimeTypeForFile(const QString& filePath) {
@@ -427,8 +440,7 @@ void CastHttpServer::serveFfmpegEq(QTcpSocket* sock,
                                    const QString& inputSource,
                                    bool isRemoteUrl,
                                    double startOffsetSecs) {
-    const QString ffmpegBin = QStandardPaths::findExecutable(
-        QStringLiteral("ffmpeg"));
+    const QString ffmpegBin = resolveFfmpegPath();
     const QString rawAf = stripLavfiWrapper(m_equalizerFilter);
     if (ffmpegBin.isEmpty() || rawAf.isEmpty()) {
         if (isRemoteUrl)

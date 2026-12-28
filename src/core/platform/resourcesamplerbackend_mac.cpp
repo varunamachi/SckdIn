@@ -2,6 +2,8 @@
 
 #include "../resourcemonitor.h"
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
 #include <mach/mach.h>
 #include <sys/resource.h>
 
@@ -46,16 +48,62 @@ public:
     }
 
     int sampleGpuPercent() const override {
-        // TODO(macos): Wire GPU utilization via IOKit IOAccelerator
-        // PerformanceStatistics once target macOS hardware support is decided.
-        return -1;
+        io_iterator_t iterator = 0;
+        const kern_return_t kr = IOServiceGetMatchingServices(
+            kIOMasterPortDefault,
+            IOServiceMatching("IOAccelerator"),
+            &iterator);
+        if (kr != KERN_SUCCESS || iterator == 0) {
+            return -1;
+        }
+        int result = -1;
+        io_registry_entry_t entry = 0;
+        while ((entry = IOIteratorNext(iterator)) != 0) {
+            CFMutableDictionaryRef props = nullptr;
+            if (IORegistryEntryCreateCFProperties(
+                    entry, &props, kCFAllocatorDefault, 0)
+                    == KERN_SUCCESS
+                && props != nullptr) {
+                const auto stats = static_cast<CFDictionaryRef>(
+                    CFDictionaryGetValue(props,
+                                         CFSTR("PerformanceStatistics")));
+                if (stats && CFGetTypeID(stats) == CFDictionaryGetTypeID()) {
+                    int64_t util = -1;
+                    if (!readInt64Value(
+                            stats, CFSTR("Device Utilization %"), util)) {
+                        readInt64Value(stats, CFSTR("GPU Activity(%)"), util);
+                    }
+                    if (util >= 0) {
+                        result = qBound(0, static_cast<int>(util), 100);
+                    }
+                }
+                CFRelease(props);
+            }
+            IOObjectRelease(entry);
+            if (result >= 0) {
+                break;
+            }
+        }
+        IOObjectRelease(iterator);
+        return result;
     }
 
     QString name() const override {
-        return QStringLiteral("macOS Mach/POSIX APIs");
+        return QStringLiteral("macOS Mach/POSIX + IOKit GPU");
     }
 
 private:
+    static bool readInt64Value(CFDictionaryRef dict,
+                               CFStringRef key,
+                               int64_t& out) {
+        const auto val = CFDictionaryGetValue(dict, key);
+        if (!val || CFGetTypeID(val) != CFNumberGetTypeID()) {
+            return false;
+        }
+        return CFNumberGetValue(
+            static_cast<CFNumberRef>(val), kCFNumberSInt64Type, &out);
+    }
+
     static bool readProcessUsecs(qint64& out) {
         struct rusage ru{};
         if (getrusage(RUSAGE_SELF, &ru) != 0) {

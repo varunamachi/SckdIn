@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "../src/core/globalhistorymodel.h"
+#include "../src/core/platform/platformenvironmentbackend.h"
 #include "../src/core/platform/powerinhibitorbackend.h"
 #include "../src/core/platform/resourcesamplerbackend.h"
 #include "../src/core/powerinhibitor.h"
@@ -246,6 +247,23 @@ private slots:
         QCOMPARE(mon.gpuPercent(), 42);
         QVERIFY(mon.gpuAvailable());
         mon.setEnabled(false);
+    }
+
+    void platformEnvironmentBackendContract() {
+        auto env = createPlatformEnvironmentBackend();
+        QVERIFY(env != nullptr);
+        QVERIFY(!env->name().isEmpty());
+        QVERIFY(!env->ytdlpFileName().isEmpty());
+        QVERIFY(!env->ytdlpDownloadAssetName().isEmpty());
+        QVERIFY(!env->firefoxProfileRoots().isEmpty());
+        QVERIFY(!env->chromiumProfileRoots().isEmpty());
+
+        // Verify resolveExecutable handles missing tools cleanly
+        const QString missing = env->resolveExecutable(
+            QStringLiteral("sckdin_nonexistent_tool_xyz"),
+            QStringLiteral("/tmp/sckdin_no_such_dir"),
+            QStringLiteral("/tmp/sckdin_no_such_dir"));
+        QVERIFY(missing.isEmpty());
     }
 };
 

@@ -4,6 +4,7 @@
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
 #include "core/mprisservice.h"
+#include "core/platform/platformenvironmentbackend.h"
 #include "core/powerinhibitor.h"
 #include "core/resourcemonitor.h"
 #include "core/serviceregistry.h"
@@ -30,6 +31,8 @@
 #include <QNetworkRequest>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -195,6 +198,10 @@ QString resolveDifmIconPath() {
 } // namespace
 
 int main(int argc, char* argv[]) {
+    if (const auto env = createPlatformEnvironmentBackend();
+        env && env->requiresOpenGlSceneGraph()) {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    }
     QApplication app(argc, argv);
     app.setApplicationName("SckdIn");
     app.setOrganizationName("amachi.in");

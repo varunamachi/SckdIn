@@ -14,6 +14,283 @@ Rectangle {
     property string pendingAddArtist: ""
     property string pendingAddAlbum: ""
 
+    // Debounced filter queries so ListView models are not replaced synchronously
+    // inside TextField key event handlers (prevents Qt 6.8 DelegateModel SEGV)
+    property string artistFilterQuery: ""
+    property string albumFilterQuery: ""
+
+    // Context targets for shared menus (kept outside ListView/Repeater
+    // delegates to prevent Qt 6.8 QQuickMenu destruction crashes on filter)
+    property string menuArtistName: ""
+    property bool menuArtistFav: false
+    property string menuAlbumArtist: ""
+    property string menuAlbumName: ""
+    property bool menuAlbumFav: false
+    property string menuBroadGenreName: "All"
+    property string menuNarrowGenreName: "All"
+    property string menuNarrowGenreBroad: "Unknown"
+    property int menuNarrowGenreCount: 0
+    property var menuTrackData: null
+    property bool menuTrackFav: false
+
+    Menu {
+        id: broadGenreContextMenu
+        MenuItem {
+            text: "Play All (Replace Queue)"
+            onTriggered: localAudioService.replaceQueueWithBroadGenre(root.menuBroadGenreName || "All")
+        }
+        MenuItem {
+            text: "Add All to Queue"
+            onTriggered: localAudioService.enqueueBroadGenre(root.menuBroadGenreName || "All")
+        }
+    }
+
+    Menu {
+        id: narrowGenreContextMenu
+        MenuItem {
+            text: "Play All (Replace Queue)"
+            onTriggered: localAudioService.replaceQueueWithNarrowGenre(root.menuNarrowGenreName || "All")
+        }
+        MenuItem {
+            text: "Add All to Queue"
+            onTriggered: localAudioService.enqueueNarrowGenre(root.menuNarrowGenreName || "All")
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Move to Broad Genre..."
+            onTriggered: {
+                remapGenreDialog.targetNarrow = root.menuNarrowGenreName || "";
+                remapGenreDialog.currentBroad = root.menuNarrowGenreBroad || "Unknown";
+                remapGenreDialog.open();
+            }
+        }
+        MenuItem {
+            enabled: !localAudioService.genreRenaming
+            text: "Rename Narrow Genre..."
+            onTriggered: {
+                renameNarrowGenreDialog.targetNarrow = root.menuNarrowGenreName || "";
+                renameNarrowGenreDialog.targetCount = root.menuNarrowGenreCount || 0;
+                renameNarrowGenreInput.text = root.menuNarrowGenreName || "";
+                renameNarrowGenreDialog.open();
+            }
+        }
+    }
+
+    Menu {
+        id: favArtistContextMenu
+        MenuItem {
+            text: "Add to Queue"
+            onTriggered: localAudioService.enqueueArtist(root.menuArtistName)
+        }
+        MenuItem {
+            text: "Add to Queue & Play"
+            onTriggered: localAudioService.playArtistNow(root.menuArtistName)
+        }
+        MenuItem {
+            text: "Replace Queue & Play"
+            onTriggered: localAudioService.replaceQueueWithArtist(root.menuArtistName)
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Unfavourite"
+            onTriggered: localAudioService.toggleFavoriteArtist(root.menuArtistName)
+        }
+    }
+
+    Menu {
+        id: favAlbumContextMenu
+        MenuItem {
+            text: "Add to Queue"
+            onTriggered: localAudioService.enqueueAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Add to Queue & Play"
+            onTriggered: localAudioService.playAlbumNow(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Replace Queue & Play"
+            onTriggered: localAudioService.replaceQueueWithAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Add to Playlist..."
+            onTriggered: root.openAddToPlaylist("album", "", root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Assign Genre..."
+            onTriggered: {
+                assignGenreDialog.targetFilePath = "";
+                assignGenreDialog.targetArtist = root.menuAlbumArtist;
+                assignGenreDialog.targetAlbum = root.menuAlbumName;
+                assignGenreDialog.currentGenre = "";
+                assignGenreDialog.open();
+            }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Unfavourite"
+            onTriggered: localAudioService.toggleFavoriteAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+    }
+
+    Menu {
+        id: trackContextMenu
+        MenuItem {
+            text: "Play Next"
+            onTriggered: if (root.menuTrackData)
+                localAudioService.enqueueTrackNext(root.menuTrackData.filePath)
+        }
+        MenuItem {
+            text: "Add to Queue"
+            onTriggered: if (root.menuTrackData)
+                localAudioService.enqueueTrack(root.menuTrackData.filePath)
+        }
+        MenuItem {
+            text: "Add to Playlist..."
+            onTriggered: if (root.menuTrackData)
+                root.openAddToPlaylist("track", root.menuTrackData.filePath, root.menuTrackData.artist, root.menuTrackData.album)
+        }
+        MenuItem {
+            visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
+            text: "Remove from Playlist"
+            onTriggered: if (root.menuTrackData)
+                localAudioService.removeTrackFromPlaylist(localAudioService.selectedPlaylistId, root.menuTrackData.filePath)
+        }
+        MenuItem {
+            text: root.menuTrackFav ? "Unfavourite Track" : "Favourite Track"
+            onTriggered: if (root.menuTrackData)
+                localAudioService.toggleFavoriteTrack(root.menuTrackData.filePath)
+        }
+        MenuItem {
+            text: "Reset Progress"
+            visible: !!(root.menuTrackData && (root.menuTrackData.lastPosition || 0) > 0)
+            onTriggered: if (root.menuTrackData)
+                localAudioService.resetTrackProgress(root.menuTrackData.filePath)
+        }
+        MenuSeparator {}
+        MenuItem {
+            enabled: !!(root.menuTrackData && (root.menuTrackData.primaryArtist || root.menuTrackData.artist || "").length > 0)
+            text: "Go to Artist"
+            onTriggered: if (root.menuTrackData)
+                root.navigateToLibrary(root.menuTrackData.primaryArtist || root.menuTrackData.artist || "", "")
+        }
+        MenuItem {
+            enabled: !!(root.menuTrackData && (root.menuTrackData.album || "").length > 0)
+            text: "Go to Album"
+            onTriggered: if (root.menuTrackData)
+                root.navigateToLibrary(root.menuTrackData.primaryArtist || root.menuTrackData.artist || "", root.menuTrackData.album || "")
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Assign Genre..."
+            onTriggered: {
+                if (!root.menuTrackData)
+                    return;
+                assignGenreDialog.targetArtist = "";
+                assignGenreDialog.targetAlbum = "";
+                assignGenreDialog.targetFilePath = root.menuTrackData.filePath;
+                assignGenreDialog.currentGenre = root.menuTrackData.genre || "";
+                assignGenreDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Edit Metadata..."
+            onTriggered: {
+                if (!root.menuTrackData)
+                    return;
+                editMetadataDialog.targetFilePath = root.menuTrackData.filePath;
+                metaTitleInput.text = root.menuTrackData.title || "";
+                metaArtistInput.text = root.menuTrackData.artist || "";
+                metaAlbumInput.text = root.menuTrackData.album || "";
+                metaGenreCombo.editText = root.menuTrackData.genre || "";
+                metaYearInput.text = (root.menuTrackData.year && root.menuTrackData.year > 0) ? String(root.menuTrackData.year) : "";
+                metaTrackNoInput.text = (root.menuTrackData.trackNumber && root.menuTrackData.trackNumber > 0) ? String(root.menuTrackData.trackNumber) : "";
+                editMetadataDialog.open();
+            }
+        }
+    }
+
+    Timer {
+        id: artistFilterTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.artistFilterQuery = artistFilterField.text.trim().toLowerCase()
+    }
+
+    Timer {
+        id: albumFilterTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.albumFilterQuery = albumFilterField.text.trim().toLowerCase()
+    }
+
+    Menu {
+        id: artistContextMenu
+        MenuItem {
+            text: "Play Artist Now (Add to Queue)"
+            onTriggered: localAudioService.playArtistNow(root.menuArtistName)
+        }
+        MenuItem {
+            text: "Replace Queue & Play"
+            onTriggered: localAudioService.replaceQueueWithArtist(root.menuArtistName)
+        }
+        MenuItem {
+            text: "Add Artist to Queue"
+            onTriggered: localAudioService.enqueueArtist(root.menuArtistName)
+        }
+        MenuItem {
+            text: "Add Artist to Playlist..."
+            onTriggered: root.openAddToPlaylist("artist", "", root.menuArtistName, "")
+        }
+        MenuItem {
+            text: "Assign Genre..."
+            onTriggered: {
+                assignGenreDialog.targetFilePath = "";
+                assignGenreDialog.targetAlbum = "";
+                assignGenreDialog.targetArtist = root.menuArtistName;
+                assignGenreDialog.currentGenre = "";
+                assignGenreDialog.open();
+            }
+        }
+        MenuItem {
+            text: root.menuArtistFav ? "Unfavourite Artist" : "Favourite Artist"
+            onTriggered: localAudioService.toggleFavoriteArtist(root.menuArtistName)
+        }
+    }
+
+    Menu {
+        id: albumContextMenu
+        MenuItem {
+            text: "Play Album Now (Add to Queue)"
+            onTriggered: localAudioService.playAlbumNow(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Replace Queue & Play"
+            onTriggered: localAudioService.replaceQueueWithAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Add Album to Queue"
+            onTriggered: localAudioService.enqueueAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Add Album to Playlist..."
+            onTriggered: root.openAddToPlaylist("album", "", root.menuAlbumArtist, root.menuAlbumName)
+        }
+        MenuItem {
+            text: "Assign Genre..."
+            onTriggered: {
+                assignGenreDialog.targetFilePath = "";
+                assignGenreDialog.targetArtist = root.menuAlbumArtist;
+                assignGenreDialog.targetAlbum = root.menuAlbumName;
+                assignGenreDialog.currentGenre = "";
+                assignGenreDialog.open();
+            }
+        }
+        MenuItem {
+            text: root.menuAlbumFav ? "Unfavourite Album" : "Favourite Album"
+            onTriggered: localAudioService.toggleFavoriteAlbum(root.menuAlbumArtist, root.menuAlbumName)
+        }
+    }
+
     function formatDuration(sec) {
         if (!sec || isNaN(sec) || sec <= 0)
             return "";
@@ -1054,17 +1331,9 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: bgMenu.popup()
-                                    Menu {
-                                        id: bgMenu
-                                        MenuItem {
-                                            text: "Play All (Replace Queue)"
-                                            onTriggered: localAudioService.replaceQueueWithBroadGenre(modelData.name || "All")
-                                        }
-                                        MenuItem {
-                                            text: "Add All to Queue"
-                                            onTriggered: localAudioService.enqueueBroadGenre(modelData.name || "All")
-                                        }
+                                    onClicked: {
+                                        root.menuBroadGenreName = modelData.name || "All";
+                                        broadGenreContextMenu.popup(parent);
                                     }
                                 }
                             }
@@ -1157,36 +1426,11 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: ngMenu.popup()
-                                    Menu {
-                                        id: ngMenu
-                                        MenuItem {
-                                            text: "Play All (Replace Queue)"
-                                            onTriggered: localAudioService.replaceQueueWithNarrowGenre(modelData.name || "All")
-                                        }
-                                        MenuItem {
-                                            text: "Add All to Queue"
-                                            onTriggered: localAudioService.enqueueNarrowGenre(modelData.name || "All")
-                                        }
-                                        MenuSeparator {}
-                                        MenuItem {
-                                            text: "Move to Broad Genre..."
-                                            onTriggered: {
-                                                remapGenreDialog.targetNarrow = modelData.name || "";
-                                                remapGenreDialog.currentBroad = modelData.broadGenre || "Unknown";
-                                                remapGenreDialog.open();
-                                            }
-                                        }
-                                        MenuItem {
-                                            enabled: !localAudioService.genreRenaming
-                                            text: "Rename Narrow Genre..."
-                                            onTriggered: {
-                                                renameNarrowGenreDialog.targetNarrow = modelData.name || "";
-                                                renameNarrowGenreDialog.targetCount = modelData.count || 0;
-                                                renameNarrowGenreInput.text = modelData.name || "";
-                                                renameNarrowGenreDialog.open();
-                                            }
-                                        }
+                                    onClicked: {
+                                        root.menuNarrowGenreName = modelData.name || "All";
+                                        root.menuNarrowGenreBroad = modelData.broadGenre || "Unknown";
+                                        root.menuNarrowGenreCount = modelData.count || 0;
+                                        narrowGenreContextMenu.popup(parent);
                                     }
                                 }
                             }
@@ -1292,6 +1536,7 @@ Rectangle {
                         color: "#f8fafc"
                         placeholderTextColor: "#64748b"
                         font.pixelSize: 11
+                        onTextChanged: artistFilterTimer.restart()
                         background: Rectangle {
                             color: "#1e293b"
                             border.color: artistFilterField.activeFocus ? "#a78bfa" : "#334155"
@@ -1327,7 +1572,7 @@ Rectangle {
                         rightMargin: 10
                         model: {
                             var list = localAudioService.artists;
-                            var q = artistFilterField.text.trim().toLowerCase();
+                            var q = root.artistFilterQuery;
                             if (q.length === 0)
                                 return list;
                             var out = [];
@@ -1386,44 +1631,12 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: function (mouse) {
                                     if (mouse.button === Qt.RightButton && modelData.isPseudo !== true) {
-                                        artistMenu.popup();
+                                        root.menuArtistName = modelData.name || "";
+                                        root.menuArtistFav = isFav;
+                                        artistContextMenu.popup();
                                     } else {
                                         localAudioService.selectArtist(modelData.name);
                                     }
-                                }
-                            }
-
-                            Menu {
-                                id: artistMenu
-                                MenuItem {
-                                    text: "Play Artist Now (Add to Queue)"
-                                    onTriggered: localAudioService.playArtistNow(modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Replace Queue & Play"
-                                    onTriggered: localAudioService.replaceQueueWithArtist(modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Add Artist to Queue"
-                                    onTriggered: localAudioService.enqueueArtist(modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Add Artist to Playlist..."
-                                    onTriggered: root.openAddToPlaylist("artist", "", modelData.name, "")
-                                }
-                                MenuItem {
-                                    text: "Assign Genre..."
-                                    onTriggered: {
-                                        assignGenreDialog.targetFilePath = "";
-                                        assignGenreDialog.targetAlbum = "";
-                                        assignGenreDialog.targetArtist = modelData.name;
-                                        assignGenreDialog.currentGenre = "";
-                                        assignGenreDialog.open();
-                                    }
-                                }
-                                MenuItem {
-                                    text: isFav ? "Unfavourite Artist" : "Favourite Artist"
-                                    onTriggered: localAudioService.toggleFavoriteArtist(modelData.name)
                                 }
                             }
 
@@ -1460,7 +1673,11 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: artistMenu.popup()
+                                    onClicked: {
+                                        root.menuArtistName = modelData.name || "";
+                                        root.menuArtistFav = isFav;
+                                        artistContextMenu.popup();
+                                    }
                                 }
                                 Text {
                                     text: modelData.count
@@ -1562,6 +1779,7 @@ Rectangle {
                         color: "#f8fafc"
                         placeholderTextColor: "#64748b"
                         font.pixelSize: 11
+                        onTextChanged: albumFilterTimer.restart()
                         background: Rectangle {
                             color: "#1e293b"
                             border.color: albumFilterField.activeFocus ? "#a78bfa" : "#334155"
@@ -1605,7 +1823,7 @@ Rectangle {
                         rightMargin: 10
                         model: {
                             var list = localAudioService.albums;
-                            var q = albumFilterField.text.trim().toLowerCase();
+                            var q = root.albumFilterQuery;
                             if (q.length === 0)
                                 return list;
                             var out = [];
@@ -1664,44 +1882,13 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: function (mouse) {
                                     if (mouse.button === Qt.RightButton && modelData.isPseudo !== true) {
-                                        albumMenu.popup();
+                                        root.menuAlbumArtist = localAudioService.selectedArtist;
+                                        root.menuAlbumName = modelData.name || "";
+                                        root.menuAlbumFav = isFav;
+                                        albumContextMenu.popup();
                                     } else {
                                         localAudioService.selectAlbum(modelData.name);
                                     }
-                                }
-                            }
-
-                            Menu {
-                                id: albumMenu
-                                MenuItem {
-                                    text: "Play Album Now (Add to Queue)"
-                                    onTriggered: localAudioService.playAlbumNow(localAudioService.selectedArtist, modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Replace Queue & Play"
-                                    onTriggered: localAudioService.replaceQueueWithAlbum(localAudioService.selectedArtist, modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Add Album to Queue"
-                                    onTriggered: localAudioService.enqueueAlbum(localAudioService.selectedArtist, modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Add Album to Playlist..."
-                                    onTriggered: root.openAddToPlaylist("album", "", localAudioService.selectedArtist, modelData.name)
-                                }
-                                MenuItem {
-                                    text: "Assign Genre..."
-                                    onTriggered: {
-                                        assignGenreDialog.targetFilePath = "";
-                                        assignGenreDialog.targetArtist = localAudioService.selectedArtist;
-                                        assignGenreDialog.targetAlbum = modelData.name;
-                                        assignGenreDialog.currentGenre = "";
-                                        assignGenreDialog.open();
-                                    }
-                                }
-                                MenuItem {
-                                    text: isFav ? "Unfavourite Album" : "Favourite Album"
-                                    onTriggered: localAudioService.toggleFavoriteAlbum(localAudioService.selectedArtist, modelData.name)
                                 }
                             }
 
@@ -1769,7 +1956,12 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: albumMenu.popup()
+                                    onClicked: {
+                                        root.menuAlbumArtist = localAudioService.selectedArtist;
+                                        root.menuAlbumName = modelData.name || "";
+                                        root.menuAlbumFav = isFav;
+                                        albumContextMenu.popup();
+                                    }
                                 }
                                 Text {
                                     text: modelData.count
@@ -2082,26 +2274,9 @@ Rectangle {
                                                     horizontalAlignment: Text.AlignHCenter
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
-                                                onClicked: favArtistMenu.popup()
-                                                Menu {
-                                                    id: favArtistMenu
-                                                    MenuItem {
-                                                        text: "Add to Queue"
-                                                        onTriggered: localAudioService.enqueueArtist(modelData.artist)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Add to Queue & Play"
-                                                        onTriggered: localAudioService.playArtistNow(modelData.artist)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Replace Queue & Play"
-                                                        onTriggered: localAudioService.replaceQueueWithArtist(modelData.artist)
-                                                    }
-                                                    MenuSeparator {}
-                                                    MenuItem {
-                                                        text: "Unfavourite"
-                                                        onTriggered: localAudioService.toggleFavoriteArtist(modelData.artist)
-                                                    }
+                                                onClicked: {
+                                                    root.menuArtistName = modelData.artist || "";
+                                                    favArtistContextMenu.popup(parent);
                                                 }
                                             }
                                         }
@@ -2177,40 +2352,10 @@ Rectangle {
                                                     horizontalAlignment: Text.AlignHCenter
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
-                                                onClicked: favAlbumMenu.popup()
-                                                Menu {
-                                                    id: favAlbumMenu
-                                                    MenuItem {
-                                                        text: "Add to Queue"
-                                                        onTriggered: localAudioService.enqueueAlbum(modelData.artist, modelData.album)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Add to Queue & Play"
-                                                        onTriggered: localAudioService.playAlbumNow(modelData.artist, modelData.album)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Replace Queue & Play"
-                                                        onTriggered: localAudioService.replaceQueueWithAlbum(modelData.artist, modelData.album)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Add to Playlist..."
-                                                        onTriggered: root.openAddToPlaylist("album", "", modelData.artist, modelData.album)
-                                                    }
-                                                    MenuItem {
-                                                        text: "Assign Genre..."
-                                                        onTriggered: {
-                                                            assignGenreDialog.targetFilePath = "";
-                                                            assignGenreDialog.targetArtist = modelData.artist;
-                                                            assignGenreDialog.targetAlbum = modelData.album;
-                                                            assignGenreDialog.currentGenre = "";
-                                                            assignGenreDialog.open();
-                                                        }
-                                                    }
-                                                    MenuSeparator {}
-                                                    MenuItem {
-                                                        text: "Unfavourite"
-                                                        onTriggered: localAudioService.toggleFavoriteAlbum(modelData.artist, modelData.album)
-                                                    }
+                                                onClicked: {
+                                                    root.menuAlbumArtist = modelData.artist || "";
+                                                    root.menuAlbumName = modelData.album || "";
+                                                    favAlbumContextMenu.popup(parent);
                                                 }
                                             }
                                         }
@@ -2601,71 +2746,20 @@ Rectangle {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: trackMenu.popup()
-
-                                    Menu {
-                                        id: trackMenu
-                                        MenuItem {
-                                            text: "Play Next"
-                                            onTriggered: localAudioService.enqueueTrackNext(model.filePath)
-                                        }
-                                        MenuItem {
-                                            text: "Add to Queue"
-                                            onTriggered: localAudioService.enqueueTrack(model.filePath)
-                                        }
-                                        MenuItem {
-                                            text: "Add to Playlist..."
-                                            onTriggered: root.openAddToPlaylist("track", model.filePath, model.artist, model.album)
-                                        }
-                                        MenuItem {
-                                            visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
-                                            text: "Remove from Playlist"
-                                            onTriggered: localAudioService.removeTrackFromPlaylist(localAudioService.selectedPlaylistId, model.filePath)
-                                        }
-                                        MenuItem {
-                                            text: isFav ? "Unfavourite Track" : "Favourite Track"
-                                            onTriggered: localAudioService.toggleFavoriteTrack(model.filePath)
-                                        }
-                                        MenuItem {
-                                            text: "Reset Progress"
-                                            visible: (model.lastPosition || 0) > 0
-                                            onTriggered: localAudioService.resetTrackProgress(model.filePath)
-                                        }
-                                        MenuSeparator {}
-                                        MenuItem {
-                                            enabled: (model.primaryArtist || model.artist || "").length > 0
-                                            text: "Go to Artist"
-                                            onTriggered: root.navigateToLibrary(model.primaryArtist || model.artist || "", "")
-                                        }
-                                        MenuItem {
-                                            enabled: (model.album || "").length > 0
-                                            text: "Go to Album"
-                                            onTriggered: root.navigateToLibrary(model.primaryArtist || model.artist || "", model.album || "")
-                                        }
-                                        MenuSeparator {}
-                                        MenuItem {
-                                            text: "Assign Genre..."
-                                            onTriggered: {
-                                                assignGenreDialog.targetArtist = "";
-                                                assignGenreDialog.targetAlbum = "";
-                                                assignGenreDialog.targetFilePath = model.filePath;
-                                                assignGenreDialog.currentGenre = model.genre || "";
-                                                assignGenreDialog.open();
-                                            }
-                                        }
-                                        MenuItem {
-                                            text: "Edit Metadata..."
-                                            onTriggered: {
-                                                editMetadataDialog.targetFilePath = model.filePath;
-                                                metaTitleInput.text = model.title || "";
-                                                metaArtistInput.text = model.artist || "";
-                                                metaAlbumInput.text = model.album || "";
-                                                metaGenreCombo.editText = model.genre || "";
-                                                metaYearInput.text = (model.year && model.year > 0) ? String(model.year) : "";
-                                                metaTrackNoInput.text = (model.trackNumber && model.trackNumber > 0) ? String(model.trackNumber) : "";
-                                                editMetadataDialog.open();
-                                            }
-                                        }
+                                    onClicked: {
+                                        root.menuTrackData = {
+                                            filePath: model.filePath || "",
+                                            title: model.title || "",
+                                            artist: model.artist || "",
+                                            primaryArtist: model.primaryArtist || "",
+                                            album: model.album || "",
+                                            genre: model.genre || "",
+                                            year: model.year || 0,
+                                            trackNumber: model.trackNumber || 0,
+                                            lastPosition: model.lastPosition || 0
+                                        };
+                                        root.menuTrackFav = isFav;
+                                        trackContextMenu.popup(parent);
                                     }
                                 }
                             }

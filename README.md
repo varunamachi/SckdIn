@@ -1,6 +1,6 @@
 # SckdIn
 
-A lightweight, native **Qt 6 / C++17 / QML** desktop media player for Linux built on **`libmpv`**. SckdIn brings together **YouTube** (followed channels, search, local progress, and optional phone casting), **AudioAddict** internet radio networks (DI.FM, Classical Radio, RadioTunes, ROCKRADIO.COM, JazzRadio, Zen Radio), and a **Local Audio** music library — all sharing a 10-band graphic equalizer, native Chromecast Audio output, MPRIS2 media controls, and a unified 30-day global history.
+A lightweight, native **Qt 6 / C++17 / QML** desktop media player built on **`libmpv`** (full Linux/Flatpak support, with cross-platform strategy backends for Windows and macOS). SckdIn brings together **YouTube** (followed channels, search, local progress, and optional phone casting), **AudioAddict** internet radio networks (DI.FM, Classical Radio, RadioTunes, ROCKRADIO.COM, JazzRadio, Zen Radio), and a **Local Audio** music library — all sharing a 10-band graphic equalizer, native Chromecast Audio output, system media controls, and a unified 30-day global history.
 
 ---
 
@@ -33,9 +33,9 @@ A lightweight, native **Qt 6 / C++17 / QML** desktop media player for Linux buil
 
 ---
 
-### 2. Install Dependencies by Distribution
+### 2. Install Dependencies by Platform
 
-#### Fedora / RHEL / Nobara
+#### Linux — Fedora / RHEL / Nobara
 ```bash
 sudo dnf install \
     cmake ninja-build gcc-c++ pkgconf-pkg-config \
@@ -44,7 +44,7 @@ sudo dnf install \
     yt-dlp ffmpeg
 ```
 
-#### Ubuntu / Debian (22.04+ / 24.04+)
+#### Linux — Ubuntu / Debian (22.04+ / 24.04+)
 ```bash
 sudo apt update
 sudo apt install \
@@ -56,7 +56,7 @@ sudo apt install \
     yt-dlp ffmpeg
 ```
 
-#### Arch Linux / Manjaro / EndeavourOS
+#### Linux — Arch Linux / Manjaro / EndeavourOS
 ```bash
 sudo pacman -S --needed \
     cmake ninja gcc pkgconf \
@@ -65,28 +65,85 @@ sudo pacman -S --needed \
     yt-dlp ffmpeg
 ```
 
+#### macOS (Apple Silicon & Intel via Homebrew)
+1. Install **Xcode Command Line Tools** (provides `clang++`, `IOKit`, `CoreFoundation`):
+   ```bash
+   xcode-select --install
+   ```
+2. Install build and runtime dependencies with [Homebrew](https://brew.sh/):
+   ```bash
+   brew install cmake ninja pkg-config qt@6 mpv yt-dlp ffmpeg
+   ```
+   *(Homebrew installs to `/opt/homebrew` on Apple Silicon and `/usr/local` on Intel. SckdIn automatically searches both paths for `yt-dlp` and `ffmpeg`.)*
+
+#### Windows 10 / 11 (PowerShell)
+1. **Build toolchain & Qt 6**:
+   - Install **Visual Studio 2022 Build Tools** (with *"Desktop development with C++"*) **or** Qt's **MinGW** toolchain.
+   - Install **Qt 6** (`Core`, `Qml`, `Quick`, `Sql`, `Network`, `Widgets`, `OpenGL`) using the [Qt Online Installer](https://www.qt.io/download-qt-installer) (e.g. `C:\Qt\6.8.x\msvc2022_64`).
+2. **CMake, Ninja, `pkg-config`, and runtime tools** via **WinGet**:
+   ```powershell
+   winget install Kitware.CMake Ninja-build.Ninja
+   winget install yt-dlp.yt-dlp Gyan.FFmpeg
+   ```
+   *(SckdIn automatically checks `%LOCALAPPDATA%\Microsoft\WinGet\Links` for `yt-dlp.exe` and `ffmpeg.exe`.)*
+3. **`libmpv` development files** *(required for native YouTube/audio playback)*:
+   - **Option A — MSYS2 / MinGW64**:
+     ```bash
+     pacman -S --needed mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
+         mingw-w64-x86_64-toolchain mingw-w64-x86_64-pkgconf \
+         mingw-w64-x86_64-qt6-base mingw-w64-x86_64-qt6-declarative \
+         mingw-w64-x86_64-mpv
+     ```
+   - **Option B — MSVC + `vcpkg` / official `mpv-dev` archive**:
+     - Install via `vcpkg install mpv:x64-windows` **or** download the `mpv-dev-x86_64-*.7z` archive (from the [shinchiro libmpv builds](https://sourceforge.net/projects/mpv-player-windows/files/libmpv/)) and ensure `mpv.pc` is discoverable via `PKG_CONFIG_PATH` (or place `libmpv-2.dll` beside `SckdIn.exe` at runtime).
+   - *(Windows automatically links `psapi` and `pdh` for CPU/RAM/GPU monitoring — no extra packages needed.)*
+
 ---
 
-### 3. Configure & Compile
+### 3. Configure, Compile & Test
 
-#### Release Build (Recommended)
+#### Linux (Release — Recommended)
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
+./build/SckdIn
 ```
 
-#### Debug Build
+#### Linux (Debug)
 ```bash
 cmake -B build/Desktop_Debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/Desktop_Debug -j"$(nproc)"
 ```
 
-*(If you don't have Ninja installed, omit `-G Ninja` to use standard GNU Make.)*
-
-#### Run
+#### macOS
 ```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$(brew --prefix qt@6)"
+cmake --build build -j"$(sysctl -n hw.ncpu)"
 ./build/SckdIn
 ```
+*(Pass `-DCMAKE_BUILD_TYPE=Debug` for a debug build. SckdIn automatically selects OpenGL for Qt Quick on macOS so `libmpv` renders properly.)*
+
+#### Windows (PowerShell — MSVC example)
+```powershell
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+    -DCMAKE_PREFIX_PATH="C:\Qt\6.8.3\msvc2022_64"
+cmake --build build
+.\build\SckdIn.exe
+```
+To bundle Qt runtime DLLs/QML modules alongside the executable:
+```powershell
+C:\Qt\6.8.3\msvc2022_64\bin\windeployqt.exe --qmldir qml .\build\SckdIn.exe
+```
+*(Also copy `libmpv-2.dll` / `mpv-2.dll` into `.\build\` if it is not on `PATH`.)*
+
+*(If you don't have Ninja installed, omit `-G Ninja` to use Make or Visual Studio generators.)*
+
+#### Running Tests
+```bash
+ctest --test-dir build/Desktop_Debug --output-on-failure
+```
+Pass `-DSCKDIN_BUILD_TESTS=OFF` at configure time to skip building unit and QML UI tests.
 
 ---
 
@@ -107,11 +164,13 @@ If using a firewall (`firewalld` / `ufw`), allow:
 
 ---
 
-### 5. Packaging (Flatpak & AppImage)
+### 5. Packaging (Flatpak, AppImage, Windows & macOS)
 
 Packaging scripts and manifests live under `packaging/`:
 - **Flatpak**: `./packaging/flatpak/build-flatpak.sh` (manifest: `packaging/flatpak/in.amachi.SckdIn.yml`)
 - **AppImage**: `./packaging/appimage/build-appimage.sh` (see `packaging/appimage/README.md`)
+- **Windows (Inno Setup)**: `.\packaging\windows\build-windows.ps1` (see `packaging/windows/README.md`)
+- **macOS (`.app` + `.dmg`)**: `./packaging/macos/build-macos.sh` (see `packaging/macos/README.md`)
 
 ---
 
@@ -128,3 +187,4 @@ Packaging scripts and manifests live under `packaging/`:
 
 - [REQUIREMENTS.md](REQUIREMENTS.md) — Consolidated functional & non-functional requirements
 - [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture, module map, data flows, and threading model
+- [PLATFORM_SUPPORT_DEV.md](PLATFORM_SUPPORT_DEV.md) — Windows & macOS cross-platform support status and remaining work

@@ -21,6 +21,12 @@ packaging/flatpak/*.flatpak
 packaging/appimage/build/
 packaging/appimage/AppDir/
 packaging/appimage/*.AppImage
+packaging/windows/stage/
+packaging/windows/Output/
+packaging/macos/build/
+packaging/macos/stage/
+packaging/macos/SckdIn.iconset/
+packaging/macos/*.dmg
 
 # Local scratch / notes
 new_plan.txt
