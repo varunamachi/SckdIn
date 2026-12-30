@@ -328,6 +328,26 @@ private slots:
         QVERIFY(!map.contains(QStringLiteral("post-rock")));
         QCOMPARE(map.value(QStringLiteral("post rock")),
                  QStringLiteral("Rock"));
+
+        QVERIFY(db.updateLocalAudioTrackArtist(
+            f1, QStringLiteral("New Artist"), QStringLiteral("New Artist")));
+        QVERIFY(db.updateLocalAudioTrackAlbum(f1, QStringLiteral("New Album")));
+        const QVariantList renamed = db.loadLocalAudioTracks(
+            QStringLiteral("/music"));
+        bool verifiedRename = false;
+        for (const QVariant& v : renamed) {
+            const QVariantMap tm = v.toMap();
+            if (tm.value(QStringLiteral("filePath")).toString() == f1) {
+                QCOMPARE(tm.value(QStringLiteral("artist")).toString(),
+                         QStringLiteral("New Artist"));
+                QCOMPARE(tm.value(QStringLiteral("primaryArtist")).toString(),
+                         QStringLiteral("New Artist"));
+                QCOMPARE(tm.value(QStringLiteral("album")).toString(),
+                         QStringLiteral("New Album"));
+                verifiedRename = true;
+            }
+        }
+        QVERIFY(verifiedRename);
     }
 };
 

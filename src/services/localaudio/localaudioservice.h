@@ -94,6 +94,10 @@ class LocalAudioService : public ServiceInterface {
     Q_PROPERTY(QStringList allNarrowGenreNames READ allNarrowGenreNames NOTIFY
                    genresChanged)
     Q_PROPERTY(
+        QStringList allArtistNames READ allArtistNames NOTIFY artistsChanged)
+    Q_PROPERTY(
+        QStringList allAlbumNames READ allAlbumNames NOTIFY albumsChanged)
+    Q_PROPERTY(
         QString selectedBroadGenre READ selectedBroadGenre NOTIFY genresChanged)
     Q_PROPERTY(QString selectedNarrowGenre READ selectedNarrowGenre NOTIFY
                    genresChanged)
@@ -317,6 +321,8 @@ public:
     QStringList allNarrowGenreNames() const {
         return m_allNarrowGenreNames;
     }
+    QStringList allArtistNames() const;
+    QStringList allAlbumNames() const;
     QString selectedBroadGenre() const {
         return m_selectedBroadGenre;
     }
@@ -433,6 +439,13 @@ public slots:
                            const QString& album,
                            const QString& genre);
     int assignGenreToArtist(const QString& artist, const QString& genre);
+    int renameArtist(const QString& oldArtist, const QString& newArtist);
+    int renameAlbum(const QString& artist,
+                    const QString& oldAlbum,
+                    const QString& newAlbum);
+    int changeAlbumArtist(const QString& artist,
+                          const QString& album,
+                          const QString& newArtist);
     void replaceQueueWithBroadGenre(const QString& broadGenre);
     void enqueueBroadGenre(const QString& broadGenre);
     void replaceQueueWithNarrowGenre(const QString& narrowGenre);
@@ -543,6 +556,10 @@ private:
                                 int trackNumber);
     static bool writeGenreTagToFile(const QString& filePath,
                                     const QString& genre);
+    static bool writeArtistTagToFile(const QString& filePath,
+                                     const QString& artist);
+    static bool writeAlbumTagToFile(const QString& filePath,
+                                    const QString& album);
     static QVariantMap detectCleanupIssue(const QVariantMap& track);
     static QString computeFileSha256(const QString& filePath);
     QString saveArtBytesToDisk(const QString& cacheKey,

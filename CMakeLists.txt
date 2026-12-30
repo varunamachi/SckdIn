@@ -139,7 +139,6 @@ set(DOC_FILES
     REQUIREMENTS.md
     ARCHITECTURE.md
     AGENTS.md
-    new_plan.txt
     packaging/appimage/AppRun
     packaging/appimage/build-appimage.sh
     packaging/appimage/README.md
@@ -264,7 +263,7 @@ endif()
 
 # Install rules (used by Flatpak and system installs)
 include(GNUInstallDirs)
-install(TARGETS SckdIn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS SckdIn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY qml assets DESTINATION ${CMAKE_INSTALL_DATADIR}/SckdIn)
 install(FILES packaging/flatpak/in.amachi.SckdIn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/flatpak/in.amachi.SckdIn.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)

@@ -8,6 +8,51 @@ Rectangle {
 
     signal openSettingsRequested
 
+    // Toast notification for quick feedback (e.g. double-click enqueue)
+    property string toastMessage: ""
+
+    function showToast(msg) {
+        if (!msg || msg.length === 0)
+            return;
+        root.toastMessage = msg;
+        toastHideTimer.restart();
+    }
+
+    Timer {
+        id: toastHideTimer
+        interval: 2600
+        repeat: false
+        onTriggered: root.toastMessage = ""
+    }
+
+    // Floating toast banner
+    Rectangle {
+        id: toastBanner
+        visible: root.toastMessage.length > 0
+        z: 100
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 18
+        implicitWidth: Math.min(parent.width - 40, toastTxt.implicitWidth + 32)
+        implicitHeight: 36
+        radius: 18
+        color: "#f00f172a"
+        border.color: "#a78bfa"
+        border.width: 1
+
+        Text {
+            id: toastTxt
+            anchors.centerIn: parent
+            text: root.toastMessage
+            color: "#f8fafc"
+            font.pixelSize: 12
+            font.bold: true
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, toastBanner.width - 28)
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
+
     // Context target for "Add to Playlist" dialog
     property string pendingAddType: ""   // "track" | "album" | "artist"
     property string pendingAddFilePath: ""
@@ -90,6 +135,14 @@ Rectangle {
             text: "Replace Queue & Play"
             onTriggered: localAudioService.replaceQueueWithArtist(root.menuArtistName)
         }
+        MenuItem {
+            text: "Edit Artist Name..."
+            onTriggered: {
+                editArtistDialog.targetArtist = root.menuArtistName;
+                editArtistDialog.targetAlbum = "";
+                editArtistDialog.open();
+            }
+        }
         MenuSeparator {}
         MenuItem {
             text: "Unfavourite"
@@ -123,6 +176,22 @@ Rectangle {
                 assignGenreDialog.targetAlbum = root.menuAlbumName;
                 assignGenreDialog.currentGenre = "";
                 assignGenreDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Edit Album Name..."
+            onTriggered: {
+                editAlbumDialog.targetArtist = root.menuAlbumArtist;
+                editAlbumDialog.targetAlbum = root.menuAlbumName;
+                editAlbumDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Change Artist..."
+            onTriggered: {
+                editArtistDialog.targetArtist = root.menuAlbumArtist;
+                editArtistDialog.targetAlbum = root.menuAlbumName;
+                editArtistDialog.open();
             }
         }
         MenuSeparator {}
@@ -252,6 +321,14 @@ Rectangle {
             }
         }
         MenuItem {
+            text: "Edit Artist Name..."
+            onTriggered: {
+                editArtistDialog.targetArtist = root.menuArtistName;
+                editArtistDialog.targetAlbum = "";
+                editArtistDialog.open();
+            }
+        }
+        MenuItem {
             text: root.menuArtistFav ? "Unfavourite Artist" : "Favourite Artist"
             onTriggered: localAudioService.toggleFavoriteArtist(root.menuArtistName)
         }
@@ -283,6 +360,22 @@ Rectangle {
                 assignGenreDialog.targetAlbum = root.menuAlbumName;
                 assignGenreDialog.currentGenre = "";
                 assignGenreDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Edit Album Name..."
+            onTriggered: {
+                editAlbumDialog.targetArtist = root.menuAlbumArtist;
+                editAlbumDialog.targetAlbum = root.menuAlbumName;
+                editAlbumDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Change Artist..."
+            onTriggered: {
+                editArtistDialog.targetArtist = root.menuAlbumArtist;
+                editArtistDialog.targetAlbum = root.menuAlbumName;
+                editArtistDialog.open();
             }
         }
         MenuItem {
@@ -687,8 +780,247 @@ Rectangle {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                assignGenreInput.text = modelData;
+                                var val = modelData;
                                 assignGenreInput.forceActiveFocus();
+                                assignGenreInput.text = val;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Edit Artist Name Dialog (AutoComplete; updates TagLib tags + DB)
+    Dialog {
+        id: editArtistDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 400
+        title: targetAlbum.length > 0 ? ("Change Artist — " + targetAlbum) : ("Edit Artist Name — " + targetArtist)
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetArtist: ""
+        property string targetAlbum: ""
+        property var filteredSuggestions: {
+            var q = (editArtistInput.text || "").trim().toLowerCase();
+            var src = localAudioService.allArtistNames || [];
+            if (q.length === 0)
+                return src;
+            var out = [];
+            for (var i = 0; i < src.length; i++) {
+                var item = src[i] || "";
+                if (item.toLowerCase().indexOf(q) !== -1) {
+                    out.push(item);
+                }
+            }
+            return out;
+        }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            editArtistInput.text = targetArtist;
+            editArtistInput.selectAll();
+            editArtistInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var nextName = editArtistInput.text.trim();
+            if (nextName.length === 0)
+                return;
+            if (targetAlbum.length > 0) {
+                localAudioService.changeAlbumArtist(targetArtist, targetAlbum, nextName);
+            } else if (targetArtist.length > 0) {
+                localAudioService.renameArtist(targetArtist, nextName);
+            }
+            targetArtist = "";
+            targetAlbum = "";
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                text: editArtistDialog.targetAlbum.length > 0 ? "Type a new artist name or pick an existing one (updates file tags & DB for all tracks in this album):" : "Type a new artist name or pick an existing one (updates file tags & DB for all tracks by this artist):"
+                color: "#94a3b8"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: editArtistInput
+                Layout.fillWidth: true
+                placeholderText: "Start typing artist name..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: editArtistInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: editArtistDialog.accept()
+            }
+            Rectangle {
+                visible: editArtistDialog.filteredSuggestions.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(180, editArtistDialog.filteredSuggestions.length * 30 + 6)
+                radius: 6
+                color: "#0b1220"
+                border.color: "#334155"
+                border.width: 1
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    model: editArtistDialog.filteredSuggestions
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 6
+                    }
+                    delegate: Rectangle {
+                        width: Math.max(0, ListView.view.width - 8)
+                        height: 28
+                        radius: 4
+                        color: artistSugMouse.containsMouse ? "#4c1d95" : "transparent"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: modelData
+                            color: artistSugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: artistSugMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var val = modelData;
+                                editArtistInput.forceActiveFocus();
+                                editArtistInput.text = val;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Edit Album Name Dialog (AutoComplete; updates TagLib tags + DB)
+    Dialog {
+        id: editAlbumDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 400
+        title: "Edit Album Name — " + targetAlbum
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetArtist: ""
+        property string targetAlbum: ""
+        property var filteredSuggestions: {
+            var q = (editAlbumInput.text || "").trim().toLowerCase();
+            var src = localAudioService.allAlbumNames || [];
+            if (q.length === 0)
+                return src;
+            var out = [];
+            for (var i = 0; i < src.length; i++) {
+                var item = src[i] || "";
+                if (item.toLowerCase().indexOf(q) !== -1) {
+                    out.push(item);
+                }
+            }
+            return out;
+        }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            editAlbumInput.text = targetAlbum;
+            editAlbumInput.selectAll();
+            editAlbumInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var nextName = editAlbumInput.text.trim();
+            if (nextName.length === 0 || targetAlbum.length === 0)
+                return;
+            localAudioService.renameAlbum(targetArtist, targetAlbum, nextName);
+            targetArtist = "";
+            targetAlbum = "";
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                text: "Type a new album name or pick an existing one (updates file tags & DB for all tracks in this album):"
+                color: "#94a3b8"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: editAlbumInput
+                Layout.fillWidth: true
+                placeholderText: "Start typing album name..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: editAlbumInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: editAlbumDialog.accept()
+            }
+            Rectangle {
+                visible: editAlbumDialog.filteredSuggestions.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(180, editAlbumDialog.filteredSuggestions.length * 30 + 6)
+                radius: 6
+                color: "#0b1220"
+                border.color: "#334155"
+                border.width: 1
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    model: editAlbumDialog.filteredSuggestions
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 6
+                    }
+                    delegate: Rectangle {
+                        width: Math.max(0, ListView.view.width - 8)
+                        height: 28
+                        radius: 4
+                        color: albumSugMouse.containsMouse ? "#4c1d95" : "transparent"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: modelData
+                            color: albumSugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: albumSugMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var val = modelData;
+                                editAlbumInput.forceActiveFocus();
+                                editAlbumInput.text = val;
                             }
                         }
                     }
@@ -1182,6 +1514,10 @@ Rectangle {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: localAudioService.selectPlaylist(modelData.id)
+                                onDoubleClicked: {
+                                    localAudioService.enqueuePlaylist(modelData.id);
+                                    root.showToast("Added playlist \"" + (modelData.name || "Playlist") + "\" to play queue");
+                                }
                             }
 
                             RowLayout {
@@ -1344,6 +1680,11 @@ Rectangle {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: localAudioService.selectBroadGenre(modelData.name || "All")
+                                onDoubleClicked: {
+                                    var g = modelData.name || "All";
+                                    localAudioService.enqueueBroadGenre(g);
+                                    root.showToast("Added broad genre \"" + g + "\" to play queue");
+                                }
                             }
                         }
                     }
@@ -1441,6 +1782,11 @@ Rectangle {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: localAudioService.selectNarrowGenre(modelData.name || "All")
+                                onDoubleClicked: {
+                                    var g = modelData.name || "All";
+                                    localAudioService.enqueueNarrowGenre(g);
+                                    root.showToast("Added narrow genre \"" + g + "\" to play queue");
+                                }
                             }
                         }
                     }
@@ -1636,6 +1982,15 @@ Rectangle {
                                         artistContextMenu.popup();
                                     } else {
                                         localAudioService.selectArtist(modelData.name);
+                                    }
+                                }
+                                onDoubleClicked: function (mouse) {
+                                    if (mouse.button !== Qt.LeftButton || modelData.isPseudo === true)
+                                        return;
+                                    var a = modelData.name || "";
+                                    if (a.length > 0) {
+                                        localAudioService.enqueueArtist(a);
+                                        root.showToast("Added artist \"" + a + "\" to play queue");
                                     }
                                 }
                             }
@@ -1888,6 +2243,15 @@ Rectangle {
                                         albumContextMenu.popup();
                                     } else {
                                         localAudioService.selectAlbum(modelData.name);
+                                    }
+                                }
+                                onDoubleClicked: function (mouse) {
+                                    if (mouse.button !== Qt.LeftButton || modelData.isPseudo === true)
+                                        return;
+                                    var alb = modelData.name || "";
+                                    if (alb.length > 0) {
+                                        localAudioService.enqueueAlbum(localAudioService.selectedArtist, alb);
+                                        root.showToast("Added album \"" + alb + "\" to play queue");
                                     }
                                 }
                             }

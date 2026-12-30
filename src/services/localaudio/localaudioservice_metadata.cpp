@@ -895,6 +895,93 @@ bool LocalAudioService::writeGenreTagToFile(const QString& filePath,
 #endif
 }
 
+bool LocalAudioService::writeArtistTagToFile(const QString& filePath,
+                                             const QString& artist) {
+#ifdef HAVE_TAGLIB
+    if (filePath.trimmed().isEmpty() || !QFile::exists(filePath)) {
+        return false;
+    }
+    TagLib::FileRef ref(QFile::encodeName(filePath).constData());
+    if (ref.isNull() || !ref.tag()) {
+        return false;
+    }
+    ref.tag()->setArtist(TagLib::String(artist.trimmed().toUtf8().constData(),
+                                        TagLib::String::UTF8));
+    return ref.save();
+#else
+    Q_UNUSED(filePath);
+    Q_UNUSED(artist);
+    return false;
+#endif
+}
+
+bool LocalAudioService::writeAlbumTagToFile(const QString& filePath,
+                                            const QString& album) {
+#ifdef HAVE_TAGLIB
+    if (filePath.trimmed().isEmpty() || !QFile::exists(filePath)) {
+        return false;
+    }
+    TagLib::FileRef ref(QFile::encodeName(filePath).constData());
+    if (ref.isNull() || !ref.tag()) {
+        return false;
+    }
+    ref.tag()->setAlbum(TagLib::String(album.trimmed().toUtf8().constData(),
+                                       TagLib::String::UTF8));
+    return ref.save();
+#else
+    Q_UNUSED(filePath);
+    Q_UNUSED(album);
+    return false;
+#endif
+}
+
+QStringList LocalAudioService::allArtistNames() const {
+    QMap<QString, QString> byLower;
+    for (const QVariant& v : m_allTracks) {
+        const QVariantMap m = v.toMap();
+        const QString prim = m.value(QStringLiteral("primaryArtist"))
+                                 .toString()
+                                 .trimmed();
+        const QString artist = prim.isEmpty()
+            ? m.value(QStringLiteral("artist")).toString().trimmed()
+            : prim;
+        if (artist.isEmpty()) {
+            continue;
+        }
+        const QString key = artist.toLower();
+        if (!byLower.contains(key)) {
+            byLower.insert(key, artist);
+        }
+    }
+    QStringList out = byLower.values();
+    std::sort(out.begin(), out.end(), [](const QString& a, const QString& b) {
+        return a.compare(b, Qt::CaseInsensitive) < 0;
+    });
+    return out;
+}
+
+QStringList LocalAudioService::allAlbumNames() const {
+    QMap<QString, QString> byLower;
+    for (const QVariant& v : m_allTracks) {
+        const QString album = v.toMap()
+                                  .value(QStringLiteral("album"))
+                                  .toString()
+                                  .trimmed();
+        if (album.isEmpty()) {
+            continue;
+        }
+        const QString key = album.toLower();
+        if (!byLower.contains(key)) {
+            byLower.insert(key, album);
+        }
+    }
+    QStringList out = byLower.values();
+    std::sort(out.begin(), out.end(), [](const QString& a, const QString& b) {
+        return a.compare(b, Qt::CaseInsensitive) < 0;
+    });
+    return out;
+}
+
 void LocalAudioService::rebuildGenres() {
     if (m_db) {
         m_genreMap = m_db->loadLocalAudioGenreMap();
@@ -1354,6 +1441,185 @@ int LocalAudioService::assignGenreToArtist(const QString& artist,
                             .arg(g)
                             .arg(updated)
                             .arg(artist.trimmed())
+                            .arg(taggedOk));
+    return updated;
+}
+
+int LocalAudioService::renameArtist(const QString& oldArtist,
+                                    const QString& newArtist) {
+    const QString oldTrim = oldArtist.trimmed();
+    const QString newTrim = newArtist.trimmed();
+    if (oldTrim.isEmpty() || newTrim.isEmpty()) {
+        return 0;
+    }
+    const QString prim = computePrimaryArtist(newTrim);
+    const QVariantList tracks = tracksMatchingArtist(oldTrim);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+    int updated = 0;
+    int taggedOk = 0;
+    for (const QVariant& v : tracks) {
+        const QString fp = v.toMap()
+                               .value(QStringLiteral("filePath"))
+                               .toString()
+                               .trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const bool tagOk = writeArtistTagToFile(fp, newTrim);
+        if (tagOk) {
+            ++taggedOk;
+        }
+        bool dbOk = false;
+        if (m_db) {
+            dbOk = m_db->updateLocalAudioTrackArtist(fp, newTrim, prim);
+        }
+        if (dbOk || tagOk) {
+            const int idx = m_trackIndexByPath.value(fp, -1);
+            if (idx >= 0 && idx < m_allTracks.size()) {
+                QVariantMap m = m_allTracks[idx].toMap();
+                m.insert(QStringLiteral("artist"), newTrim);
+                m.insert(QStringLiteral("primaryArtist"), prim);
+                m_allTracks[idx] = m;
+            }
+            if (m_currentTrackPath == fp) {
+                m_currentTrackArtist = newTrim;
+                emit currentTrackChanged();
+            }
+            ++updated;
+        }
+    }
+    if (m_selectedArtist.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+        m_selectedArtist = prim;
+    }
+    rebuildArtists();
+    rebuildAlbums();
+    rebuildTracks();
+    saveSelectionState();
+    updateStatusMessage(QString("Renamed artist '%1' to '%2' across %3 "
+                                "track(s) (%4 file tag(s) updated).")
+                            .arg(oldTrim, newTrim)
+                            .arg(updated)
+                            .arg(taggedOk));
+    return updated;
+}
+
+int LocalAudioService::renameAlbum(const QString& artist,
+                                   const QString& oldAlbum,
+                                   const QString& newAlbum) {
+    const QString oldTrim = oldAlbum.trimmed();
+    const QString newTrim = newAlbum.trimmed();
+    if (oldTrim.isEmpty() || newTrim.isEmpty()) {
+        return 0;
+    }
+    const QVariantList tracks = tracksMatchingAlbum(artist, oldTrim);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+    int updated = 0;
+    int taggedOk = 0;
+    for (const QVariant& v : tracks) {
+        const QString fp = v.toMap()
+                               .value(QStringLiteral("filePath"))
+                               .toString()
+                               .trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const bool tagOk = writeAlbumTagToFile(fp, newTrim);
+        if (tagOk) {
+            ++taggedOk;
+        }
+        bool dbOk = false;
+        if (m_db) {
+            dbOk = m_db->updateLocalAudioTrackAlbum(fp, newTrim);
+        }
+        if (dbOk || tagOk) {
+            const int idx = m_trackIndexByPath.value(fp, -1);
+            if (idx >= 0 && idx < m_allTracks.size()) {
+                QVariantMap m = m_allTracks[idx].toMap();
+                m.insert(QStringLiteral("album"), newTrim);
+                m_allTracks[idx] = m;
+            }
+            if (m_currentTrackPath == fp) {
+                m_currentTrackAlbum = newTrim;
+                emit currentTrackChanged();
+            }
+            ++updated;
+        }
+    }
+    if (m_selectedAlbum.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+        m_selectedAlbum = newTrim;
+    }
+    rebuildAlbums();
+    rebuildTracks();
+    saveSelectionState();
+    updateStatusMessage(QString("Renamed album '%1' to '%2' across %3 "
+                                "track(s) (%4 file tag(s) updated).")
+                            .arg(oldTrim, newTrim)
+                            .arg(updated)
+                            .arg(taggedOk));
+    return updated;
+}
+
+int LocalAudioService::changeAlbumArtist(const QString& artist,
+                                         const QString& album,
+                                         const QString& newArtist) {
+    const QString albumTrim = album.trimmed();
+    const QString newTrim = newArtist.trimmed();
+    if (albumTrim.isEmpty() || newTrim.isEmpty()) {
+        return 0;
+    }
+    const QString prim = computePrimaryArtist(newTrim);
+    const QVariantList tracks = tracksMatchingAlbum(artist, albumTrim);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+    int updated = 0;
+    int taggedOk = 0;
+    for (const QVariant& v : tracks) {
+        const QString fp = v.toMap()
+                               .value(QStringLiteral("filePath"))
+                               .toString()
+                               .trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const bool tagOk = writeArtistTagToFile(fp, newTrim);
+        if (tagOk) {
+            ++taggedOk;
+        }
+        bool dbOk = false;
+        if (m_db) {
+            dbOk = m_db->updateLocalAudioTrackArtist(fp, newTrim, prim);
+        }
+        if (dbOk || tagOk) {
+            const int idx = m_trackIndexByPath.value(fp, -1);
+            if (idx >= 0 && idx < m_allTracks.size()) {
+                QVariantMap m = m_allTracks[idx].toMap();
+                m.insert(QStringLiteral("artist"), newTrim);
+                m.insert(QStringLiteral("primaryArtist"), prim);
+                m_allTracks[idx] = m;
+            }
+            if (m_currentTrackPath == fp) {
+                m_currentTrackArtist = newTrim;
+                emit currentTrackChanged();
+            }
+            ++updated;
+        }
+    }
+    if (m_selectedAlbum.compare(albumTrim, Qt::CaseInsensitive) == 0) {
+        m_selectedArtist = prim;
+    }
+    rebuildArtists();
+    rebuildAlbums();
+    rebuildTracks();
+    saveSelectionState();
+    updateStatusMessage(QString("Changed artist of album '%1' to '%2' across "
+                                "%3 track(s) (%4 file tag(s) updated).")
+                            .arg(albumTrim, newTrim)
+                            .arg(updated)
                             .arg(taggedOk));
     return updated;
 }

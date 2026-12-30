@@ -39,6 +39,7 @@ jobs:
           mkdir -p _site/repo
           flatpak-builder \
             --force-clean \
+            --disable-rofiles-fuse \
             --repo=_site/repo \
             --gpg-sign="$GPG_KEY_ID" \
             build-dir \

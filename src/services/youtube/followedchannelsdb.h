@@ -130,6 +130,11 @@ public:
                                        int trackNumber);
     bool updateLocalAudioTrackGenre(const QString& filePath,
                                     const QString& genre);
+    bool updateLocalAudioTrackArtist(const QString& filePath,
+                                     const QString& artist,
+                                     const QString& primaryArtist);
+    bool updateLocalAudioTrackAlbum(const QString& filePath,
+                                    const QString& album);
     QHash<QString, QString> loadLocalAudioGenreMap() const;
     bool setLocalAudioGenreMapping(const QString& narrowGenre,
                                    const QString& broadGenre);

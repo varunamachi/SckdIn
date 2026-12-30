@@ -307,6 +307,34 @@ bool FollowedChannelsDb::updateLocalAudioTrackGenre(const QString& filePath,
     return q.exec();
 }
 
+bool FollowedChannelsDb::updateLocalAudioTrackArtist(
+    const QString& filePath,
+    const QString& artist,
+    const QString& primaryArtist) {
+    const QString fp = filePath.trimmed();
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE local_audio_tracks SET artist = ?, primary_artist = ? "
+              "WHERE file_path = ?");
+    q.addBindValue(artist.trimmed());
+    q.addBindValue(primaryArtist.trimmed());
+    q.addBindValue(fp);
+    return q.exec();
+}
+
+bool FollowedChannelsDb::updateLocalAudioTrackAlbum(const QString& filePath,
+                                                    const QString& album) {
+    const QString fp = filePath.trimmed();
+    if (!m_db.isOpen() || fp.isEmpty())
+        return false;
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE local_audio_tracks SET album = ? WHERE file_path = ?");
+    q.addBindValue(album.trimmed());
+    q.addBindValue(fp);
+    return q.exec();
+}
+
 QHash<QString, QString> FollowedChannelsDb::loadLocalAudioGenreMap() const {
     QHash<QString, QString> out;
     if (!m_db.isOpen())

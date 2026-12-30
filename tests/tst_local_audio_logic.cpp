@@ -412,6 +412,42 @@ private slots:
         QCOMPARE(svc.queueModel()->rowCount(), 1);
         svc.enqueueNarrowGenre(QStringLiteral("Downtempo"));
         QCOMPARE(svc.queueModel()->rowCount(), 2);
+
+        // Existing artist/album autocomplete lists exclude pseudo entries
+        QVERIFY(svc.allArtistNames().contains(QStringLiteral("A1")));
+        QVERIFY(svc.allArtistNames().contains(QStringLiteral("A2")));
+        QVERIFY(svc.allAlbumNames().contains(QStringLiteral("L1")));
+
+        // Renaming an album updates DB and in-memory tracks
+        QCOMPARE(svc.renameAlbum(QStringLiteral("A1"),
+                                 QStringLiteral("L1"),
+                                 QStringLiteral("L1 Remastered")),
+                 1);
+        QVERIFY(svc.allAlbumNames().contains(QStringLiteral("L1 Remastered")));
+        QVERIFY(!svc.allAlbumNames().contains(QStringLiteral("L1")));
+
+        // Renaming an artist updates DB and in-memory tracks
+        QCOMPARE(svc.renameArtist(QStringLiteral("A2"),
+                                  QStringLiteral("A2 Renamed")),
+                 1);
+        QVERIFY(svc.allArtistNames().contains(QStringLiteral("A2 Renamed")));
+        QVERIFY(!svc.allArtistNames().contains(QStringLiteral("A2")));
+
+        // Changing the artist of an album updates only that album's tracks
+        QCOMPARE(svc.changeAlbumArtist(QStringLiteral("A1"),
+                                       QStringLiteral("L1 Remastered"),
+                                       QStringLiteral("A2 Renamed")),
+                 1);
+        QVERIFY(!svc.allArtistNames().contains(QStringLiteral("A1")));
+        const QVariantList afterMove = db.loadLocalAudioTracks(dir.path());
+        for (const QVariant& v : afterMove) {
+            const QVariantMap tm = v.toMap();
+            if (tm.value(QStringLiteral("album")).toString()
+                == QLatin1String("L1 Remastered")) {
+                QCOMPARE(tm.value(QStringLiteral("artist")).toString(),
+                         QStringLiteral("A2 Renamed"));
+            }
+        }
     }
 };
 
