@@ -16,14 +16,40 @@ find_package(Qt6 REQUIRED COMPONENTS
 
 find_package(Qt6 OPTIONAL_COMPONENTS DBus)
 
+if(APPLE)
+    # Qt Creator launched from Finder may have a minimal PATH that omits Homebrew.
+    foreach(_brew_prefix "/opt/homebrew" "/usr/local")
+        if(EXISTS "${_brew_prefix}/bin/pkg-config" AND NOT PKG_CONFIG_EXECUTABLE)
+            set(PKG_CONFIG_EXECUTABLE "${_brew_prefix}/bin/pkg-config" CACHE FILEPATH "pkg-config executable")
+        endif()
+        if(EXISTS "${_brew_prefix}/lib/pkgconfig")
+            if(DEFINED ENV{PKG_CONFIG_PATH} AND NOT "$ENV{PKG_CONFIG_PATH}" STREQUAL "")
+                set(ENV{PKG_CONFIG_PATH} "${_brew_prefix}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
+            else()
+                set(ENV{PKG_CONFIG_PATH} "${_brew_prefix}/lib/pkgconfig")
+            endif()
+        endif()
+    endforeach()
+endif()
+
 find_package(PkgConfig)
 if(PkgConfig_FOUND)
     pkg_check_modules(MPV mpv)
 endif()
+if(NOT MPV_FOUND AND APPLE)
+    find_path(MPV_INCLUDE_DIRS mpv/client.h
+        HINTS /opt/homebrew/include /usr/local/include)
+    find_library(MPV_LIBRARIES mpv
+        HINTS /opt/homebrew/lib /usr/local/lib)
+    if(MPV_INCLUDE_DIRS AND MPV_LIBRARIES)
+        set(MPV_FOUND TRUE)
+        set(MPV_VERSION "system")
+    endif()
+endif()
 if(MPV_FOUND)
     message(STATUS "libmpv found (${MPV_VERSION}) — native YouTube playback enabled")
 else()
-    message(WARNING "libmpv not found — building without native mpv renderer. Install mpv-devel (Fedora) or libmpv-dev (Debian/Ubuntu) for YouTube playback.")
+    message(WARNING "libmpv not found — building without native mpv renderer. Install mpv-devel (Fedora), libmpv-dev (Debian/Ubuntu), or brew install mpv (macOS) for YouTube playback.")
 endif()
 
 if(WIN32)

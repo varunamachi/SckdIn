@@ -11,6 +11,7 @@
 #include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
+#include <QPointer>
 #include <QProcess>
 #include <QQuickWindow>
 #include <QSet>
@@ -535,12 +536,13 @@ void MpvVideoItem::loadVideo(const QString& videoId,
             });
         // Defer the secondary yt-dlp -J format probe so it doesn't compete
         // with libmpv's own ytdl_hook during video startup.
-        QTimer::singleShot(3500, this, [this, proc, reqId, args]() {
-            if (reqId != m_formatsRequestId || m_formatsProc != proc) {
-                proc->deleteLater();
+        QPointer<QProcess> safeProc(proc);
+        QTimer::singleShot(3500, this, [this, safeProc, reqId, args]() {
+            if (!safeProc || reqId != m_formatsRequestId
+                || m_formatsProc != safeProc.data()) {
                 return;
             }
-            proc->start(m_ytdlpPath, args);
+            safeProc->start(m_ytdlpPath, args);
         });
     }
 

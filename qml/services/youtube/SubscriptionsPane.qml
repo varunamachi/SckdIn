@@ -532,7 +532,8 @@ RowLayout {
                     property bool isFirstRealChannel: !isPseudo && index > 0 && channelsListView.model[index - 1] && channelsListView.model[index - 1].isPseudo === true
                     property var chTags: modelData.tags || []
                     property bool compactTooltipShown: false
-                    height: root.compactMode ? (isPseudo ? 32 : 46) : (isPseudo ? 32 : (chTags.length > 0 ? 64 : 52))
+                    height: root.compactMode ? (isPseudo ? 32 : 46) : Math.max(isPseudo ? 32 : (chTags.length > 0 ? 64 : 52), chInfoCol.implicitHeight + 12)
+                    clip: true
                     radius: 8
                     opacity: isDraggingThis ? 0.35 : 1.0
                     color: isSelected ? (isPseudo ? "#450a0a" : "#7f1d1d") : (chRowMouse.containsMouse || editBtn.hovered || chMoreBtn.hovered || dragHandleMouse.containsMouse ? "#1e293b" : "transparent")
@@ -712,9 +713,11 @@ RowLayout {
                         }
 
                         ColumnLayout {
+                            id: chInfoCol
                             visible: !root.compactMode
                             spacing: 2
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
 
                             Text {
                                 text: modelData.title || ""
@@ -722,6 +725,7 @@ RowLayout {
                                 font.pixelSize: 12
                                 font.bold: isSelected || isPseudo
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
 
@@ -746,6 +750,7 @@ RowLayout {
                                 color: isSelected ? "#93c5fd" : "#94a3b8"
                                 font.pixelSize: 10
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
 
@@ -756,6 +761,7 @@ RowLayout {
                                 color: isSelected ? "#a5b4fc" : "#60a5fa"
                                 font.pixelSize: 9
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                         }
