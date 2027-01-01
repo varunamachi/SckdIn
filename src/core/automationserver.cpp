@@ -63,7 +63,8 @@ quint16 AutomationServer::port() const {
 }
 
 void AutomationServer::onNewConnection() {
-    while (QTcpSocket* sock = m_server.nextPendingConnection()) {
+    QTcpSocket* sock = nullptr;
+    while ((sock = m_server.nextPendingConnection()) != nullptr) {
         connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
         connect(sock, &QTcpSocket::readyRead, this, [this, sock]() {
             while (sock->canReadLine()) {
@@ -108,13 +109,13 @@ void AutomationServer::collectNamedObjects(QObject* node,
                                            const QString& prefix,
                                            bool onlyVisible,
                                            QJsonArray& out) const {
-    if (!node) {
+    if (node == nullptr) {
         return;
     }
     const QString name = node->objectName();
     if (!name.isEmpty() && (prefix.isEmpty() || name.startsWith(prefix))) {
         auto* item = qobject_cast<QQuickItem*>(node);
-        const bool vis = item ? item->isVisible() : true;
+        const bool vis = (item != nullptr) ? item->isVisible() : true;
         if (!onlyVisible || vis) {
             QJsonObject entry{
                 {QStringLiteral("objectName"), name},
@@ -122,7 +123,7 @@ void AutomationServer::collectNamedObjects(QObject* node,
                  QString::fromLatin1(node->metaObject()->className())},
                 {QStringLiteral("visible"), vis},
             };
-            if (item) {
+            if (item != nullptr) {
                 const QPointF scenePos = item->mapToScene(QPointF(0, 0));
                 entry.insert(QStringLiteral("enabled"), item->isEnabled());
                 entry.insert(QStringLiteral("x"), scenePos.x());
@@ -136,7 +137,7 @@ void AutomationServer::collectNamedObjects(QObject* node,
     for (QObject* child : node->children()) {
         collectNamedObjects(child, prefix, onlyVisible, out);
     }
-    if (auto* item = qobject_cast<QQuickItem*>(node)) {
+    if (auto* item = qobject_cast<QQuickItem*>(node); item != nullptr) {
         for (QQuickItem* childItem : item->childItems()) {
             // Avoid double-visiting QObject children that are also childItems.
             if (childItem->parent() != node) {
@@ -148,22 +149,23 @@ void AutomationServer::collectNamedObjects(QObject* node,
 
 namespace {
 QObject* findNamedRecursive(QObject* node, const QString& objectName) {
-    if (!node) {
+    if (node == nullptr) {
         return nullptr;
     }
     if (node->objectName() == objectName) {
         return node;
     }
     for (QObject* child : node->children()) {
-        if (QObject* found = findNamedRecursive(child, objectName)) {
+        if (QObject* found = findNamedRecursive(child, objectName);
+            found != nullptr) {
             return found;
         }
     }
-    if (auto* item = qobject_cast<QQuickItem*>(node)) {
+    if (auto* item = qobject_cast<QQuickItem*>(node); item != nullptr) {
         for (QQuickItem* childItem : item->childItems()) {
             if (childItem->parent() != node) {
-                if (QObject* found = findNamedRecursive(childItem,
-                                                        objectName)) {
+                if (QObject* found = findNamedRecursive(childItem, objectName);
+                    found != nullptr) {
                     return found;
                 }
             }
@@ -174,19 +176,19 @@ QObject* findNamedRecursive(QObject* node, const QString& objectName) {
 } // namespace
 
 QObject* AutomationServer::findObjectByName(const QString& objectName) const {
-    if (!m_root || objectName.isEmpty()) {
+    if (m_root == nullptr || objectName.isEmpty()) {
         return nullptr;
     }
     return findNamedRecursive(m_root.data(), objectName);
 }
 
 QQuickWindow* AutomationServer::resolveWindow(QObject* obj) const {
-    if (auto* item = qobject_cast<QQuickItem*>(obj)) {
-        if (item->window()) {
+    if (auto* item = qobject_cast<QQuickItem*>(obj); item != nullptr) {
+        if (item->window() != nullptr) {
             return item->window();
         }
     }
-    if (auto* win = qobject_cast<QQuickWindow*>(obj)) {
+    if (auto* win = qobject_cast<QQuickWindow*>(obj); win != nullptr) {
         return win;
     }
     return qobject_cast<QQuickWindow*>(m_root.data());
@@ -219,9 +221,9 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
                                    .toString();
         QObject* obj = findObjectByName(target);
         bool visible = false;
-        if (auto* item = qobject_cast<QQuickItem*>(obj)) {
+        if (auto* item = qobject_cast<QQuickItem*>(obj); item != nullptr) {
             visible = item->isVisible();
-        } else if (obj) {
+        } else if (obj != nullptr) {
             visible = true;
         }
         return okResponse({
@@ -236,7 +238,7 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
         const QString prop = request.value(QStringLiteral("property"))
                                  .toString();
         QObject* obj = findObjectByName(target);
-        if (!obj) {
+        if (obj == nullptr) {
             return errorResponse(
                 QStringLiteral("Object not found: %1").arg(target));
         }
@@ -257,7 +259,7 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
         const QString prop = request.value(QStringLiteral("property"))
                                  .toString();
         QObject* obj = findObjectByName(target);
-        if (!obj) {
+        if (obj == nullptr) {
             return errorResponse(
                 QStringLiteral("Object not found: %1").arg(target));
         }
@@ -271,12 +273,12 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
                                    .toString();
         QObject* obj = findObjectByName(target);
         auto* item = qobject_cast<QQuickItem*>(obj);
-        if (!item) {
+        if (item == nullptr) {
             return errorResponse(
                 QStringLiteral("QQuickItem not found: %1").arg(target));
         }
         QQuickWindow* win = resolveWindow(item);
-        if (!win) {
+        if (win == nullptr) {
             return errorResponse(
                 QStringLiteral("No QQuickWindow for item: %1").arg(target));
         }
@@ -311,11 +313,11 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
                                    .toString();
         const QString text = request.value(QStringLiteral("text")).toString();
         QObject* obj = findObjectByName(target);
-        if (!obj) {
+        if (obj == nullptr) {
             return errorResponse(
                 QStringLiteral("Object not found: %1").arg(target));
         }
-        if (auto* item = qobject_cast<QQuickItem*>(obj)) {
+        if (auto* item = qobject_cast<QQuickItem*>(obj); item != nullptr) {
             item->forceActiveFocus();
         }
         obj->setProperty("text", text);
@@ -333,7 +335,7 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
         const QString method = request.value(QStringLiteral("method"))
                                    .toString();
         QObject* obj = findObjectByName(target);
-        if (!obj) {
+        if (obj == nullptr) {
             return errorResponse(
                 QStringLiteral("Object not found: %1").arg(target));
         }
@@ -348,7 +350,7 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
 
     if (cmd == QLatin1String("screenshot")) {
         QQuickWindow* win = resolveWindow(m_root.data());
-        if (!win) {
+        if (win == nullptr) {
             return errorResponse(QStringLiteral("No QQuickWindow available"));
         }
         const QImage img = win->grabWindow();

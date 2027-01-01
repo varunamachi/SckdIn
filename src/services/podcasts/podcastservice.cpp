@@ -24,13 +24,13 @@ PodcastService::PodcastService(QObject* parent)
 
 PodcastService::~PodcastService() {
     saveCurrentProgress(false);
-    if (m_progressTimer) {
+    if (m_progressTimer != nullptr) {
         m_progressTimer->stop();
     }
     delete m_db;
     m_db = nullptr;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
@@ -40,7 +40,7 @@ PodcastService::~PodcastService() {
 void PodcastService::initMpv() {
 #ifdef HAVE_LIBMPV
     m_mpv = mpv_create();
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         SCKD_LOG_ERROR() << "[Podcasts] Failed to create libmpv handle";
         return;
     }
@@ -60,7 +60,7 @@ void PodcastService::initMpv() {
 }
 
 void PodcastService::openDatabase(const QString& dbPath) {
-    if (!m_db) {
+    if (m_db == nullptr) {
         m_db = new PodcastDb();
     }
     m_db->open(dbPath);
@@ -68,7 +68,7 @@ void PodcastService::openDatabase(const QString& dbPath) {
 }
 
 void PodcastService::reloadFeedsFromDb() {
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     m_feeds = m_db->loadFeeds();
@@ -125,7 +125,7 @@ void PodcastService::setError(const QString& err) {
 void PodcastService::subscribeFeed(const QString& feedUrl,
                                    const QString& source) {
     const QString cleanUrl = feedUrl.trimmed();
-    if (cleanUrl.isEmpty() || !m_nam) {
+    if (cleanUrl.isEmpty() || (m_nam == nullptr)) {
         return;
     }
     SCKD_LOG_INFO() << "[Podcasts] Subscribing feed:" << cleanUrl
@@ -187,7 +187,7 @@ void PodcastService::subscribeFeed(const QString& feedUrl,
 }
 
 void PodcastService::unsubscribeFeed(const QString& feedUrl) {
-    if (!m_db || feedUrl.isEmpty()) {
+    if ((m_db == nullptr) || feedUrl.isEmpty()) {
         return;
     }
     m_db->removeFeed(feedUrl);
@@ -218,7 +218,7 @@ void PodcastService::previewFeed(const QString& feedUrl,
                                  const QString& fallbackAuthor,
                                  const QString& fallbackArt) {
     const QString cleanUrl = feedUrl.trimmed();
-    if (cleanUrl.isEmpty() || !m_nam) {
+    if (cleanUrl.isEmpty() || (m_nam == nullptr)) {
         return;
     }
     SCKD_LOG_INFO() << "[Podcasts] Previewing feed:" << cleanUrl;
@@ -285,7 +285,7 @@ void PodcastService::exitPreview() {
     m_previewFeedAuthor.clear();
     m_previewFeedArt.clear();
     emit previewChanged();
-    if (m_db && !m_selectedFeedUrl.isEmpty()) {
+    if ((m_db != nullptr) && !m_selectedFeedUrl.isEmpty()) {
         m_episodes = m_db->loadEpisodes(m_selectedFeedUrl);
     } else {
         m_episodes.clear();
@@ -304,7 +304,7 @@ void PodcastService::selectFeed(const QString& feedUrl) {
     }
     m_selectedFeedUrl = feedUrl.trimmed();
     emit selectedFeedChanged();
-    if (m_db && !m_selectedFeedUrl.isEmpty()) {
+    if ((m_db != nullptr) && !m_selectedFeedUrl.isEmpty()) {
         m_episodes = m_db->loadEpisodes(m_selectedFeedUrl);
     } else {
         m_episodes.clear();
@@ -321,7 +321,7 @@ void PodcastService::refreshFeed(const QString& feedUrl) {
 
 void PodcastService::searchItunes(const QString& query) {
     const QString q = query.trimmed();
-    if (q.isEmpty() || !m_itunesEnabled || !m_nam) {
+    if (q.isEmpty() || !m_itunesEnabled || (m_nam == nullptr)) {
         return;
     }
     SCKD_LOG_INFO() << "[Podcasts] Searching Apple Podcasts for:" << q;
@@ -362,7 +362,7 @@ void PodcastService::playEpisode(const QVariantMap& episode) {
         return;
     }
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         setError(QStringLiteral("libmpv is unavailable."));
         return;
     }
@@ -422,7 +422,7 @@ void PodcastService::playEpisode(const QVariantMap& episode) {
 void PodcastService::togglePlayed(const QString& feedUrl,
                                   const QString& guid,
                                   bool played) {
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     m_db->updateEpisodeProgress(feedUrl, guid, 0.0, played);
@@ -439,7 +439,7 @@ void PodcastService::setVolume(int vol) {
     }
     m_volume = clamped;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         double v = clamped;
         mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &v);
     }
@@ -450,7 +450,7 @@ void PodcastService::setVolume(int vol) {
 
 void PodcastService::togglePlayback() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv || m_currentEpisodeGuid.isEmpty()) {
+    if ((m_mpv == nullptr) || m_currentEpisodeGuid.isEmpty()) {
         return;
     }
     int pauseFlag = m_isPlaying ? 1 : 0;
@@ -476,7 +476,7 @@ void PodcastService::pausePlayback() {
 
 void PodcastService::stopPlayback() {
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
@@ -490,7 +490,7 @@ void PodcastService::stopPlayback() {
 
 void PodcastService::seekTo(double seconds) {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         return;
     }
     const QByteArray sec = QByteArray::number(qMax(0.0, seconds));
@@ -507,7 +507,7 @@ void PodcastService::seekTo(double seconds) {
 void PodcastService::setAudioFilter(const QString& af) {
     m_audioFilter = af;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray utf8 = af.toUtf8();
         const char* ptr = utf8.constData();
         mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &ptr);
@@ -516,7 +516,8 @@ void PodcastService::setAudioFilter(const QString& af) {
 }
 
 void PodcastService::saveCurrentProgress(bool emitListUpdate) {
-    if (!m_db || m_currentFeedUrl.isEmpty() || m_currentEpisodeGuid.isEmpty()) {
+    if ((m_db == nullptr) || m_currentFeedUrl.isEmpty()
+        || m_currentEpisodeGuid.isEmpty()) {
         return;
     }
     const bool played = (m_duration > 30.0 && m_position >= m_duration - 15.0);
@@ -550,7 +551,7 @@ void PodcastService::saveCurrentProgress(bool emitListUpdate) {
 
 void PodcastService::pollProgress() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv || !m_isPlaying) {
+    if ((m_mpv == nullptr) || !m_isPlaying) {
         return;
     }
     double pos = 0.0;

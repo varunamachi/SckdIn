@@ -82,7 +82,7 @@ LocalAudioService::LocalAudioService(QObject* parent)
 #ifdef HAVE_LIBMPV
     std::setlocale(LC_NUMERIC, "C");
     m_mpv = mpv_create();
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_set_option_string(m_mpv, "terminal", "no");
         mpv_set_option_string(m_mpv, "msg-level", "all=warn");
         mpv_set_option_string(m_mpv, "vid", "no");
@@ -106,22 +106,22 @@ LocalAudioService::LocalAudioService(QObject* parent)
 
 LocalAudioService::~LocalAudioService() {
     saveCurrentTrackProgress(true);
-    if (m_artFetchTimer) {
+    if (m_artFetchTimer != nullptr) {
         m_artFetchTimer->stop();
     }
     m_cancelScan.store(true);
-    if (m_scanThread) {
+    if (m_scanThread != nullptr) {
         m_scanThread->wait();
         delete m_scanThread;
         m_scanThread = nullptr;
     }
-    if (m_optimizeThread) {
+    if (m_optimizeThread != nullptr) {
         m_optimizeThread->wait();
         delete m_optimizeThread;
         m_optimizeThread = nullptr;
     }
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
@@ -180,7 +180,7 @@ void LocalAudioService::saveDirectories() const {
     m_setConfig(
         QString::fromLatin1(kLocalAudioDirsKey),
         QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact)));
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->deleteConfigKey(QString::fromLatin1(kLocalAudioDirKey));
     }
 }
@@ -217,7 +217,7 @@ bool LocalAudioService::isSupportedAudioExtension(const QString& ext) {
 void LocalAudioService::loadFromDb() {
     m_allTracks.clear();
     m_trackIndexByPath.clear();
-    if (m_db) {
+    if (m_db != nullptr) {
         QVariantList rows = m_db->loadLocalAudioTracks();
         for (int i = 0; i < rows.size(); ++i) {
             QVariantMap m = rows[i].toMap();
@@ -316,7 +316,7 @@ void LocalAudioService::restoreSelectionState() {
         if (exists) {
             m_viewMode = QStringLiteral("playlist");
             m_selectedPlaylistId = savedPid;
-            if (m_db) {
+            if (m_db != nullptr) {
                 m_activePlaylistPaths = m_db->loadLocalAudioPlaylistPaths(
                     savedPid);
             }
@@ -378,7 +378,7 @@ void LocalAudioService::removeDirectory(const QString& dirPath) {
     m_rootDirectory = m_savedDirectories.isEmpty() ? QString()
                                                    : m_savedDirectories.first();
     saveDirectories();
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->clearLocalAudioTracks(clean);
     }
     loadFromDb();
@@ -428,7 +428,7 @@ void LocalAudioService::clearAllTracks() {
     m_selectedArtist = QString::fromLatin1(kAllPseudo);
     m_selectedAlbum = QString::fromLatin1(kAllPseudo);
     saveDirectories();
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->clearLocalAudioTracks();
     }
     emit selectionChanged();
@@ -504,14 +504,14 @@ void LocalAudioService::startNextScan() {
     // Snapshot existing DB rows on GUI thread so the worker never touches
     // QSqlDatabase directly
     QHash<QString, QVariantMap> existing;
-    if (m_db) {
+    if (m_db != nullptr) {
         for (const QVariant& v : m_db->loadLocalAudioTracks(canonicalRoot)) {
             const QVariantMap m = v.toMap();
             existing.insert(m.value(QStringLiteral("filePath")).toString(), m);
         }
     }
 
-    if (m_scanThread) {
+    if (m_scanThread != nullptr) {
         m_scanThread->wait();
         delete m_scanThread;
         m_scanThread = nullptr;
@@ -658,13 +658,14 @@ void LocalAudioService::onScanFinished(
     const QVariantList& scanned,
     const QHash<QString, QStringList>& albumsNeedingArt,
     bool cancelled) {
-    if (m_scanThread) {
+    if (m_scanThread != nullptr) {
         m_scanThread->wait();
         delete m_scanThread;
         m_scanThread = nullptr;
     }
 
-    if (!cancelled && m_db && m_savedDirectories.contains(canonicalRoot)) {
+    if (!cancelled && (m_db != nullptr)
+        && m_savedDirectories.contains(canonicalRoot)) {
         m_db->replaceLocalAudioTracksForDir(canonicalRoot, scanned);
     }
 
@@ -746,7 +747,7 @@ void LocalAudioService::startFetchAllMissingArt() {
         return;
     }
 
-    if (!m_artFetchTimer) {
+    if (m_artFetchTimer == nullptr) {
         m_artFetchTimer = new QTimer(this);
         m_artFetchTimer->setSingleShot(true);
         connect(m_artFetchTimer,
@@ -765,7 +766,7 @@ void LocalAudioService::startFetchAllMissingArt() {
 }
 
 void LocalAudioService::stopFetchAllMissingArt() {
-    if (m_artFetchTimer) {
+    if (m_artFetchTimer != nullptr) {
         m_artFetchTimer->stop();
     }
     m_artFetchQueue.clear();
@@ -806,7 +807,7 @@ void LocalAudioService::processNextArtFetch() {
     fetchOnlineArtForAlbum(artist, album, paths);
 
     // Respect MusicBrainz 1 req/sec rate limit cleanly
-    if (m_artFetchTimer && m_fetchingArt) {
+    if ((m_artFetchTimer != nullptr) && m_fetchingArt) {
         m_artFetchTimer->start(1100);
     }
 }
@@ -829,7 +830,7 @@ void LocalAudioService::applyDownloadedAlbumArt(const QString& key,
             m["artUrl"] = artUrl;
             m["artSource"] = QStringLiteral("online");
             m_allTracks[i] = m;
-            if (m_db) {
+            if (m_db != nullptr) {
                 m_db->updateLocalAudioArt(fp, saved, QStringLiteral("online"));
             }
             if (fp == m_currentTrackPath) {
@@ -959,7 +960,7 @@ void LocalAudioService::fetchOnlineArtForAlbum(const QString& artist,
                 m["artUrl"] = artUrl;
                 m["artSource"] = QStringLiteral("online");
                 m_allTracks[i] = m;
-                if (m_db)
+                if (m_db != nullptr)
                     m_db->updateLocalAudioArt(m.value("filePath").toString(),
                                               cached,
                                               QStringLiteral("online"));
@@ -1353,7 +1354,7 @@ void LocalAudioService::rebuildTracks() {
         out.append(m);
     }
     m_filteredTracks = out;
-    if (m_trackModel) {
+    if (m_trackModel != nullptr) {
         m_trackModel->setTracksFromVariantList(m_filteredTracks,
                                                m_favTrackPaths);
     }
@@ -1371,7 +1372,7 @@ void LocalAudioService::recomputeMostPlayedCount() {
 }
 
 void LocalAudioService::saveCurrentTrackProgress(bool force) {
-    if (!m_db || m_currentTrackPath.isEmpty()) {
+    if ((m_db == nullptr) || m_currentTrackPath.isEmpty()) {
         return;
     }
     const double pos = qMax(0.0, m_currentTime);
@@ -1389,9 +1390,9 @@ void LocalAudioService::saveCurrentTrackProgress(bool force) {
         m.insert(QStringLiteral("lastPosition"), saved);
         m_allTracks[idx] = m;
     }
-    if (m_trackModel)
+    if (m_trackModel != nullptr)
         m_trackModel->updateProgress(m_currentTrackPath, saved);
-    if (m_queueModel)
+    if (m_queueModel != nullptr)
         m_queueModel->updateProgress(m_currentTrackPath, saved);
 }
 
@@ -1399,7 +1400,7 @@ void LocalAudioService::resetTrackProgress(const QString& filePath) {
     const QString fp = filePath.trimmed();
     if (fp.isEmpty())
         return;
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->resetLocalAudioTrackProgress(fp);
     }
     const int idx = m_trackIndexByPath.value(fp, -1);
@@ -1411,9 +1412,9 @@ void LocalAudioService::resetTrackProgress(const QString& filePath) {
     if (m_currentTrackPath == fp) {
         m_lastSavedPosition = 0.0;
     }
-    if (m_trackModel)
+    if (m_trackModel != nullptr)
         m_trackModel->updateProgress(fp, 0.0);
-    if (m_queueModel)
+    if (m_queueModel != nullptr)
         m_queueModel->updateProgress(fp, 0.0);
     emit tracksChanged();
 }
@@ -1439,7 +1440,7 @@ void LocalAudioService::syncExternalPlaybackProgress(const QString& filePath,
 }
 
 void LocalAudioService::resetAllTrackProgress() {
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->resetAllLocalAudioTrackProgress();
     }
     for (int i = 0; i < m_allTracks.size(); ++i) {
@@ -1447,9 +1448,9 @@ void LocalAudioService::resetAllTrackProgress() {
         const QString fp = m.value(QStringLiteral("filePath")).toString();
         m.insert(QStringLiteral("lastPosition"), 0.0);
         m_allTracks[i] = m;
-        if (m_trackModel)
+        if (m_trackModel != nullptr)
             m_trackModel->updateProgress(fp, 0.0);
-        if (m_queueModel)
+        if (m_queueModel != nullptr)
             m_queueModel->updateProgress(fp, 0.0);
     }
     for (int i = 0; i < m_playQueue.size(); ++i) {
@@ -1514,7 +1515,7 @@ void LocalAudioService::playTrackInternal(const QString& filePath,
     m_lastSavedPosition = m_currentTime;
 
     // Increment play count and last_played_at
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->incrementLocalAudioTrackPlayCount(fp);
     }
     const int tIdx = m_trackIndexByPath.value(fp, -1);
@@ -1527,9 +1528,9 @@ void LocalAudioService::playTrackInternal(const QString& filePath,
         updated.insert(QStringLiteral("lastPlayedAt"), nowTs);
         m_allTracks[tIdx] = updated;
         m = updated;
-        if (m_trackModel)
+        if (m_trackModel != nullptr)
             m_trackModel->updatePlayStats(fp, newCount, nowTs);
-        if (m_queueModel)
+        if (m_queueModel != nullptr)
             m_queueModel->updatePlayStats(fp, newCount, nowTs);
     }
     recomputeMostPlayedCount();
@@ -1557,7 +1558,7 @@ void LocalAudioService::playTrackInternal(const QString& filePath,
         m_playQueueIndex = insertAt;
     }
     persistPlayQueue();
-    if (m_queueModel) {
+    if (m_queueModel != nullptr) {
         m_queueModel->setTracksFromVariantList(m_playQueue, m_favTrackPaths);
     }
     emit playQueueChanged();
@@ -1566,7 +1567,7 @@ void LocalAudioService::playTrackInternal(const QString& filePath,
     emit playbackStarted();
 
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         updateErrorMessage(QStringLiteral("libmpv failed to initialize."));
         return;
     }
@@ -1607,7 +1608,7 @@ void LocalAudioService::togglePlayPause() {
         emit playbackStarted();
     }
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         int pauseFlag = nextPlay ? 0 : 1;
         mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
     }
@@ -1620,7 +1621,7 @@ void LocalAudioService::pausePlayback() {
         m_isPlaying = false;
         emit isPlayingChanged(false);
 #ifdef HAVE_LIBMPV
-        if (m_mpv) {
+        if (m_mpv != nullptr) {
             int pauseFlag = 1;
             mpv_set_property_async(
                 m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
@@ -1632,7 +1633,7 @@ void LocalAudioService::pausePlayback() {
 void LocalAudioService::stop() {
     saveCurrentTrackProgress(true);
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
@@ -1650,7 +1651,7 @@ void LocalAudioService::seek(double seconds) {
     saveCurrentTrackProgress(true);
     emit playbackProgressChanged();
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray pos = QString::number(m_currentTime, 'f', 2).toUtf8();
         const char* cmd[] = {"seek", pos.constData(), "absolute", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
@@ -1758,7 +1759,7 @@ void LocalAudioService::setVolume(int vol) {
     if (m_volume != clamped) {
         m_volume = clamped;
 #ifdef HAVE_LIBMPV
-        if (m_mpv) {
+        if (m_mpv != nullptr) {
             double d = static_cast<double>(m_volume);
             mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &d);
         }
@@ -1770,7 +1771,7 @@ void LocalAudioService::setVolume(int vol) {
 void LocalAudioService::setAudioFilter(const QString& af) {
     m_audioFilter = af;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray utf8 = m_audioFilter.toUtf8();
         const char* str = utf8.constData();
         mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &str);
@@ -1780,11 +1781,11 @@ void LocalAudioService::setAudioFilter(const QString& af) {
 
 void LocalAudioService::onMpvEvents() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv)
+    if (m_mpv == nullptr)
         return;
-    while (m_mpv) {
+    while (m_mpv != nullptr) {
         mpv_event* event = mpv_wait_event(m_mpv, 0);
-        if (!event || event->event_id == MPV_EVENT_NONE)
+        if ((event == nullptr) || event->event_id == MPV_EVENT_NONE)
             break;
         handleMpvEvent(event);
     }
@@ -1793,11 +1794,11 @@ void LocalAudioService::onMpvEvents() {
 
 #ifdef HAVE_LIBMPV
 void LocalAudioService::handleMpvEvent(mpv_event* event) {
-    if (!event)
+    if (event == nullptr)
         return;
     if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
         auto* prop = static_cast<mpv_event_property*>(event->data);
-        if (!prop || !prop->name)
+        if ((prop == nullptr) || (prop->name == nullptr))
             return;
         const QByteArray name(prop->name);
         if (name == "pause" && prop->format == MPV_FORMAT_FLAG) {
@@ -1820,7 +1821,7 @@ void LocalAudioService::handleMpvEvent(mpv_event* event) {
             emit playbackProgressChanged();
         }
     } else if (event->event_id == MPV_EVENT_FILE_LOADED) {
-        if (m_pendingResumePos >= 5.0 && m_mpv) {
+        if (m_pendingResumePos >= 5.0 && (m_mpv != nullptr)) {
             const QByteArray pos = QString::number(m_pendingResumePos, 'f', 2)
                                        .toUtf8();
             m_pendingResumePos = 0.0;
@@ -1829,7 +1830,7 @@ void LocalAudioService::handleMpvEvent(mpv_event* event) {
         }
     } else if (event->event_id == MPV_EVENT_END_FILE) {
         auto* ef = static_cast<mpv_event_end_file*>(event->data);
-        if (ef && ef->reason == MPV_END_FILE_REASON_EOF) {
+        if ((ef != nullptr) && ef->reason == MPV_END_FILE_REASON_EOF) {
             if (m_duration > 0.0) {
                 m_currentTime = m_duration;
             }

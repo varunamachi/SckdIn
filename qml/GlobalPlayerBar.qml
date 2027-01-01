@@ -485,11 +485,6 @@ Rectangle {
                         y: spectrumStrip.height - height
                         radius: 3
                         color: spectrumStrip.barColor
-                        Behavior on height {
-                            NumberAnimation {
-                                duration: 50
-                            }
-                        }
                     }
                 }
             }

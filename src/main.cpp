@@ -53,7 +53,8 @@ QString deviceConfigPath() {
 }
 
 void savePersistentDeviceInfo(const QString& deviceUuid,
-                              const QString& screenId) {
+                              const QString& screenId,
+                              const QString& screenIdSecret = QString()) {
     const QString path = deviceConfigPath();
     QJsonObject obj;
     QFile rf(path);
@@ -66,6 +67,9 @@ void savePersistentDeviceInfo(const QString& deviceUuid,
     }
     obj["device_uuid"] = deviceUuid;
     obj["screen_id"] = screenId;
+    if (!screenIdSecret.isEmpty()) {
+        obj["screen_id_secret"] = screenIdSecret;
+    }
 
     QFile wf(path);
     if (wf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -73,9 +77,16 @@ void savePersistentDeviceInfo(const QString& deviceUuid,
     }
 }
 
-QPair<QString, QString> getPersistentDeviceInfo() {
+struct PersistentDeviceInfo {
     QString deviceUuid;
     QString screenId;
+    QString screenIdSecret;
+};
+
+PersistentDeviceInfo getPersistentDeviceInfo() {
+    QString deviceUuid;
+    QString screenId;
+    QString screenIdSecret;
 
     QFile f(deviceConfigPath());
     if (f.exists() && f.open(QIODevice::ReadOnly)) {
@@ -84,6 +95,7 @@ QPair<QString, QString> getPersistentDeviceInfo() {
             const QJsonObject obj = doc.object();
             deviceUuid = obj.value("device_uuid").toString();
             screenId = obj.value("screen_id").toString();
+            screenIdSecret = obj.value("screen_id_secret").toString();
         }
     }
 
@@ -91,10 +103,11 @@ QPair<QString, QString> getPersistentDeviceInfo() {
         deviceUuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
 
-    if (screenId.isEmpty()) {
+    if (screenId.isEmpty() || screenIdSecret.isEmpty()) {
         QNetworkAccessManager nam;
         QNetworkRequest req(QUrl("https://www.youtube.com/api/lounge/pairing/"
-                                 "generate_screen_id"));
+                                 "generate_screen_id?enable_screen_id_secret_"
+                                 "generation=true"));
         req.setHeader(QNetworkRequest::UserAgentHeader,
                       "Mozilla/5.0 (SmartTV; QtPlayer/1.0)");
         req.setHeader(QNetworkRequest::ContentTypeHeader,
@@ -107,9 +120,22 @@ QPair<QString, QString> getPersistentDeviceInfo() {
             reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();
         if (reply->error() == QNetworkReply::NoError) {
-            const QString sid = QString::fromUtf8(reply->readAll()).trimmed();
-            if (!sid.isEmpty()) {
-                screenId = sid;
+            const QByteArray raw = reply->readAll().trimmed();
+            const QJsonDocument doc = QJsonDocument::fromJson(raw);
+            if (doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                const QString sid = obj.value("screenId").toString().trimmed();
+                const QString
+                    sec = obj.value("screenIdSecret").toString().trimmed();
+                if (!sid.isEmpty()) {
+                    screenId = sid;
+                    screenIdSecret = sec;
+                }
+            } else {
+                const QString sid = QString::fromUtf8(raw).trimmed();
+                if (!sid.isEmpty()) {
+                    screenId = sid;
+                }
             }
         }
         reply->deleteLater();
@@ -119,8 +145,8 @@ QPair<QString, QString> getPersistentDeviceInfo() {
         screenId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
 
-    savePersistentDeviceInfo(deviceUuid, screenId);
-    return {deviceUuid, screenId};
+    savePersistentDeviceInfo(deviceUuid, screenId, screenIdSecret);
+    return {deviceUuid, screenId, screenIdSecret};
 }
 
 QString resolveMainQmlPath() {
@@ -271,7 +297,10 @@ int main(int argc, char* argv[]) {
         : parser.value(ipOpt);
     const QString dbOverride = parser.value(dbOpt);
     const bool testMode = parser.isSet(testOpt);
-    const auto [deviceUuid, screenId] = getPersistentDeviceInfo();
+    const auto deviceInfo = getPersistentDeviceInfo();
+    const QString deviceUuid = deviceInfo.deviceUuid;
+    const QString screenId = deviceInfo.screenId;
+    const QString screenIdSecret = deviceInfo.screenIdSecret;
 
     std::cout << "==================================================\n"
               << "  Qt QML YouTube Cast Player (C++/Qt6)\n"
@@ -589,7 +618,8 @@ int main(int argc, char* argv[]) {
                      &powerInhibitor,
                      updatePowerInhibit);
     DialServer dialServer(friendlyName, port, localIp, deviceUuid, screenId);
-    LoungeService loungeService(dialServer.screenId(), friendlyName);
+    LoungeService loungeService(
+        dialServer.screenId(), friendlyName, nullptr, screenIdSecret);
 
     controller.setDialServer(&dialServer);
     controller.setLoungeService(&loungeService);
@@ -646,10 +676,12 @@ int main(int argc, char* argv[]) {
     QObject::connect(&loungeService,
                      &LoungeService::screenIdUpdated,
                      &controller,
-                     [&dialServer](const QString& newScreenId) {
+                     [&dialServer, &loungeService](const QString& newScreenId) {
                          dialServer.setScreenId(newScreenId);
-                         savePersistentDeviceInfo(dialServer.deviceUuid(),
-                                                  newScreenId);
+                         savePersistentDeviceInfo(
+                             dialServer.deviceUuid(),
+                             newScreenId,
+                             loungeService.screenIdSecret());
                      });
 
     dialServer.start();

@@ -157,7 +157,7 @@ void SpectrumMonitor::updateCaptureState() {
 }
 
 void SpectrumMonitor::processSamples(const float* samples, int count) {
-    if (!samples || count <= 0) {
+    if ((samples == nullptr) || count <= 0) {
         return;
     }
     m_ring.insert(m_ring.end(), samples, samples + count);

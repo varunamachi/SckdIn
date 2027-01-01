@@ -33,7 +33,7 @@ EqualizerController::EqualizerController(QObject* parent)
 
 void EqualizerController::setDatabase(FollowedChannelsDb* db) {
     m_db = db;
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     const QVariantList dbPresets = m_db->loadEqPresets();
@@ -248,7 +248,7 @@ bool EqualizerController::saveCustomPreset(const QString& presetName) {
     }
     m_customPresets.insert(name, m_gains);
     m_preset = name;
-    if (m_db) {
+    if (m_db != nullptr) {
         QJsonArray arr;
         for (double g : m_gains) {
             arr.append(g);
@@ -269,7 +269,7 @@ bool EqualizerController::deleteCustomPreset(const QString& presetName) {
         return false;
     }
     m_customPresets.remove(name);
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->deleteEqPreset(name);
     }
     if (m_preset == name) {

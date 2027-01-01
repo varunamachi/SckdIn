@@ -768,9 +768,9 @@ bool FollowedChannelsDb::importFromJson(const QJsonObject& root,
 
     m_db.commit();
 
-    if (importedChannels)
+    if (importedChannels != nullptr)
         *importedChannels = chCount;
-    if (importedFavorites)
+    if (importedFavorites != nullptr)
         *importedFavorites = favCount;
     return true;
 }

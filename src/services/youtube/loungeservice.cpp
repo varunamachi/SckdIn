@@ -22,14 +22,16 @@ void applyLoungeHeaders(QNetworkRequest& req) {
 
 LoungeService::LoungeService(const QString& screenId,
                              const QString& deviceName,
-                             QObject* parent)
+                             QObject* parent,
+                             const QString& screenIdSecret)
     : QObject(parent)
     , m_nam(new QNetworkAccessManager(this))
     , m_reconnectTimer(new QTimer(this))
     , m_deviceName(deviceName)
     , m_screenId(screenId.isEmpty()
                      ? QUuid::createUuid().toString(QUuid::WithoutBraces)
-                     : screenId) {
+                     : screenId)
+    , m_screenIdSecret(screenIdSecret) {
     m_reconnectTimer->setSingleShot(true);
     connect(m_reconnectTimer, &QTimer::timeout, this, &LoungeService::pollNext);
 }
@@ -54,12 +56,12 @@ void LoungeService::initialize() {
 
 void LoungeService::stop() {
     m_running = false;
-    if (m_reconnectTimer) {
+    if (m_reconnectTimer != nullptr) {
         m_reconnectTimer->stop();
     }
-    if (m_listenReply) {
+    if (m_listenReply != nullptr) {
         m_listenReply->abort();
-        if (m_listenReply)
+        if (m_listenReply != nullptr)
             m_listenReply->deleteLater();
         m_listenReply = nullptr;
     }
@@ -77,6 +79,7 @@ void LoungeService::stop() {
         params.addQueryItem("SID", m_sid);
         params.addQueryItem("AID", QString::number(m_aid));
         params.addQueryItem("TYPE", "terminate");
+        appendSecretParams(params);
         if (!m_gsessionid.isEmpty()) {
             params.addQueryItem("gsessionid", m_gsessionid);
         }
@@ -106,17 +109,29 @@ void LoungeService::stop() {
     }
 }
 
+void LoungeService::appendSecretParams(QUrlQuery& params) const {
+    params.addQueryItem("theme", "cl");
+    if (!m_screenIdSecret.isEmpty()) {
+        params.addQueryItem("screenIdSecret", m_screenIdSecret);
+        params.addQueryItem("enforce_screen_id_secret_validation", "true");
+    }
+}
+
 void LoungeService::ensureScreenId(std::function<void()> onDone,
                                    bool forceNew) {
-    if (!forceNew && !m_screenId.isEmpty() && !m_screenId.contains('-')) {
+    if (!forceNew && !m_screenId.isEmpty() && !m_screenId.contains('-')
+        && !m_screenIdSecret.isEmpty()) {
         if (onDone) {
             onDone();
         }
         return;
     }
 
-    QNetworkRequest req(
-        QUrl(QString("%1/pairing/generate_screen_id").arg(LOUNGE_API_BASE)));
+    QNetworkRequest req(QUrl(QString("%1/pairing/"
+                                     "generate_screen_id?enable_screen_id_"
+                                     "secret_generation="
+                                     "true")
+                                 .arg(LOUNGE_API_BASE)));
     applyLoungeHeaders(req);
     req.setHeader(QNetworkRequest::ContentTypeHeader,
                   "application/x-www-form-urlencoded");
@@ -126,11 +141,22 @@ void LoungeService::ensureScreenId(std::function<void()> onDone,
     connect(reply, &QNetworkReply::finished, this, [this, reply, onDone]() {
         reply->deleteLater();
         if (reply->error() == QNetworkReply::NoError) {
-            const QString sid = QString::fromUtf8(reply->readAll()).trimmed();
+            const QByteArray raw = reply->readAll().trimmed();
+            QString sid;
+            QString secret;
+            const QJsonDocument doc = QJsonDocument::fromJson(raw);
+            if (doc.isObject()) {
+                const QJsonObject obj = doc.object();
+                sid = obj.value("screenId").toString().trimmed();
+                secret = obj.value("screenIdSecret").toString().trimmed();
+            } else {
+                sid = QString::fromUtf8(raw).trimmed();
+            }
             if (!sid.isEmpty()) {
                 m_screenId = sid;
-                log(QString("Acquired Screen ID from YouTube: %1")
-                        .arg(m_screenId));
+                m_screenIdSecret = secret;
+                log(QString("Acquired Screen ID from YouTube: %1 (secret=%2)")
+                        .arg(m_screenId, secret.isEmpty() ? "none" : "yes"));
                 emit screenIdUpdated(m_screenId);
             }
         } else {
@@ -148,6 +174,7 @@ void LoungeService::regenerateScreenAndReconnect() {
         return;
     }
     m_regeneratingScreen = true;
+    m_screenIdSecret.clear();
     m_loungeToken.clear();
     m_sid.clear();
     m_gsessionid.clear();
@@ -389,6 +416,7 @@ void LoungeService::doInitialBind() {
     params.addQueryItem("VER", "8");
     params.addQueryItem("RID", QString::number(m_rid));
     params.addQueryItem("CVER", "1");
+    appendSecretParams(params);
 
     QUrl url(QString("%1/bc/bind").arg(LOUNGE_API_BASE));
     url.setQuery(params);
@@ -450,7 +478,7 @@ void LoungeService::doInitialBind() {
 }
 
 void LoungeService::listenForEvents() {
-    if (m_listenReply) {
+    if (m_listenReply != nullptr) {
         m_listenReply->abort();
         m_listenReply->deleteLater();
         m_listenReply = nullptr;
@@ -469,6 +497,7 @@ void LoungeService::listenForEvents() {
     params.addQueryItem("CI", "0");
     params.addQueryItem("AID", QString::number(m_aid));
     params.addQueryItem("TYPE", "xmlhttp");
+    appendSecretParams(params);
     if (!m_gsessionid.isEmpty()) {
         params.addQueryItem("gsessionid", m_gsessionid);
     }
@@ -494,7 +523,7 @@ void LoungeService::listenForEvents() {
 }
 
 void LoungeService::onListenReadyRead() {
-    if (!m_listenReply) {
+    if (m_listenReply == nullptr) {
         return;
     }
     m_streamBuffer.append(m_listenReply->readAll());
@@ -529,7 +558,7 @@ void LoungeService::onListenReadyRead() {
 }
 
 void LoungeService::onListenFinished() {
-    if (!m_listenReply) {
+    if (m_listenReply == nullptr) {
         return;
     }
     if (!m_streamBuffer.isEmpty()) {
@@ -610,6 +639,7 @@ void LoungeService::reportState(const QString& videoId,
     params.addQueryItem("SID", m_sid);
     params.addQueryItem("AID", QString::number(m_aid));
     params.addQueryItem("CVER", "1");
+    appendSecretParams(params);
     if (!m_gsessionid.isEmpty()) {
         params.addQueryItem("gsessionid", m_gsessionid);
     }

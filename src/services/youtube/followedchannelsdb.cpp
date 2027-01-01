@@ -77,7 +77,7 @@ bool FollowedChannelsDb::setDatabasePath(const QString& newPath,
                                          QString* errorOut) {
     const QString cleaned = QDir::cleanPath(newPath.trimmed());
     if (cleaned.isEmpty()) {
-        if (errorOut)
+        if (errorOut != nullptr)
             *errorOut = QStringLiteral("Database path cannot be empty.");
         return false;
     }
@@ -88,7 +88,7 @@ bool FollowedChannelsDb::setDatabasePath(const QString& newPath,
 
     QFileInfo newInfo(cleaned);
     if (!QDir().mkpath(newInfo.absolutePath())) {
-        if (errorOut)
+        if (errorOut != nullptr)
             *errorOut = QStringLiteral("Could not create directory: ")
                 + newInfo.absolutePath();
         return false;
@@ -105,7 +105,7 @@ bool FollowedChannelsDb::setDatabasePath(const QString& newPath,
     if (moveExisting && QFile::exists(oldPath)) {
         if (QFile::exists(cleaned)) {
             if (!QFile::remove(cleaned)) {
-                if (errorOut)
+                if (errorOut != nullptr)
                     *errorOut = QStringLiteral("Could not replace existing "
                                                "file at destination.");
                 open(oldPath);
@@ -113,7 +113,7 @@ bool FollowedChannelsDb::setDatabasePath(const QString& newPath,
             }
         }
         if (!QFile::copy(oldPath, cleaned)) {
-            if (errorOut)
+            if (errorOut != nullptr)
                 *errorOut = QStringLiteral("Failed to copy database to new "
                                            "location.");
             open(oldPath);
@@ -126,7 +126,7 @@ bool FollowedChannelsDb::setDatabasePath(const QString& newPath,
 
     m_customPath = cleaned;
     if (!open(cleaned)) {
-        if (errorOut)
+        if (errorOut != nullptr)
             *errorOut = QStringLiteral("Failed to open database at new "
                                        "location.");
         return false;

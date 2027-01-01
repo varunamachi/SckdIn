@@ -102,7 +102,7 @@ QString LocalAudioService::extractEmbeddedArt(const QString& filePath) const {
 
     if (ext == QLatin1String("mp3")) {
         TagLib::MPEG::File f(pathBytes.constData());
-        if (f.ID3v2Tag()) {
+        if (f.ID3v2Tag() != nullptr) {
             const auto frames = f.ID3v2Tag()->frameListMap()["APIC"];
             if (!frames.isEmpty()) {
                 if (auto* apic = dynamic_cast<
@@ -123,7 +123,7 @@ QString LocalAudioService::extractEmbeddedArt(const QString& filePath) const {
     } else if (ext == QLatin1String("m4a") || ext == QLatin1String("mp4")
                || ext == QLatin1String("aac")) {
         TagLib::MP4::File f(pathBytes.constData());
-        if (f.tag()) {
+        if (f.tag() != nullptr) {
             const auto itemMap = f.tag()->itemMap();
             if (itemMap.contains("covr")) {
                 const TagLib::MP4::CoverArtList list = itemMap["covr"]
@@ -137,7 +137,7 @@ QString LocalAudioService::extractEmbeddedArt(const QString& filePath) const {
         }
     } else if (ext == QLatin1String("opus")) {
         TagLib::Ogg::Opus::File f(pathBytes.constData());
-        if (f.tag()) {
+        if (f.tag() != nullptr) {
             const auto pics = f.tag()->pictureList();
             if (!pics.isEmpty()) {
                 const TagLib::ByteVector bv = pics.front()->data();
@@ -146,7 +146,7 @@ QString LocalAudioService::extractEmbeddedArt(const QString& filePath) const {
         }
     } else if (ext == QLatin1String("ogg")) {
         TagLib::Ogg::Vorbis::File f(pathBytes.constData());
-        if (f.tag()) {
+        if (f.tag() != nullptr) {
             const auto pics = f.tag()->pictureList();
             if (!pics.isEmpty()) {
                 const TagLib::ByteVector bv = pics.front()->data();
@@ -472,7 +472,7 @@ QVariantMap LocalAudioService::detectCleanupIssue(const QVariantMap& track) {
 }
 
 void LocalAudioService::optimizeDatabase() {
-    if (m_optimizing || m_scanning || !m_db) {
+    if (m_optimizing || m_scanning || (m_db == nullptr)) {
         return;
     }
     m_optimizing = true;
@@ -483,7 +483,7 @@ void LocalAudioService::optimizeDatabase() {
     const QVariantList snapshot = m_allTracks;
     const QString dbPath = m_db->databasePath();
 
-    if (m_optimizeThread) {
+    if (m_optimizeThread != nullptr) {
         m_optimizeThread->wait();
         delete m_optimizeThread;
         m_optimizeThread = nullptr;
@@ -667,7 +667,7 @@ void LocalAudioService::optimizeDatabase() {
 void LocalAudioService::applyCleanupFix(const QString& filePath,
                                         const QString& artist,
                                         const QString& album) {
-    if (!m_db || filePath.trimmed().isEmpty())
+    if ((m_db == nullptr) || filePath.trimmed().isEmpty())
         return;
     const QString cleanArtist = artist.trimmed();
     const QString cleanAlbum = album.trimmed();
@@ -689,7 +689,7 @@ void LocalAudioService::applyCleanupFix(const QString& filePath,
 }
 
 void LocalAudioService::applyAllCleanupFixes() {
-    if (!m_db || m_cleanupIssues.isEmpty())
+    if ((m_db == nullptr) || m_cleanupIssues.isEmpty())
         return;
     for (const QVariant& v : m_cleanupIssues) {
         const QVariantMap m = v.toMap();
@@ -844,7 +844,7 @@ bool LocalAudioService::writeTagsToFile(const QString& filePath,
         return false;
     }
     TagLib::FileRef ref(QFile::encodeName(filePath).constData());
-    if (ref.isNull() || !ref.tag()) {
+    if (ref.isNull() || (ref.tag() == nullptr)) {
         return false;
     }
     TagLib::Tag* t = ref.tag();
@@ -882,7 +882,7 @@ bool LocalAudioService::writeGenreTagToFile(const QString& filePath,
         return false;
     }
     TagLib::FileRef ref(QFile::encodeName(filePath).constData());
-    if (ref.isNull() || !ref.tag()) {
+    if (ref.isNull() || (ref.tag() == nullptr)) {
         return false;
     }
     ref.tag()->setGenre(TagLib::String(genre.trimmed().toUtf8().constData(),
@@ -902,7 +902,7 @@ bool LocalAudioService::writeArtistTagToFile(const QString& filePath,
         return false;
     }
     TagLib::FileRef ref(QFile::encodeName(filePath).constData());
-    if (ref.isNull() || !ref.tag()) {
+    if (ref.isNull() || (ref.tag() == nullptr)) {
         return false;
     }
     ref.tag()->setArtist(TagLib::String(artist.trimmed().toUtf8().constData(),
@@ -922,7 +922,7 @@ bool LocalAudioService::writeAlbumTagToFile(const QString& filePath,
         return false;
     }
     TagLib::FileRef ref(QFile::encodeName(filePath).constData());
-    if (ref.isNull() || !ref.tag()) {
+    if (ref.isNull() || (ref.tag() == nullptr)) {
         return false;
     }
     ref.tag()->setAlbum(TagLib::String(album.trimmed().toUtf8().constData(),
@@ -983,7 +983,7 @@ QStringList LocalAudioService::allAlbumNames() const {
 }
 
 void LocalAudioService::rebuildGenres() {
-    if (m_db) {
+    if (m_db != nullptr) {
         m_genreMap = m_db->loadLocalAudioGenreMap();
     }
     if (m_getConfig) {
@@ -1030,7 +1030,7 @@ void LocalAudioService::rebuildGenres() {
         narrowCounts[narrowKey] += 1;
     }
 
-    if (m_db && !newMappings.isEmpty()) {
+    if ((m_db != nullptr) && !newMappings.isEmpty()) {
         for (const QString& k : newMappings) {
             m_db->setLocalAudioGenreMapping(k, m_genreMap.value(k));
         }
@@ -1159,7 +1159,7 @@ void LocalAudioService::setGenreMapping(const QString& narrowGenre,
         return;
     }
     m_genreMap.insert(key, val);
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->setLocalAudioGenreMapping(key, val);
     }
     rebuildGenres();
@@ -1279,7 +1279,7 @@ int LocalAudioService::renameBroadGenre(const QString& oldBroad,
     }
 
     int updated = 0;
-    if (m_db) {
+    if (m_db != nullptr) {
         updated = m_db->renameLocalAudioBroadGenre(oldTrim, newTrim);
     }
 
@@ -1294,7 +1294,7 @@ int LocalAudioService::renameBroadGenre(const QString& oldBroad,
             broad = mm.value(QStringLiteral("broadGenre")).toString().trimmed();
         if (!narrow.isEmpty()
             && broad.compare(oldTrim, Qt::CaseInsensitive) == 0) {
-            if (m_db) {
+            if (m_db != nullptr) {
                 m_db->setLocalAudioGenreMapping(narrow, newTrim);
             }
             m_genreMap.insert(narrow.toLower(), newTrim);
@@ -1346,7 +1346,7 @@ bool LocalAudioService::updateTrackMetadata(const QString& filePath,
     const bool tagOk = writeTagsToFile(
         fp, title, artist, album, genre, year, trackNumber);
     bool dbOk = false;
-    if (m_db) {
+    if (m_db != nullptr) {
         dbOk = m_db->updateLocalAudioTrackMetadata(
             fp, title, artist, prim, album, genre, year, trackNumber);
     }
@@ -1392,7 +1392,7 @@ bool LocalAudioService::assignGenreToTrack(const QString& filePath,
     }
     const bool tagOk = writeGenreTagToFile(fp, g);
     bool dbOk = false;
-    if (m_db) {
+    if (m_db != nullptr) {
         dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
     }
     if (!dbOk && !tagOk) {
@@ -1438,7 +1438,7 @@ int LocalAudioService::assignGenreToAlbum(const QString& artist,
             ++taggedOk;
         }
         bool dbOk = false;
-        if (m_db) {
+        if (m_db != nullptr) {
             dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
         }
         if (dbOk || tagOk) {
@@ -1484,7 +1484,7 @@ int LocalAudioService::assignGenreToArtist(const QString& artist,
             ++taggedOk;
         }
         bool dbOk = false;
-        if (m_db) {
+        if (m_db != nullptr) {
             dbOk = m_db->updateLocalAudioTrackGenre(fp, g);
         }
         if (dbOk || tagOk) {
@@ -1535,7 +1535,7 @@ int LocalAudioService::renameArtist(const QString& oldArtist,
             ++taggedOk;
         }
         bool dbOk = false;
-        if (m_db) {
+        if (m_db != nullptr) {
             dbOk = m_db->updateLocalAudioTrackArtist(fp, newTrim, prim);
         }
         if (dbOk || tagOk) {
@@ -1595,7 +1595,7 @@ int LocalAudioService::renameAlbum(const QString& artist,
             ++taggedOk;
         }
         bool dbOk = false;
-        if (m_db) {
+        if (m_db != nullptr) {
             dbOk = m_db->updateLocalAudioTrackAlbum(fp, newTrim);
         }
         if (dbOk || tagOk) {
@@ -1654,7 +1654,7 @@ int LocalAudioService::changeAlbumArtist(const QString& artist,
             ++taggedOk;
         }
         bool dbOk = false;
-        if (m_db) {
+        if (m_db != nullptr) {
             dbOk = m_db->updateLocalAudioTrackArtist(fp, newTrim, prim);
         }
         if (dbOk || tagOk) {
@@ -1717,7 +1717,7 @@ int LocalAudioService::removeAlbumArt(const QString& artist,
             QFile::remove(oldArt);
             removedCacheFiles.insert(oldArt);
         }
-        if (m_db) {
+        if (m_db != nullptr) {
             m_db->updateLocalAudioArt(fp, QString(), QString());
         }
         const int idx = m_trackIndexByPath.value(fp, -1);
@@ -1922,7 +1922,7 @@ void LocalAudioService::enqueueNarrowGenre(const QString& narrowGenre) {
 }
 
 void LocalAudioService::removeDuplicateFromDb(const QString& filePath) {
-    if (!m_db || filePath.trimmed().isEmpty())
+    if ((m_db == nullptr) || filePath.trimmed().isEmpty())
         return;
     m_db->deleteLocalAudioTrackByPath(filePath);
     for (int i = m_duplicateGroups.size() - 1; i >= 0; --i) {
@@ -1941,7 +1941,7 @@ void LocalAudioService::removeDuplicateFromDb(const QString& filePath) {
 }
 
 void LocalAudioService::removeAllDuplicatesFromDb() {
-    if (!m_db || m_duplicateGroups.isEmpty())
+    if ((m_db == nullptr) || m_duplicateGroups.isEmpty())
         return;
     int removed = 0;
     for (const QVariant& v : m_duplicateGroups) {

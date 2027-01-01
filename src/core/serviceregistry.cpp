@@ -22,7 +22,7 @@ QString ServiceRegistry::configPath() {
 
 void ServiceRegistry::registerService(ServiceInterface* service,
                                       bool defaultEnabled) {
-    if (!service || m_services.contains(service)) {
+    if ((service == nullptr) || m_services.contains(service)) {
         return;
     }
     m_services.append(service);
@@ -187,7 +187,7 @@ QVariantList ServiceRegistry::serviceGroups() const {
                 break;
             }
         }
-        if (!gPtr) {
+        if (gPtr == nullptr) {
             continue;
         }
         const auto& g = *gPtr;
@@ -425,7 +425,7 @@ void ServiceRegistry::setServiceEnabled(const QString& serviceId,
         }
     }
     ServiceInterface* s = serviceById(serviceId);
-    if (!s || s->isEnabled() == enabled) {
+    if ((s == nullptr) || s->isEnabled() == enabled) {
         return;
     }
     s->setEnabled(enabled);
@@ -483,7 +483,7 @@ void ServiceRegistry::setGroupEnabled(const QString& groupId, bool enabled) {
 
 void ServiceRegistry::applyAudioFilter(const QString& af) {
     for (ServiceInterface* s : m_services) {
-        if (s) {
+        if (s != nullptr) {
             s->setAudioFilter(af);
         }
     }
@@ -655,7 +655,7 @@ QVariantList ServiceRegistry::diagnosticSections() const {
 
     // 2. Registered service plugins (automatic from ServiceInterface)
     for (ServiceInterface* s : m_services) {
-        if (!s) {
+        if (s == nullptr) {
             continue;
         }
         QVariantList entries;

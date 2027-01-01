@@ -5,16 +5,22 @@
 #include <QObject>
 #include <QTimer>
 
+class QUrlQuery;
+
 class LoungeService : public QObject {
     Q_OBJECT
 public:
     explicit LoungeService(const QString& screenId = QString(),
                            const QString& deviceName = "SckdIn",
-                           QObject* parent = nullptr);
+                           QObject* parent = nullptr,
+                           const QString& screenIdSecret = QString());
     ~LoungeService() override;
 
     QString screenId() const {
         return m_screenId;
+    }
+    QString screenIdSecret() const {
+        return m_screenIdSecret;
     }
     QString pairingCode() const {
         return m_pairingCode;
@@ -57,6 +63,7 @@ private:
     void fetchLoungeToken(std::function<void(bool)> onDone = nullptr);
     void doInitialBind();
     void listenForEvents();
+    void appendSecretParams(QUrlQuery& params) const;
     void parseBindChunks(const QByteArray& text);
     void processEventItem(const QJsonArray& item);
     void extractVideoInfo(const QJsonObject& payload,
@@ -71,6 +78,7 @@ private:
 
     QString m_deviceName;
     QString m_screenId;
+    QString m_screenIdSecret;
     QString m_loungeToken;
     QString m_pairingCode;
     bool m_running = false;

@@ -187,7 +187,7 @@ MprisService::MprisService(PlayerController* youtube,
         });
     };
 
-    if (m_youtube) {
+    if (m_youtube != nullptr) {
         connect(m_youtube,
                 &PlayerController::isPlayingChanged,
                 this,
@@ -213,7 +213,7 @@ MprisService::MprisService(PlayerController* youtube,
         });
     }
 
-    if (m_audioAddict) {
+    if (m_audioAddict != nullptr) {
         connect(m_audioAddict,
                 &AudioAddictService::isPlayingChanged,
                 this,
@@ -243,7 +243,7 @@ MprisService::MprisService(PlayerController* youtube,
             });
     }
 
-    if (m_localAudio) {
+    if (m_localAudio != nullptr) {
         connect(m_localAudio,
                 &LocalAudioService::isPlayingChanged,
                 this,
@@ -306,11 +306,11 @@ void MprisService::registerOnSessionBus() {
 }
 
 MprisService::ActiveTarget MprisService::currentTarget() const {
-    const bool ytActive = m_youtube && m_youtube->isCasting()
+    const bool ytActive = (m_youtube != nullptr) && m_youtube->isCasting()
         && !m_youtube->videoId().isEmpty();
-    const bool aaActive = m_audioAddict
+    const bool aaActive = (m_audioAddict != nullptr)
         && !m_audioAddict->currentChannelKey().isEmpty();
-    const bool laActive = m_localAudio
+    const bool laActive = (m_localAudio != nullptr)
         && !m_localAudio->currentTrackPath().isEmpty();
     const bool ytPlaying = ytActive && m_youtube->isPlaying();
     const bool aaPlaying = aaActive && m_audioAddict->isPlaying();
@@ -340,7 +340,7 @@ MprisService::ActiveTarget MprisService::currentTarget() const {
 void MprisService::raiseWindow() {
     const auto windows = QGuiApplication::topLevelWindows();
     for (QWindow* w : windows) {
-        if (w && w->isVisible()) {
+        if ((w != nullptr) && w->isVisible()) {
             w->raise();
             w->requestActivate();
             break;

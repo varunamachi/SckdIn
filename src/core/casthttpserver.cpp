@@ -45,7 +45,7 @@ CastHttpServer::~CastHttpServer() {
 }
 
 bool CastHttpServer::ensureRunning() {
-    if (!m_server) {
+    if (m_server == nullptr) {
         m_server = new QTcpServer(this);
         connect(m_server,
                 &QTcpServer::newConnection,
@@ -67,7 +67,7 @@ bool CastHttpServer::ensureRunning() {
 }
 
 void CastHttpServer::stop() {
-    if (m_server) {
+    if (m_server != nullptr) {
         if (m_server->isListening()) {
             SCKD_LOG_INFO() << "[CastHttpServer] Stopped";
         }
@@ -76,7 +76,7 @@ void CastHttpServer::stop() {
 }
 
 quint16 CastHttpServer::serverPort() const {
-    return m_server ? m_server->serverPort() : 0;
+    return (m_server != nullptr) ? m_server->serverPort() : 0;
 }
 
 void CastHttpServer::setLocalMedia(const QString& token,
@@ -139,7 +139,7 @@ QString CastHttpServer::mimeTypeForFile(const QString& filePath) {
 }
 
 void CastHttpServer::onNewConnection() {
-    while (m_server && m_server->hasPendingConnections()) {
+    while ((m_server != nullptr) && m_server->hasPendingConnections()) {
         QTcpSocket* sock = m_server->nextPendingConnection();
         connect(sock, &QTcpSocket::readyRead, this, [this, sock]() {
             const QByteArray req = sock->readAll();
@@ -306,7 +306,7 @@ void CastHttpServer::serveFileAsync(QTcpSocket* sock,
 
 void CastHttpServer::serveProxy(QTcpSocket* sock,
                                 const QByteArray& rangeHeader) {
-    if (!m_nam) {
+    if (m_nam == nullptr) {
         sock->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: "
                     "0\r\nConnection: close\r\n\r\n");
         sock->disconnectFromHost();

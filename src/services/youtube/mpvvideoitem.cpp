@@ -32,7 +32,7 @@ namespace {
 void* getProcAddressMpv(void* ctx, const char* name) {
     Q_UNUSED(ctx);
     QOpenGLContext* glctx = QOpenGLContext::currentContext();
-    if (!glctx) {
+    if (glctx == nullptr) {
         return nullptr;
     }
     return reinterpret_cast<void*>(glctx->getProcAddress(QByteArray(name)));
@@ -56,7 +56,7 @@ public:
     }
 
     ~MpvRenderer() override {
-        if (m_item && m_item->renderContext()) {
+        if ((m_item != nullptr) && (m_item->renderContext() != nullptr)) {
             mpv_render_context_free(m_item->renderContext());
             m_item->setRenderContext(nullptr);
         }
@@ -64,7 +64,8 @@ public:
 
     QOpenGLFramebufferObject* createFramebufferObject(
         const QSize& size) override {
-        if (m_item && m_item->mpvHandle() && !m_item->renderContext()) {
+        if ((m_item != nullptr) && (m_item->mpvHandle() != nullptr)
+            && (m_item->renderContext() == nullptr)) {
             mpv_opengl_init_params glInit{getProcAddressMpv, nullptr};
             mpv_render_param params[] = {
                 {MPV_RENDER_PARAM_API_TYPE,
@@ -83,7 +84,7 @@ public:
     }
 
     void render() override {
-        if (!m_item || !m_item->renderContext()) {
+        if ((m_item == nullptr) || (m_item->renderContext() == nullptr)) {
             return;
         }
         mpv_render_context* ctx = m_item->renderContext();
@@ -179,7 +180,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
 #ifdef HAVE_LIBMPV
     std::setlocale(LC_NUMERIC, "C");
     m_mpv = mpv_create();
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         return;
     }
 
@@ -189,6 +190,12 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
     mpv_set_option_string(m_mpv, "framedrop", "vo");
     mpv_set_option_string(m_mpv, "video-sync", "audio");
+    // Lightweight rendering defaults to minimize GPU shader load
+    mpv_set_option_string(m_mpv, "scale", "bilinear");
+    mpv_set_option_string(m_mpv, "dscale", "bilinear");
+    mpv_set_option_string(m_mpv, "cscale", "bilinear");
+    mpv_set_option_string(m_mpv, "deband", "no");
+    mpv_set_option_string(m_mpv, "dither-depth", "no");
     mpv_set_option_string(m_mpv, "keep-open", "no");
     mpv_set_option_string(m_mpv, "cache", "yes");
     mpv_set_option_string(m_mpv, "cache-pause-initial", "yes");
@@ -230,17 +237,17 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
 }
 
 MpvVideoItem::~MpvVideoItem() {
-    if (m_formatsProc) {
+    if (m_formatsProc != nullptr) {
         m_formatsProc->kill();
         m_formatsProc->deleteLater();
         m_formatsProc = nullptr;
     }
 #ifdef HAVE_LIBMPV
-    if (m_mpvGl) {
+    if (m_mpvGl != nullptr) {
         mpv_render_context_free(m_mpvGl);
         m_mpvGl = nullptr;
     }
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
@@ -265,11 +272,19 @@ QQuickFramebufferObject::Renderer* MpvVideoItem::createRenderer() const {
 
 #ifdef HAVE_LIBMPV
 void MpvVideoItem::scheduleRender() {
+    if (!isVisible()) {
+        return;
+    }
+    QQuickWindow* win = window();
+    if (win == nullptr || !win->isVisible()
+        || win->windowState() == Qt::WindowMinimized) {
+        return;
+    }
     update();
 }
 
 void MpvVideoItem::setMpvProperty(const char* name, const QVariant& value) {
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         return;
     }
     if (value.typeId() == QMetaType::Bool) {
@@ -290,13 +305,13 @@ void MpvVideoItem::setMpvProperty(const char* name, const QVariant& value) {
 }
 
 void MpvVideoItem::handleMpvEvent(mpv_event* event) {
-    if (!event) {
+    if (event == nullptr) {
         return;
     }
     switch (event->event_id) {
     case MPV_EVENT_PROPERTY_CHANGE: {
         auto* prop = static_cast<mpv_event_property*>(event->data);
-        if (!prop || !prop->name) {
+        if ((prop == nullptr) || (prop->name == nullptr)) {
             break;
         }
         const QByteArray name(prop->name);
@@ -325,10 +340,12 @@ void MpvVideoItem::handleMpvEvent(mpv_event* event) {
         } else if (name == "track-list" && prop->format == MPV_FORMAT_NODE) {
             auto* node = static_cast<mpv_node*>(prop->data);
             QVariantList tracks;
-            if (node->format == MPV_FORMAT_NODE_ARRAY && node->u.list) {
+            if (node->format == MPV_FORMAT_NODE_ARRAY
+                && (node->u.list != nullptr)) {
                 for (int i = 0; i < node->u.list->num; ++i) {
                     const mpv_node& item = node->u.list->values[i];
-                    if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) {
+                    if (item.format != MPV_FORMAT_NODE_MAP
+                        || (item.u.list == nullptr)) {
                         continue;
                     }
                     QVariantMap tm;
@@ -353,11 +370,11 @@ void MpvVideoItem::handleMpvEvent(mpv_event* event) {
     }
     case MPV_EVENT_END_FILE: {
         auto* ef = static_cast<mpv_event_end_file*>(event->data);
-        if (ef && ef->reason == MPV_END_FILE_REASON_EOF) {
+        if ((ef != nullptr) && ef->reason == MPV_END_FILE_REASON_EOF) {
             m_isPlaying = false;
             emit isPlayingChanged(false);
             emit videoEnded();
-        } else if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
+        } else if ((ef != nullptr) && ef->reason == MPV_END_FILE_REASON_ERROR) {
             const QString errStr = QString::fromUtf8(
                 mpv_error_string(ef->error));
             emit errorOccurred(QStringLiteral("mpv error: %1 (if this is a "
@@ -406,12 +423,12 @@ void MpvVideoItem::applyTrackList(const QVariant& trackList) {
 
 void MpvVideoItem::onMpvEvents() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         return;
     }
-    while (m_mpv) {
+    while (m_mpv != nullptr) {
         mpv_event* event = mpv_wait_event(m_mpv, 0);
-        if (!event || event->event_id == MPV_EVENT_NONE) {
+        if ((event == nullptr) || event->event_id == MPV_EVENT_NONE) {
             break;
         }
         handleMpvEvent(event);
@@ -439,7 +456,7 @@ void MpvVideoItem::loadVideo(const QString& videoId,
 
     // Fetch real available video qualities asynchronously via yt-dlp -j
     const int reqId = ++m_formatsRequestId;
-    if (m_formatsProc) {
+    if (m_formatsProc != nullptr) {
         m_formatsProc->kill();
         m_formatsProc->deleteLater();
         m_formatsProc = nullptr;
@@ -547,7 +564,7 @@ void MpvVideoItem::loadVideo(const QString& videoId,
     }
 
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         emit errorOccurred(QStringLiteral("libmpv failed to initialize."));
         return;
     }
@@ -616,7 +633,7 @@ void MpvVideoItem::pause() {
 
 void MpvVideoItem::stop() {
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
@@ -630,7 +647,7 @@ void MpvVideoItem::stop() {
 
 void MpvVideoItem::seekTo(double seconds) {
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray pos = QString::number(qMax(0.0, seconds), 'f', 2)
                                    .toUtf8();
         const char* cmd[] = {"seek", pos.constData(), "absolute", nullptr};

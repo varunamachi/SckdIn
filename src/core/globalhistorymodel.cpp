@@ -201,7 +201,7 @@ QVariantMap GlobalHistoryFilterModel::get(int proxyRow) const {
 bool GlobalHistoryFilterModel::filterAcceptsRow(
     int sourceRow,
     const QModelIndex& sourceParent) const {
-    if (!sourceModel())
+    if (sourceModel() == nullptr)
         return false;
     const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
     if (m_serviceFilter != QLatin1String("all")) {

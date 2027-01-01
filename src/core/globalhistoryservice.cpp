@@ -21,7 +21,7 @@ void GlobalHistoryService::setDatabase(FollowedChannelsDb* db) {
 }
 
 void GlobalHistoryService::refresh() {
-    if (!m_db) {
+    if (m_db == nullptr) {
         m_items.clear();
     } else {
         m_items = m_db->loadGlobalHistory(30);
@@ -38,7 +38,7 @@ void GlobalHistoryService::record(const QString& serviceId,
                                   const QString& metaJson) {
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
-    if (!m_db || sid.isEmpty() || key.isEmpty()) {
+    if ((m_db == nullptr) || sid.isEmpty() || key.isEmpty()) {
         return;
     }
     m_db->recordGlobalHistory(
@@ -89,7 +89,7 @@ void GlobalHistoryService::record(const QString& serviceId,
 
 QVariantMap GlobalHistoryService::itemProgress(const QString& serviceId,
                                                const QString& itemKey) const {
-    if (!m_db)
+    if (m_db == nullptr)
         return {};
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
@@ -117,7 +117,7 @@ QVariantMap GlobalHistoryService::goBack() {
 
 void GlobalHistoryService::removeItem(const QString& serviceId,
                                       const QString& itemKey) {
-    if (!m_db)
+    if (m_db == nullptr)
         return;
     const QString sid = serviceId.trimmed();
     const QString key = itemKey.trimmed();
@@ -141,7 +141,7 @@ void GlobalHistoryService::removeItem(const QString& serviceId,
 }
 
 void GlobalHistoryService::clearAll() {
-    if (!m_db)
+    if (m_db == nullptr)
         return;
     m_db->clearGlobalHistory();
     m_model->clear();

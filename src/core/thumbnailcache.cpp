@@ -32,7 +32,7 @@ public:
         }
 
         QImage hit;
-        if (m_cache && m_cache->lookup(m_cacheKey, hit)) {
+        if ((m_cache != nullptr) && m_cache->lookup(m_cacheKey, hit)) {
             m_image = (m_requestedSize.isValid() && !m_requestedSize.isEmpty())
                 ? hit.scaled(m_requestedSize,
                              Qt::KeepAspectRatioByExpanding,

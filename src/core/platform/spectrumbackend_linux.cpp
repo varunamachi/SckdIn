@@ -109,7 +109,7 @@ public:
     void stop() override {
         m_callback = nullptr;
         m_pcmBuf.clear();
-        if (m_proc) {
+        if (m_proc != nullptr) {
             m_proc->disconnect();
             m_proc->kill();
             m_proc->waitForFinished(500);

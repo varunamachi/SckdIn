@@ -171,13 +171,14 @@ QString PlayerController::difmIconUrl() const {
 
 QString PlayerController::getConfigValue(const QString& key,
                                          const QString& defaultValue) const {
-    return m_followedDb ? m_followedDb->getConfigValue(key, defaultValue)
-                        : defaultValue;
+    return (m_followedDb != nullptr)
+        ? m_followedDb->getConfigValue(key, defaultValue)
+        : defaultValue;
 }
 
 void PlayerController::setConfigValue(const QString& key,
                                       const QString& value) {
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         m_followedDb->setConfigValue(key, value);
     }
 }
@@ -350,7 +351,7 @@ void PlayerController::saveServiceSettings() const {
     }
     services["youtube"] = m_youtubeEnabled;
     services["difm"] = m_difmEnabled;
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         m_followedDb->setConfigValue(
             QStringLiteral("enabled_services"),
             QString::fromUtf8(
@@ -378,8 +379,9 @@ void PlayerController::setServiceEnabled(const QString& serviceId,
 }
 
 QString PlayerController::databasePath() const {
-    return m_followedDb ? m_followedDb->databasePath()
-                        : FollowedChannelsDb::defaultDatabasePath();
+    return (m_followedDb != nullptr)
+        ? m_followedDb->databasePath()
+        : FollowedChannelsDb::defaultDatabasePath();
 }
 
 QString PlayerController::allLatestChannelId() const {
@@ -412,7 +414,8 @@ void PlayerController::setChannelVideoFilter(const QString& query) {
 }
 
 int PlayerController::historyVideosCount() const {
-    return m_followedDb ? m_followedDb->loadVideoHistory().size() : 0;
+    return (m_followedDb != nullptr) ? m_followedDb->loadVideoHistory().size()
+                                     : 0;
 }
 
 QStringList PlayerController::activeLogs() const {
@@ -479,7 +482,7 @@ void PlayerController::onDialCastRequest(const QVariantMap& params) {
         pairingCode = params.value("pairing_code").toString();
     }
     if (!pairingCode.isEmpty()) {
-        if (m_loungeService) {
+        if (m_loungeService != nullptr) {
             addLog(QString("Registering DIAL pairingCode via Lounge API: %1")
                        .arg(pairingCode));
             m_loungeService->registerPairingCode(pairingCode);
@@ -643,7 +646,7 @@ void PlayerController::loadVideo(const QString& videoId, double startTime) {
             }
         }
     }
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         m_followedDb->addVideoHistoryEntry(historyMeta);
         emit historyChanged();
         rebuildFilteredFollowedChannels();
@@ -874,7 +877,7 @@ void PlayerController::manualCast(const QString& inputStr) {
 }
 
 void PlayerController::refreshPairingCode() {
-    if (m_loungeService) {
+    if (m_loungeService != nullptr) {
         m_loungeService->refreshPairingCode();
     }
 }
@@ -944,7 +947,7 @@ void PlayerController::updatePlaybackState(bool isPlaying,
             m_localProgressTimeMap.insert(m_videoId, curTime);
             // Persist local video progress (throttled every 3s or on state
             // change; capped to last 1000 videos in DB)
-            if (m_followedDb
+            if ((m_followedDb != nullptr)
                 && (stateChanged || !m_localProgressSaveTimer.isValid()
                     || m_localProgressSaveTimer.elapsed() >= 3000)) {
                 m_localProgressSaveTimer.restart();
@@ -957,7 +960,7 @@ void PlayerController::updatePlaybackState(bool isPlaying,
 
 void PlayerController::reportLoungeState(bool force) {
     // Sync progress back to YouTube account only when logged in
-    if (!m_isSignedIn || !m_loungeService || !m_isCasting
+    if (!m_isSignedIn || (m_loungeService == nullptr) || !m_isCasting
         || m_videoId.isEmpty()) {
         return;
     }
@@ -1053,7 +1056,7 @@ void PlayerController::saveConfiguredDbPath(const QString& dbPath) const {
 
 QString PlayerController::changeDatabasePath(const QString& newPathOrUrl,
                                              bool moveExisting) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return QStringLiteral("Database is not initialized.");
     }
     QString path = newPathOrUrl.trimmed();
@@ -1091,7 +1094,7 @@ QString PlayerController::changeDatabasePath(const QString& newPathOrUrl,
 }
 
 QString PlayerController::setTestMode(bool enabled) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return QStringLiteral("Database is not initialized.");
     }
     if (enabled == m_isTestMode) {
@@ -1224,7 +1227,7 @@ QString PlayerController::exportConfigJson(const QString& filePathOrUrl) {
 QString PlayerController::exportConfigJsonSelected(
     const QString& filePathOrUrl,
     const QStringList& sections) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return QStringLiteral("Database is not initialized.");
     }
     QString path = filePathOrUrl.trimmed();
@@ -1256,7 +1259,7 @@ QString PlayerController::importConfigJson(const QString& filePathOrUrl) {
 QString PlayerController::importConfigJsonSelected(
     const QString& filePathOrUrl,
     const QStringList& sections) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return QStringLiteral("Database is not initialized.");
     }
     QString path = filePathOrUrl.trimmed();
@@ -1312,11 +1315,12 @@ bool PlayerController::isFavoriteVideo(const QString& videoId) const {
 }
 
 QVariantList PlayerController::favoriteVideos() const {
-    return m_followedDb ? m_followedDb->loadFavoriteVideos() : QVariantList{};
+    return (m_followedDb != nullptr) ? m_followedDb->loadFavoriteVideos()
+                                     : QVariantList{};
 }
 
 void PlayerController::toggleFavoriteVideo(const QVariantMap& video) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return;
     }
     const QString vid = video.value("videoId").toString().trimmed();
@@ -1377,7 +1381,7 @@ void PlayerController::toggleCurrentVideoFavorite() {
 
 void PlayerController::removeFavoriteVideo(const QString& videoId) {
     const QString vid = videoId.trimmed();
-    if (!m_followedDb || vid.isEmpty()) {
+    if ((m_followedDb == nullptr) || vid.isEmpty()) {
         return;
     }
     if (m_followedDb->removeFavoriteVideo(vid)) {
@@ -1402,7 +1406,7 @@ void PlayerController::removeFavoriteVideo(const QString& videoId) {
 
 void PlayerController::removeFromHistory(const QString& videoId) {
     const QString vid = videoId.trimmed();
-    if (!m_followedDb || vid.isEmpty()) {
+    if ((m_followedDb == nullptr) || vid.isEmpty()) {
         return;
     }
     if (m_followedDb->removeVideoHistoryEntry(vid)) {
@@ -1421,7 +1425,7 @@ void PlayerController::eraseVideoProgress(const QString& videoId) {
     if (vid.isEmpty()) {
         return;
     }
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         m_followedDb->deleteVideoProgress(vid);
     }
     m_localProgressMap.remove(vid);
@@ -1632,7 +1636,7 @@ QVariantList PlayerController::extractChaptersFromDescription(
 }
 
 double PlayerController::parseTimestamp(const QString& tsStr, bool* ok) {
-    if (ok)
+    if (ok != nullptr)
         *ok = false;
     const QStringList parts = tsStr.trimmed().split(':');
     if (parts.size() != 2 && parts.size() != 3) {
@@ -1647,7 +1651,7 @@ double PlayerController::parseTimestamp(const QString& tsStr, bool* ok) {
         }
         nums.append(v);
     }
-    if (ok)
+    if (ok != nullptr)
         *ok = true;
     if (nums.size() == 2) {
         return nums[0] * 60.0 + nums[1];

@@ -82,23 +82,23 @@ void DialServer::stop() {
     m_running = false;
     sendSsdpByeBye();
 
-    if (m_announceTimer) {
+    if (m_announceTimer != nullptr) {
         m_announceTimer->stop();
         m_announceTimer->deleteLater();
         m_announceTimer = nullptr;
     }
-    if (m_ssdpSocket) {
+    if (m_ssdpSocket != nullptr) {
         m_ssdpSocket->close();
         m_ssdpSocket->deleteLater();
         m_ssdpSocket = nullptr;
     }
-    if (m_httpServer) {
+    if (m_httpServer != nullptr) {
         m_httpServer->close();
         m_httpServer->deleteLater();
         m_httpServer = nullptr;
     }
     for (auto it = m_rxBuffers.begin(); it != m_rxBuffers.end(); ++it) {
-        if (it.key()) {
+        if (it.key() != nullptr) {
             it.key()->close();
             it.key()->deleteLater();
         }
@@ -176,7 +176,7 @@ void DialServer::initSsdp() {
 }
 
 void DialServer::onSsdpReadyRead() {
-    while (m_ssdpSocket && m_ssdpSocket->hasPendingDatagrams()) {
+    while ((m_ssdpSocket != nullptr) && m_ssdpSocket->hasPendingDatagrams()) {
         QByteArray datagram;
         datagram.resize(int(m_ssdpSocket->pendingDatagramSize()));
         QHostAddress sender;
@@ -199,7 +199,7 @@ void DialServer::onSsdpReadyRead() {
 
 void DialServer::respondToMsearch(const QHostAddress& sender,
                                   quint16 senderPort) {
-    if (!m_ssdpSocket) {
+    if (m_ssdpSocket == nullptr) {
         return;
     }
     const QString
@@ -227,7 +227,7 @@ void DialServer::respondToMsearch(const QHostAddress& sender,
 }
 
 void DialServer::sendSsdpAlive() {
-    if (!m_running || !m_ssdpSocket) {
+    if (!m_running || (m_ssdpSocket == nullptr)) {
         return;
     }
     const QString
@@ -258,7 +258,7 @@ void DialServer::sendSsdpAlive() {
 }
 
 void DialServer::sendSsdpByeBye() {
-    if (!m_ssdpSocket) {
+    if (m_ssdpSocket == nullptr) {
         return;
     }
     const QHostAddress mcast(SSDP_MULTICAST_ADDR);
@@ -279,7 +279,7 @@ void DialServer::sendSsdpByeBye() {
 }
 
 void DialServer::onNewTcpConnection() {
-    while (m_httpServer && m_httpServer->hasPendingConnections()) {
+    while ((m_httpServer != nullptr) && m_httpServer->hasPendingConnections()) {
         QTcpSocket* socket = m_httpServer->nextPendingConnection();
         m_rxBuffers.insert(socket, QByteArray());
         connect(
@@ -293,7 +293,7 @@ void DialServer::onNewTcpConnection() {
 
 void DialServer::onTcpDisconnected() {
     auto* socket = qobject_cast<QTcpSocket*>(sender());
-    if (!socket) {
+    if (socket == nullptr) {
         return;
     }
     m_rxBuffers.remove(socket);
@@ -302,7 +302,7 @@ void DialServer::onTcpDisconnected() {
 
 void DialServer::onTcpReadyRead() {
     auto* socket = qobject_cast<QTcpSocket*>(sender());
-    if (!socket) {
+    if (socket == nullptr) {
         return;
     }
     QByteArray& buf = m_rxBuffers[socket];

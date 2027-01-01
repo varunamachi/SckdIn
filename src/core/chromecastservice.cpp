@@ -151,7 +151,7 @@ ChromecastService::ChromecastService(QObject* parent)
 
 ChromecastService::~ChromecastService() {
     disconnectFromDevice();
-    if (m_httpServer) {
+    if (m_httpServer != nullptr) {
         m_httpServer->stop();
     }
 }
@@ -161,7 +161,7 @@ void ChromecastService::setExtraServices(PodcastService* pod,
     m_podcasts = pod;
     m_radio = radio;
 
-    if (m_podcasts) {
+    if (m_podcasts != nullptr) {
         connect(m_podcasts, &PodcastService::playbackStarted, this, [this]() {
             if (!m_connected || !m_podcasts)
                 return;
@@ -196,7 +196,7 @@ void ChromecastService::setExtraServices(PodcastService* pod,
         });
     }
 
-    if (m_radio) {
+    if (m_radio != nullptr) {
         connect(
             m_radio, &InternetRadioService::playbackStarted, this, [this]() {
                 if (!m_connected || !m_radio)
@@ -240,7 +240,7 @@ void ChromecastService::setServices(AudioAddictService* aa,
     m_localAudio = la;
     m_youtube = yt;
 
-    if (m_localAudio) {
+    if (m_localAudio != nullptr) {
         connect(
             m_localAudio, &LocalAudioService::playbackStarted, this, [this]() {
                 if (!m_connected)
@@ -273,7 +273,7 @@ void ChromecastService::setServices(AudioAddictService* aa,
             });
     }
 
-    if (m_audioAddict) {
+    if (m_audioAddict != nullptr) {
         auto castAaChannel = [this]() {
             if (!m_connected || !m_audioAddict)
                 return;
@@ -341,7 +341,7 @@ void ChromecastService::setServices(AudioAddictService* aa,
                 castAaChannel);
     }
 
-    if (m_youtube) {
+    if (m_youtube != nullptr) {
         connect(m_youtube,
                 &PlayerController::videoIdChanged,
                 this,
@@ -383,11 +383,11 @@ void ChromecastService::setEqualizerFilter(const QString& filterString) {
     if (m_equalizerFilter == next)
         return;
     m_equalizerFilter = next;
-    if (m_httpServer) {
+    if (m_httpServer != nullptr) {
         m_httpServer->setEqualizerFilter(next);
     }
     if (m_connected && m_pendingMedia.valid && !m_transportId.isEmpty()
-        && m_eqReloadTimer) {
+        && (m_eqReloadTimer != nullptr)) {
         m_eqReloadTimer->start();
     }
 }
@@ -547,7 +547,7 @@ void ChromecastService::upsertDevice(const QString& host,
 }
 
 void ChromecastService::discoverDevices() {
-    if (!m_mdnsSocket) {
+    if (m_mdnsSocket == nullptr) {
         m_mdnsSocket = new QUdpSocket(this);
         m_mdnsSocket->bind(QHostAddress::AnyIPv4,
                            0,
@@ -579,7 +579,7 @@ void ChromecastService::discoverDevices() {
 }
 
 void ChromecastService::onMdnsReadyRead() {
-    while (m_mdnsSocket && m_mdnsSocket->hasPendingDatagrams()) {
+    while ((m_mdnsSocket != nullptr) && m_mdnsSocket->hasPendingDatagrams()) {
         QByteArray pkt;
         pkt.resize(static_cast<int>(m_mdnsSocket->pendingDatagramSize()));
         QHostAddress sender;
@@ -690,7 +690,7 @@ QString ChromecastService::bestLocalIpForTarget(
 }
 
 bool ChromecastService::ensureHttpServer() {
-    return m_httpServer && m_httpServer->ensureRunning();
+    return (m_httpServer != nullptr) && m_httpServer->ensureRunning();
 }
 
 void ChromecastService::connectAndCastCurrent(const QString& host,
@@ -747,12 +747,12 @@ void ChromecastService::disconnectFromDevice() {
         SCKD_LOG_INFO() << "[Chromecast] Disconnecting from"
                         << m_connectedDeviceName;
     }
-    const bool resumeYt = m_castingYouTube && m_youtube
+    const bool resumeYt = m_castingYouTube && (m_youtube != nullptr)
         && m_youtube->isCasting();
     const double resumePos = m_currentTime;
     m_heartbeatTimer->stop();
     m_statusPollTimer->stop();
-    if (m_ssl) {
+    if (m_ssl != nullptr) {
         if (m_ssl->state() == QAbstractSocket::ConnectedState) {
             if (!m_transportId.isEmpty() && m_mediaSessionId > 0) {
                 sendCastMessage(m_transportId,
@@ -773,7 +773,7 @@ void ChromecastService::disconnectFromDevice() {
         m_ssl->deleteLater();
         m_ssl = nullptr;
     }
-    if (m_ytdlpProc) {
+    if (m_ytdlpProc != nullptr) {
         m_ytdlpProc->disconnect(this);
         m_ytdlpProc->kill();
         m_ytdlpProc->deleteLater();
@@ -786,7 +786,7 @@ void ChromecastService::disconnectFromDevice() {
     m_lastCastKey.clear();
     m_currentTime = 0.0;
     m_duration = 0.0;
-    if (m_httpServer)
+    if (m_httpServer != nullptr)
         m_httpServer->setProxyUpstream(QString(), QString(), QString());
     m_transportId.clear();
     m_mediaSessionId = 0;
@@ -797,7 +797,7 @@ void ChromecastService::disconnectFromDevice() {
 
     // Seamlessly continue YouTube playback locally with video when casting
     // stops
-    if (resumeYt && m_youtube) {
+    if (resumeYt && (m_youtube != nullptr)) {
         if (resumePos > 1.0) {
             m_youtube->seek(resumePos);
         }
@@ -833,7 +833,7 @@ void ChromecastService::onSslDisconnected() {
         return;
     m_heartbeatTimer->stop();
     m_statusPollTimer->stop();
-    if (m_ytdlpProc) {
+    if (m_ytdlpProc != nullptr) {
         m_ytdlpProc->disconnect(this);
         m_ytdlpProc->kill();
         m_ytdlpProc->deleteLater();
@@ -846,7 +846,7 @@ void ChromecastService::onSslDisconnected() {
     m_lastCastKey.clear();
     m_currentTime = 0.0;
     m_duration = 0.0;
-    if (m_httpServer)
+    if (m_httpServer != nullptr)
         m_httpServer->setProxyUpstream(QString(), QString(), QString());
     m_transportId.clear();
     m_mediaSessionId = 0;
@@ -856,7 +856,7 @@ void ChromecastService::onSslDisconnected() {
 }
 
 void ChromecastService::onHeartbeatTick() {
-    if (m_ssl && m_connected) {
+    if ((m_ssl != nullptr) && m_connected) {
         sendCastMessage(QString::fromLatin1(kReceiverId),
                         QString::fromLatin1(kNsHeartbeat),
                         QStringLiteral("{\"type\":\"PING\"}"));
@@ -866,14 +866,14 @@ void ChromecastService::onHeartbeatTick() {
 void ChromecastService::sendCastMessage(const QString& destinationId,
                                         const QString& ns,
                                         const QString& jsonPayload) {
-    if (!m_ssl || !m_connected)
+    if ((m_ssl == nullptr) || !m_connected)
         return;
     m_ssl->write(encodeCastMessage(
         QString::fromLatin1(kSenderId), destinationId, ns, jsonPayload));
 }
 
 void ChromecastService::onSslReadyRead() {
-    if (!m_ssl)
+    if (m_ssl == nullptr)
         return;
     m_recvBuf.append(m_ssl->readAll());
     while (m_recvBuf.size() >= 4) {
@@ -971,7 +971,7 @@ void ChromecastService::handleCastPacket(const QByteArray& packet) {
                                  .toDouble();
             }
             emit playbackStateChanged();
-            if (!m_castingYouTube && m_localAudio
+            if (!m_castingYouTube && (m_localAudio != nullptr)
                 && !m_localAudio->currentTrackPath().isEmpty()
                 && m_lastCastKey == m_localAudio->currentTrackPath()) {
                 m_localAudio->syncExternalPlaybackProgress(
@@ -1016,10 +1016,12 @@ void ChromecastService::handleCastPacket(const QByteArray& packet) {
 }
 
 bool ChromecastService::castCurrentMedia() {
-    if (m_youtube && m_youtube->isCasting() && !m_youtube->videoId().isEmpty()
+    if ((m_youtube != nullptr) && m_youtube->isCasting()
+        && !m_youtube->videoId().isEmpty()
         && (m_youtube->isPlaying()
-            || ((!m_localAudio || !m_localAudio->isPlaying())
-                && (!m_audioAddict || !m_audioAddict->isPlaying())))) {
+            || (((m_localAudio == nullptr) || !m_localAudio->isPlaying())
+                && ((m_audioAddict == nullptr)
+                    || !m_audioAddict->isPlaying())))) {
         const QString vid = m_youtube->videoId();
         m_lastCastKey = QStringLiteral("yt:") + vid;
         castYouTubeAudio(
@@ -1029,8 +1031,8 @@ bool ChromecastService::castCurrentMedia() {
         return true;
     }
 
-    if (m_localAudio && !m_localAudio->currentTrackPath().isEmpty()
-        && (m_localAudio->isPlaying() || !m_audioAddict
+    if ((m_localAudio != nullptr) && !m_localAudio->currentTrackPath().isEmpty()
+        && (m_localAudio->isPlaying() || (m_audioAddict == nullptr)
             || !m_audioAddict->isPlaying())) {
         m_castingYouTube = false;
         emit connectionChanged();
@@ -1052,7 +1054,8 @@ bool ChromecastService::castCurrentMedia() {
         return true;
     }
 
-    if (m_audioAddict && !m_audioAddict->currentChannelKey().isEmpty()) {
+    if ((m_audioAddict != nullptr)
+        && !m_audioAddict->currentChannelKey().isEmpty()) {
         m_castingYouTube = false;
         emit connectionChanged();
         const QString streamUrl = m_audioAddict->currentStreamUrl();
@@ -1082,7 +1085,7 @@ bool ChromecastService::castCurrentMedia() {
             return true;
         }
     }
-    if (m_podcasts && !m_podcasts->currentAudioUrl().isEmpty()
+    if ((m_podcasts != nullptr) && !m_podcasts->currentAudioUrl().isEmpty()
         && m_podcasts->isPlaying()) {
         m_castingYouTube = false;
         emit connectionChanged();
@@ -1112,7 +1115,7 @@ bool ChromecastService::castCurrentMedia() {
         }
     }
 
-    if (m_radio && !m_radio->currentStreamUrl().isEmpty()
+    if ((m_radio != nullptr) && !m_radio->currentStreamUrl().isEmpty()
         && m_radio->isPlaying()) {
         m_castingYouTube = false;
         emit connectionChanged();
@@ -1211,7 +1214,7 @@ void ChromecastService::castYouTubeAudio(const QString& videoId,
                                          const QString& title,
                                          const QString& thumbnailUrl) {
     const QString cleanId = videoId.trimmed();
-    if (!m_youtube || cleanId.isEmpty() || !ensureHttpServer()) {
+    if ((m_youtube == nullptr) || cleanId.isEmpty() || !ensureHttpServer()) {
         setStatus(QStringLiteral("Could not start YouTube audio proxy."));
         return;
     }
@@ -1222,7 +1225,7 @@ void ChromecastService::castYouTubeAudio(const QString& videoId,
         return;
     }
 
-    if (m_ytdlpProc) {
+    if (m_ytdlpProc != nullptr) {
         m_ytdlpProc->disconnect(this);
         m_ytdlpProc->kill();
         m_ytdlpProc->deleteLater();
@@ -1423,7 +1426,7 @@ void ChromecastService::sendLoadPendingMedia() {
                                                                            "dia"
                                                                            "/"))
         || m_pendingMedia.url.contains(QStringLiteral("/proxy/"));
-    const bool useFfmpegEq = isLocalOrProxy && m_httpServer
+    const bool useFfmpegEq = isLocalOrProxy && (m_httpServer != nullptr)
         && m_httpServer->isFfmpegEqActive();
 
     QString contentId = m_pendingMedia.url;
@@ -1490,7 +1493,7 @@ void ChromecastService::play() {
 void ChromecastService::pause() {
     if (!m_connected || m_transportId.isEmpty() || m_mediaSessionId <= 0)
         return;
-    if (!m_castingYouTube && m_localAudio
+    if (!m_castingYouTube && (m_localAudio != nullptr)
         && !m_localAudio->currentTrackPath().isEmpty()
         && m_lastCastKey == m_localAudio->currentTrackPath()) {
         m_localAudio->syncExternalPlaybackProgress(
@@ -1526,7 +1529,7 @@ void ChromecastService::seek(double seconds) {
     if (!m_connected || m_transportId.isEmpty() || m_mediaSessionId <= 0)
         return;
     m_currentTime = qMax(0.0, seconds);
-    if (!m_castingYouTube && m_localAudio
+    if (!m_castingYouTube && (m_localAudio != nullptr)
         && !m_localAudio->currentTrackPath().isEmpty()
         && m_lastCastKey == m_localAudio->currentTrackPath()) {
         m_localAudio->syncExternalPlaybackProgress(
@@ -1537,7 +1540,7 @@ void ChromecastService::seek(double seconds) {
     const bool isLocalOrProxy = m_pendingMedia.valid
         && (m_pendingMedia.url.contains(QStringLiteral("/media/"))
             || m_pendingMedia.url.contains(QStringLiteral("/proxy/")));
-    const bool useFfmpegEq = isLocalOrProxy && m_httpServer
+    const bool useFfmpegEq = isLocalOrProxy && (m_httpServer != nullptr)
         && m_httpServer->isFfmpegEqActive();
     if (useFfmpegEq && !m_pendingMedia.isLive) {
         m_pendingMedia.startTime = m_currentTime;

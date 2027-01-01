@@ -41,6 +41,7 @@ Item {
 
                 SequentialAnimation on scale {
                     loops: Animation.Infinite
+                    running: root.visible && root.Window.window !== null && root.Window.window.visibility !== Window.Minimized
                     NumberAnimation {
                         to: 1.32
                         duration: 1800

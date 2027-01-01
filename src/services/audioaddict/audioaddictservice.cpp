@@ -70,7 +70,7 @@ AudioAddictService::AudioAddictService(QObject* parent)
 #ifdef HAVE_LIBMPV
     std::setlocale(LC_NUMERIC, "C");
     m_mpv = mpv_create();
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_set_option_string(m_mpv, "terminal", "no");
         mpv_set_option_string(m_mpv, "msg-level", "all=warn");
         mpv_set_option_string(m_mpv, "vid", "no");
@@ -126,7 +126,7 @@ AudioAddictService::~AudioAddictService() {
     m_trackPollTimer->stop();
     m_progressTimer->stop();
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
@@ -135,12 +135,12 @@ AudioAddictService::~AudioAddictService() {
 
 void AudioAddictService::onMpvEvents() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         return;
     }
-    while (m_mpv) {
+    while (m_mpv != nullptr) {
         mpv_event* event = mpv_wait_event(m_mpv, 0);
-        if (!event || event->event_id == MPV_EVENT_NONE) {
+        if ((event == nullptr) || event->event_id == MPV_EVENT_NONE) {
             break;
         }
         handleMpvEvent(event);
@@ -150,12 +150,13 @@ void AudioAddictService::onMpvEvents() {
 
 #ifdef HAVE_LIBMPV
 void AudioAddictService::handleMpvEvent(mpv_event* event) {
-    if (!event) {
+    if (event == nullptr) {
         return;
     }
     if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
         auto* prop = static_cast<mpv_event_property*>(event->data);
-        if (!prop || !prop->name || prop->format != MPV_FORMAT_FLAG) {
+        if ((prop == nullptr) || (prop->name == nullptr)
+            || prop->format != MPV_FORMAT_FLAG) {
             return;
         }
         const QByteArray name(prop->name);
@@ -187,7 +188,7 @@ void AudioAddictService::handleMpvEvent(mpv_event* event) {
         }
     } else if (event->event_id == MPV_EVENT_END_FILE) {
         auto* ef = static_cast<mpv_event_end_file*>(event->data);
-        if (ef && ef->reason == MPV_END_FILE_REASON_ERROR) {
+        if ((ef != nullptr) && ef->reason == MPV_END_FILE_REASON_ERROR) {
             setError(QStringLiteral("Stream error: %1")
                          .arg(QString::fromUtf8(mpv_error_string(ef->error))));
         }
@@ -196,7 +197,7 @@ void AudioAddictService::handleMpvEvent(mpv_event* event) {
 
 void AudioAddictService::playStreamUrl(const QUrl& url) {
     m_currentStreamUrl = url.toString();
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         setError(QStringLiteral("libmpv failed to initialize for AudioAddict "
                                 "playback."));
         return;
@@ -233,7 +234,7 @@ void AudioAddictService::playStreamUrl(const QUrl& url) {
 }
 
 void AudioAddictService::stopMpv() {
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
@@ -342,29 +343,30 @@ void AudioAddictService::moveNetworkToIndex(const QString& networkKey,
     for (const auto& n : m_networks) {
         m_networkOrder.append(n.key);
     }
-    if (m_db)
+    if (m_db != nullptr)
         m_db->saveAaStationOrder(m_networkOrder);
     rebuildNetworksList();
 }
 
 QString AudioAddictService::activeNetworkName() const {
     const auto* n = findNetwork(m_activeNetworkKey);
-    return n ? n->name : QStringLiteral("DI.fm");
+    return (n != nullptr) ? n->name : QStringLiteral("DI.fm");
 }
 
 QString AudioAddictService::activeNetworkLogoUrl() const {
     const auto* n = findNetwork(m_activeNetworkKey);
-    return n ? resolveLogoUrl(n->logoRelPath) : QString();
+    return (n != nullptr) ? resolveLogoUrl(n->logoRelPath) : QString();
 }
 
 QString AudioAddictService::currentChannelNetworkName() const {
     const auto* n = findNetwork(m_currentChannelNetworkKey);
-    return n ? n->name : activeNetworkName();
+    return (n != nullptr) ? n->name : activeNetworkName();
 }
 
 QString AudioAddictService::currentChannelNetworkLogoUrl() const {
     const auto* n = findNetwork(m_currentChannelNetworkKey);
-    return n ? resolveLogoUrl(n->logoRelPath) : activeNetworkLogoUrl();
+    return (n != nullptr) ? resolveLogoUrl(n->logoRelPath)
+                          : activeNetworkLogoUrl();
 }
 
 QString AudioAddictService::scopedChannelKey(const QString& networkKey,
@@ -465,7 +467,7 @@ void AudioAddictService::loadSettings() {
     const QString net = m_getConfig(QStringLiteral("aa_active_network"),
                                     QStringLiteral("di"))
                             .trimmed();
-    if (findNetwork(net)) {
+    if (findNetwork(net) != nullptr) {
         m_activeNetworkKey = net;
     }
 }
@@ -486,7 +488,7 @@ void AudioAddictService::loadLocalState() {
     m_channelOrderByNetwork.clear();
     m_networkOrder.clear();
     m_selectedCategoryByNetwork.clear();
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     m_followedScopedKeys = m_db->loadAaFollowedChannels();
@@ -572,7 +574,7 @@ void AudioAddictService::toggleFollowScopedChannel(const QString& networkKey,
     const QString sk = scopedChannelKey(nk, channelId);
     if (m_followedScopedKeys.contains(sk)) {
         if (m_followedScopedKeys.remove(sk)) {
-            if (m_db)
+            if (m_db != nullptr)
                 m_db->setAaChannelFollowed(nk, channelId, false);
             emit favoritesChanged();
             rebuildCategories();
@@ -587,7 +589,7 @@ void AudioAddictService::toggleFollowScopedChannel(const QString& networkKey,
         return;
     }
     m_followedScopedKeys.insert(sk);
-    if (m_db)
+    if (m_db != nullptr)
         m_db->setAaChannelFollowed(nk, channelId, true);
     emit favoritesChanged();
     rebuildCategories();
@@ -601,7 +603,7 @@ void AudioAddictService::toggleFollowScopedChannel(const QString& networkKey,
 void AudioAddictService::unfollowChannel(int channelId) {
     const QString sk = scopedChannelKey(m_activeNetworkKey, channelId);
     if (m_followedScopedKeys.remove(sk)) {
-        if (m_db)
+        if (m_db != nullptr)
             m_db->setAaChannelFollowed(m_activeNetworkKey, channelId, false);
         emit favoritesChanged();
         rebuildCategories();
@@ -647,7 +649,7 @@ void AudioAddictService::fetchMissingFollowedNetworks() {
     }
     for (const QString& nk : neededNetworks) {
         const auto* net = findNetwork(nk);
-        if (!net)
+        if (net == nullptr)
             continue;
         const QString netKey = net->key;
         const QString shortName = net->shortName;
@@ -714,7 +716,7 @@ void AudioAddictService::fetchMissingFollowedNetworks() {
 
 void AudioAddictService::selectNetwork(const QString& networkKey) {
     const auto* n = findNetwork(networkKey);
-    if (!n)
+    if (n == nullptr)
         return;
     if (m_activeNetworkKey == n->key) {
         if (!m_listenKey.isEmpty()) {
@@ -838,7 +840,7 @@ void AudioAddictService::selectCategory(const QString& categoryId) {
     m_viewMode = targetMode;
     m_selectedCategoryId = cid;
     m_selectedCategoryByNetwork.insert(m_activeNetworkKey, cid);
-    if (m_db)
+    if (m_db != nullptr)
         m_db->saveAaSelectedCategory(m_activeNetworkKey, cid);
     if (targetMode == QLatin1String("favorites")) {
         fetchMissingFollowedNetworks();
@@ -1067,7 +1069,7 @@ void AudioAddictService::moveChannelToFilteredIndex(const QString& channelKey,
             newOrder.append(k);
     }
     m_channelOrderByNetwork.insert(m_activeNetworkKey, newOrder);
-    if (m_db)
+    if (m_db != nullptr)
         m_db->saveAaChannelOrder(m_activeNetworkKey, newOrder);
     applyFilter();
 }
@@ -1082,7 +1084,7 @@ void AudioAddictService::refreshChannels() {
         return;
     }
     const auto* net = findNetwork(m_activeNetworkKey);
-    if (!net)
+    if (net == nullptr)
         return;
 
     const QString netKey = net->key;
@@ -1318,13 +1320,13 @@ void AudioAddictService::likeCurrentTrack() {
         return;
     }
     m_dislikedTrackKeys.remove(key);
-    if (m_db)
+    if (m_db != nullptr)
         m_db->setAaTrackDisliked(key, false);
 
     for (int i = 0; i < m_likedTracks.size(); ++i) {
         if (m_likedTracks[i].toMap().value("trackKey").toString() == key) {
             m_likedTracks.removeAt(i);
-            if (m_db)
+            if (m_db != nullptr)
                 m_db->removeAaLikedTrack(key);
             emit likedTracksChanged();
             rebuildCategories();
@@ -1348,7 +1350,7 @@ void AudioAddictService::likeCurrentTrack() {
         {"likedAt", QDateTime::currentSecsSinceEpoch()},
     };
     m_likedTracks.prepend(track);
-    if (m_db)
+    if (m_db != nullptr)
         m_db->upsertAaLikedTrack(track);
     emit likedTracksChanged();
     rebuildCategories();
@@ -1364,17 +1366,17 @@ void AudioAddictService::dislikeCurrentTrack() {
     for (int i = m_likedTracks.size() - 1; i >= 0; --i) {
         if (m_likedTracks[i].toMap().value("trackKey").toString() == key) {
             m_likedTracks.removeAt(i);
-            if (m_db)
+            if (m_db != nullptr)
                 m_db->removeAaLikedTrack(key);
         }
     }
     if (m_dislikedTrackKeys.contains(key)) {
         m_dislikedTrackKeys.remove(key);
-        if (m_db)
+        if (m_db != nullptr)
             m_db->setAaTrackDisliked(key, false);
     } else {
         m_dislikedTrackKeys.insert(key);
-        if (m_db)
+        if (m_db != nullptr)
             m_db->setAaTrackDisliked(key, true);
         emit logMessage(QString("Disliked track locally: %1 - %2")
                             .arg(m_currentTrackArtist, m_currentTrackTitle));
@@ -1387,7 +1389,7 @@ void AudioAddictService::removeLikedTrack(const QString& trackKey) {
     for (int i = m_likedTracks.size() - 1; i >= 0; --i) {
         if (m_likedTracks[i].toMap().value("trackKey").toString() == trackKey) {
             m_likedTracks.removeAt(i);
-            if (m_db)
+            if (m_db != nullptr)
                 m_db->removeAaLikedTrack(trackKey);
             emit likedTracksChanged();
             rebuildCategories();
@@ -1399,7 +1401,7 @@ void AudioAddictService::removeLikedTrack(const QString& trackKey) {
 void AudioAddictService::resolveAndPlayStream(const QString& networkKey,
                                               const QString& channelKey) {
     const auto* net = findNetwork(networkKey);
-    if (!net)
+    if (net == nullptr)
         return;
 
     QString baseUrl = net->listenUrl;
@@ -1515,7 +1517,7 @@ void AudioAddictService::fetchCurrentTrack() {
         return;
     }
     const auto* net = findNetwork(m_currentChannelNetworkKey);
-    if (!net)
+    if (net == nullptr)
         return;
 
     const int cid = m_currentChannelId;
@@ -1630,7 +1632,7 @@ void AudioAddictService::setVolume(int vol) {
     if (m_volume != clamped) {
         m_volume = clamped;
 #ifdef HAVE_LIBMPV
-        if (m_mpv) {
+        if (m_mpv != nullptr) {
             double d = static_cast<double>(m_volume);
             mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &d);
         }
@@ -1642,7 +1644,7 @@ void AudioAddictService::setVolume(int vol) {
 void AudioAddictService::setAudioFilter(const QString& af) {
     m_audioFilter = af;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray utf8 = m_audioFilter.toUtf8();
         const char* str = utf8.constData();
         mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &str);

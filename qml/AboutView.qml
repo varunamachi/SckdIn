@@ -8,7 +8,7 @@ Rectangle {
     radius: 12
     clip: true
 
-    readonly property bool animating: visible
+    readonly property bool animating: visible && Window.window !== null && Window.window.visibility !== Window.Minimized
 
     // Subtle deep-space ambient glow
     Rectangle {

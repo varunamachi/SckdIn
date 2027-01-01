@@ -33,7 +33,7 @@ public:
         return m_filteredModel;
     }
     int count() const {
-        return m_model ? m_model->rowCount() : m_items.size();
+        return (m_model != nullptr) ? m_model->rowCount() : m_items.size();
     }
     bool canGoBack() const {
         return m_backStack.size() >= 2;

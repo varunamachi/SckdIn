@@ -25,13 +25,13 @@ InternetRadioService::InternetRadioService(QObject* parent)
 }
 
 InternetRadioService::~InternetRadioService() {
-    if (m_metaTimer) {
+    if (m_metaTimer != nullptr) {
         m_metaTimer->stop();
     }
     delete m_db;
     m_db = nullptr;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
@@ -41,7 +41,7 @@ InternetRadioService::~InternetRadioService() {
 void InternetRadioService::initMpv() {
 #ifdef HAVE_LIBMPV
     m_mpv = mpv_create();
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         SCKD_LOG_ERROR() << "[SomaFM] Failed to create libmpv handle";
         return;
     }
@@ -61,7 +61,7 @@ void InternetRadioService::initMpv() {
 }
 
 void InternetRadioService::openDatabase(const QString& dbPath) {
-    if (!m_db) {
+    if (m_db == nullptr) {
         m_db = new RadioDb();
     }
     m_db->open(dbPath);
@@ -69,7 +69,7 @@ void InternetRadioService::openDatabase(const QString& dbPath) {
 }
 
 void InternetRadioService::reloadFavoritesFromDb() {
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     m_favorites = m_db->loadFavorites();
@@ -127,7 +127,7 @@ void InternetRadioService::setShowFavoritesOnly(bool favOnly) {
 }
 
 void InternetRadioService::loadSomaFmChannels() {
-    if (!m_nam) {
+    if (m_nam == nullptr) {
         return;
     }
     setLoading(true);
@@ -156,7 +156,7 @@ void InternetRadioService::loadSomaFmChannels() {
 }
 
 void InternetRadioService::toggleFavorite(const QVariantMap& station) {
-    if (!m_db) {
+    if (m_db == nullptr) {
         return;
     }
     const bool currentlyFav = station.value(QStringLiteral("isFavorite"))
@@ -172,7 +172,7 @@ void InternetRadioService::playStation(const QVariantMap& station) {
         return;
     }
 #ifdef HAVE_LIBMPV
-    if (!m_mpv) {
+    if (m_mpv == nullptr) {
         setError(QStringLiteral("libmpv is unavailable."));
         return;
     }
@@ -214,7 +214,7 @@ void InternetRadioService::setVolume(int vol) {
     }
     m_volume = clamped;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         double v = clamped;
         mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &v);
     }
@@ -225,7 +225,7 @@ void InternetRadioService::setVolume(int vol) {
 
 void InternetRadioService::togglePlayback() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv || m_currentStationId.isEmpty()) {
+    if ((m_mpv == nullptr) || m_currentStationId.isEmpty()) {
         return;
     }
     int pauseFlag = m_isPlaying ? 1 : 0;
@@ -250,7 +250,7 @@ void InternetRadioService::pausePlayback() {
 
 void InternetRadioService::stopPlayback() {
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const char* cmd[] = {"stop", nullptr};
         mpv_command_async(m_mpv, 0, cmd);
     }
@@ -264,7 +264,7 @@ void InternetRadioService::stopPlayback() {
 void InternetRadioService::setAudioFilter(const QString& af) {
     m_audioFilter = af;
 #ifdef HAVE_LIBMPV
-    if (m_mpv) {
+    if (m_mpv != nullptr) {
         const QByteArray utf8 = af.toUtf8();
         const char* ptr = utf8.constData();
         mpv_set_property_async(m_mpv, 0, "af", MPV_FORMAT_STRING, &ptr);
@@ -274,13 +274,13 @@ void InternetRadioService::setAudioFilter(const QString& af) {
 
 void InternetRadioService::pollMetadata() {
 #ifdef HAVE_LIBMPV
-    if (!m_mpv || !m_isPlaying) {
+    if ((m_mpv == nullptr) || !m_isPlaying) {
         return;
     }
     char* titlePtr = nullptr;
     if (mpv_get_property(m_mpv, "media-title", MPV_FORMAT_STRING, &titlePtr)
             >= 0
-        && titlePtr) {
+        && (titlePtr != nullptr)) {
         const QString t = QString::fromUtf8(titlePtr).trimmed();
         mpv_free(titlePtr);
         if (!t.isEmpty() && t != m_currentTrackTitle) {

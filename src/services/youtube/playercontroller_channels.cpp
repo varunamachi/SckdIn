@@ -39,30 +39,32 @@ QString PlayerController::loadLastChannelId() const {
 }
 
 void PlayerController::saveLastChannelId(const QString& channelId) const {
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         m_followedDb->setConfigValue(QStringLiteral("last_channel_id"),
                                      channelId);
     }
 }
 
 void PlayerController::reloadFollowedFromDb(bool autoSelectIfEmpty) {
-    m_allFollowedChannels = m_followedDb ? m_followedDb->loadChannels()
-                                         : QVariantList{};
-    m_localProgressMap = m_followedDb ? m_followedDb->loadAllVideoProgress()
-                                      : QHash<QString, int>{};
-    m_localProgressTimeMap = m_followedDb
+    m_allFollowedChannels = (m_followedDb != nullptr)
+        ? m_followedDb->loadChannels()
+        : QVariantList{};
+    m_localProgressMap = (m_followedDb != nullptr)
+        ? m_followedDb->loadAllVideoProgress()
+        : QHash<QString, int>{};
+    m_localProgressTimeMap = (m_followedDb != nullptr)
         ? m_followedDb->loadAllVideoProgressTimes()
         : QHash<QString, double>{};
     m_favoriteVideoIds.clear();
-    if (m_followedDb) {
+    if (m_followedDb != nullptr) {
         const QVariantList favs = m_followedDb->loadFavoriteVideos();
         for (const QVariant& v : favs) {
             m_favoriteVideoIds.insert(v.toMap().value("videoId").toString());
         }
     }
     emit favoritesChanged();
-    const QStringList tags = m_followedDb ? m_followedDb->allTags()
-                                          : QStringList{};
+    const QStringList tags = (m_followedDb != nullptr) ? m_followedDb->allTags()
+                                                       : QStringList{};
     if (tags != m_allTags) {
         m_allTags = tags;
         emit allTagsChanged();
@@ -221,7 +223,7 @@ void PlayerController::setSelectedTag(const QString& tag) {
 void PlayerController::moveFollowedChannel(const QString& channelId,
                                            int toRealIndex) {
     if (channelId.isEmpty() || channelId == allLatestChannelId()
-        || !m_followedDb) {
+        || (m_followedDb == nullptr)) {
         return;
     }
     int fromIdx = -1;
@@ -260,7 +262,7 @@ void PlayerController::moveFollowedChannelToFilteredIndex(
     int targetFilteredIndex) {
     if (channelId.isEmpty() || channelId == allLatestChannelId()
         || channelId == favoritesChannelId() || channelId == historyChannelId()
-        || !m_followedDb) {
+        || (m_followedDb == nullptr)) {
         return;
     }
     int firstReal = 0;
@@ -333,7 +335,7 @@ void PlayerController::moveFollowedChannelByOffset(const QString& channelId,
 
 void PlayerController::addChannelTag(const QString& channelId,
                                      const QString& tag) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()) {
         return;
     }
@@ -343,7 +345,7 @@ void PlayerController::addChannelTag(const QString& channelId,
 
 void PlayerController::removeChannelTag(const QString& channelId,
                                         const QString& tag) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()) {
         return;
     }
@@ -353,7 +355,7 @@ void PlayerController::removeChannelTag(const QString& channelId,
 
 void PlayerController::setChannelTags(const QString& channelId,
                                       const QStringList& tags) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()) {
         return;
     }
@@ -363,7 +365,7 @@ void PlayerController::setChannelTags(const QString& channelId,
 
 void PlayerController::setChannelExcludeFromLatest(const QString& channelId,
                                                    bool excluded) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()) {
         return;
     }
@@ -382,7 +384,7 @@ void PlayerController::setChannelExcludeFromLatest(const QString& channelId,
 
 void PlayerController::setChannelHighVolume(const QString& channelId,
                                             bool highVolume) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()
         || channelId == highVolumeChannelId()) {
         return;
@@ -410,7 +412,7 @@ bool PlayerController::isChannelFollowed(const QString& channelId) const {
 }
 
 QStringList PlayerController::tagsForChannel(const QString& channelId) const {
-    if (!m_followedDb || channelId.isEmpty()) {
+    if ((m_followedDb == nullptr) || channelId.isEmpty()) {
         return {};
     }
     return m_followedDb->channelTags(channelId);
@@ -426,7 +428,7 @@ void PlayerController::clearChannelSearch() {
 }
 
 void PlayerController::clearVideoSearch() {
-    if (m_videoSearchProc) {
+    if (m_videoSearchProc != nullptr) {
         QProcess* old = m_videoSearchProc;
         m_videoSearchProc = nullptr;
         old->disconnect(this);
@@ -453,7 +455,7 @@ void PlayerController::searchVideos(const QString& query) {
         return;
     }
 
-    if (m_videoSearchProc) {
+    if (m_videoSearchProc != nullptr) {
         QProcess* old = m_videoSearchProc;
         m_videoSearchProc = nullptr;
         old->disconnect(this);
@@ -745,7 +747,7 @@ void PlayerController::followChannel(const QVariantMap& channel) {
 
 void PlayerController::fetchChannelThumbnail(const QString& channelId) {
     const QString cid = channelId.trimmed();
-    if (!m_followedDb || !m_nam || cid.isEmpty()) {
+    if ((m_followedDb == nullptr) || (m_nam == nullptr) || cid.isEmpty()) {
         return;
     }
 
@@ -848,7 +850,7 @@ void PlayerController::fetchChannelThumbnail(const QString& channelId) {
 
 void PlayerController::followChannelWithTags(const QVariantMap& channel,
                                              const QStringList& tags) {
-    if (!m_followedDb) {
+    if (m_followedDb == nullptr) {
         return;
     }
     const QString cid = channel.value("id").toString().trimmed();
@@ -904,7 +906,7 @@ void PlayerController::followChannelWithTags(const QVariantMap& channel,
 }
 
 void PlayerController::unfollowChannel(const QString& channelId) {
-    if (!m_followedDb || channelId.isEmpty()
+    if ((m_followedDb == nullptr) || channelId.isEmpty()
         || channelId == allLatestChannelId()) {
         return;
     }
@@ -944,7 +946,7 @@ void PlayerController::mergeAndFinalizeAccountSubscriptions(
     // One-way merge: add NEW account subscriptions to local DB, NEVER remove
     // unsubscribed local FCs, and NEVER sync local FCs back to YouTube
     // subscriptions.
-    const int added = m_followedDb
+    const int added = (m_followedDb != nullptr)
         ? m_followedDb->mergeAccountSubscriptions(channels)
         : 0;
     addLog(QString("Fetched %1 account subscriptions (%2); added %3 new to "
@@ -1246,7 +1248,7 @@ void PlayerController::syncVideoProgressFromAccount(const QString& videoId) {
     // Fetch live account watch progress from the signed-in watch page
     // (required for Latest Videos, High Volume, Favourites, and History views
     // where RSS/local DB entries do not include account progress).
-    if (!m_nam) {
+    if (m_nam == nullptr) {
         emit toastRequested(QStringLiteral("Network unavailable for progress "
                                            "sync."),
                             true);
@@ -2350,7 +2352,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
 }
 
 void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
-    if (!m_nam || videoIds.isEmpty()) {
+    if ((m_nam == nullptr) || videoIds.isEmpty()) {
         return;
     }
     auto queue = std::make_shared<QStringList>(videoIds);
@@ -2648,14 +2650,16 @@ void PlayerController::selectChannel(const QString& channelId) {
         return;
     }
     if (channelId == favoritesChannelId()) {
-        applyChannelVideos(m_followedDb ? m_followedDb->loadFavoriteVideos()
-                                        : QVariantList{},
+        applyChannelVideos((m_followedDb != nullptr)
+                               ? m_followedDb->loadFavoriteVideos()
+                               : QVariantList{},
                            true);
         return;
     }
     if (channelId == historyChannelId()) {
-        applyChannelVideos(m_followedDb ? m_followedDb->loadVideoHistory()
-                                        : QVariantList{},
+        applyChannelVideos((m_followedDb != nullptr)
+                               ? m_followedDb->loadVideoHistory()
+                               : QVariantList{},
                            true);
         return;
     }

@@ -256,7 +256,7 @@ void PlayerController::startBrowserCookiePolling() {
     if (m_isSignedIn) {
         return;
     }
-    if (!m_browserLoginPollTimer) {
+    if (m_browserLoginPollTimer == nullptr) {
         m_browserLoginPollTimer = new QTimer(this);
         m_browserLoginPollTimer->setInterval(5000);
         connect(m_browserLoginPollTimer,
@@ -270,10 +270,10 @@ void PlayerController::startBrowserCookiePolling() {
 }
 
 void PlayerController::stopBrowserCookiePolling() {
-    if (m_browserLoginPollTimer) {
+    if (m_browserLoginPollTimer != nullptr) {
         m_browserLoginPollTimer->stop();
     }
-    if (m_cookieImportProc) {
+    if (m_cookieImportProc != nullptr) {
         m_cookieImportProc->kill();
         m_cookieImportProc->deleteLater();
         m_cookieImportProc = nullptr;
@@ -285,7 +285,7 @@ void PlayerController::pollBrowserCookiesStep() {
         stopBrowserCookiePolling();
         return;
     }
-    if (m_cookieImportProc) {
+    if (m_cookieImportProc != nullptr) {
         return; // previous attempt still running
     }
     if (++m_browserLoginPollAttempts > 24) { // ~2 minutes max

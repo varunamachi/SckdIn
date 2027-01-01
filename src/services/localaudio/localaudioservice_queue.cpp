@@ -50,7 +50,7 @@ void LocalAudioService::setViewMode(const QString& mode) {
 
 void LocalAudioService::reloadPlaylists() {
     m_playlists.clear();
-    if (m_db) {
+    if (m_db != nullptr) {
         // Ensure special "Favourites" playlist exists
         m_db->createLocalAudioPlaylist(QStringLiteral("Favourites"));
         m_playlists = m_db->loadLocalAudioPlaylists();
@@ -68,7 +68,7 @@ void LocalAudioService::selectPlaylist(int playlistId) {
     m_selectedPlaylistId = playlistId;
     if (playlistId > 0) {
         m_viewMode = QStringLiteral("playlist");
-        if (m_db) {
+        if (m_db != nullptr) {
             m_activePlaylistPaths = m_db->loadLocalAudioPlaylistPaths(
                 playlistId);
         }
@@ -83,7 +83,7 @@ void LocalAudioService::selectPlaylist(int playlistId) {
 }
 
 int LocalAudioService::createPlaylist(const QString& name) {
-    if (!m_db)
+    if (m_db == nullptr)
         return -1;
     const int id = m_db->createLocalAudioPlaylist(name);
     reloadPlaylists();
@@ -91,7 +91,7 @@ int LocalAudioService::createPlaylist(const QString& name) {
 }
 
 void LocalAudioService::renamePlaylist(int playlistId, const QString& newName) {
-    if (!m_db)
+    if (m_db == nullptr)
         return;
     if (m_db->renameLocalAudioPlaylist(playlistId, newName)) {
         reloadPlaylists();
@@ -99,7 +99,7 @@ void LocalAudioService::renamePlaylist(int playlistId, const QString& newName) {
 }
 
 void LocalAudioService::deletePlaylist(int playlistId) {
-    if (!m_db)
+    if (m_db == nullptr)
         return;
     if (m_db->deleteLocalAudioPlaylist(playlistId)) {
         if (m_selectedPlaylistId == playlistId) {
@@ -116,7 +116,7 @@ void LocalAudioService::deletePlaylist(int playlistId) {
 
 void LocalAudioService::addTrackToPlaylist(int playlistId,
                                            const QString& filePath) {
-    if (!m_db || playlistId <= 0 || filePath.trimmed().isEmpty())
+    if ((m_db == nullptr) || playlistId <= 0 || filePath.trimmed().isEmpty())
         return;
     m_db->addLocalAudioPlaylistItem(playlistId, filePath);
     reloadPlaylists();
@@ -128,7 +128,7 @@ void LocalAudioService::addTrackToPlaylist(int playlistId,
 void LocalAudioService::addAlbumToPlaylist(int playlistId,
                                            const QString& artist,
                                            const QString& album) {
-    if (!m_db || playlistId <= 0)
+    if ((m_db == nullptr) || playlistId <= 0)
         return;
     const QVariantList matches = tracksMatchingAlbum(artist, album);
     for (const QVariant& v : matches) {
@@ -149,7 +149,7 @@ void LocalAudioService::addAlbumToPlaylist(int playlistId,
 
 void LocalAudioService::addArtistToPlaylist(int playlistId,
                                             const QString& artist) {
-    if (!m_db || playlistId <= 0)
+    if ((m_db == nullptr) || playlistId <= 0)
         return;
     const QVariantList matches = tracksMatchingArtist(artist);
     for (const QVariant& v : matches) {
@@ -170,7 +170,7 @@ void LocalAudioService::addArtistToPlaylist(int playlistId,
 
 void LocalAudioService::removeTrackFromPlaylist(int playlistId,
                                                 const QString& filePath) {
-    if (!m_db || playlistId <= 0)
+    if ((m_db == nullptr) || playlistId <= 0)
         return;
     m_db->removeLocalAudioPlaylistItem(playlistId, filePath);
     reloadPlaylists();
@@ -182,7 +182,7 @@ void LocalAudioService::removeTrackFromPlaylist(int playlistId,
 void LocalAudioService::reloadPlayQueue() {
     m_playQueuePaths.clear();
     m_playQueue.clear();
-    if (m_db) {
+    if (m_db != nullptr) {
         const QStringList raw = m_db->loadLocalAudioPlayQueue();
         for (const QString& fp : raw) {
             if (!QFile::exists(fp))
@@ -260,17 +260,17 @@ void LocalAudioService::reloadPlayQueue() {
             emit playbackProgressChanged();
         }
     }
-    if (m_queueModel) {
+    if (m_queueModel != nullptr) {
         m_queueModel->setTracksFromVariantList(m_playQueue, m_favTrackPaths);
     }
     emit playQueueChanged();
 }
 
 void LocalAudioService::persistPlayQueue() const {
-    if (m_queueModel) {
+    if (m_queueModel != nullptr) {
         m_queueModel->setTracksFromVariantList(m_playQueue, m_favTrackPaths);
     }
-    if (m_db) {
+    if (m_db != nullptr) {
         m_db->saveLocalAudioPlayQueue(m_playQueuePaths);
     }
     if (m_setConfig) {
@@ -574,7 +574,7 @@ void LocalAudioService::enqueueArtist(const QString& artist) {
 }
 
 void LocalAudioService::enqueuePlaylist(int playlistId) {
-    if (!m_db || playlistId <= 0)
+    if ((m_db == nullptr) || playlistId <= 0)
         return;
     int added = 0;
     for (const QString& fp : m_db->loadLocalAudioPlaylistPaths(playlistId)) {
@@ -653,7 +653,7 @@ void LocalAudioService::reloadFavorites() {
     m_favoriteArtists.clear();
     m_favoriteAlbums.clear();
     m_favoriteTracks.clear();
-    if (m_db) {
+    if (m_db != nullptr) {
         for (const QVariant& v : m_db->loadLocalAudioFavorites()) {
             const QVariantMap fm = v.toMap();
             const QString type = fm.value(QStringLiteral("itemType"))
@@ -688,7 +688,8 @@ void LocalAudioService::reloadFavorites() {
 
 void LocalAudioService::toggleFavoriteArtist(const QString& artist) {
     const QString clean = artist.trimmed();
-    if (!m_db || clean.isEmpty() || clean == QLatin1String(kAllPseudo))
+    if ((m_db == nullptr) || clean.isEmpty()
+        || clean == QLatin1String(kAllPseudo))
         return;
     const bool next = !m_favArtistKeys.contains(clean);
     m_db->setLocalAudioFavorite(
@@ -700,7 +701,7 @@ void LocalAudioService::toggleFavoriteAlbum(const QString& artist,
                                             const QString& album) {
     const QString a = artist.trimmed();
     const QString alb = album.trimmed();
-    if (!m_db || alb.isEmpty() || alb == QLatin1String(kAllPseudo))
+    if ((m_db == nullptr) || alb.isEmpty() || alb == QLatin1String(kAllPseudo))
         return;
     const QString key = albumFavKey(a, alb);
     const bool next = !m_favAlbumKeys.contains(key);
@@ -711,7 +712,7 @@ void LocalAudioService::toggleFavoriteAlbum(const QString& artist,
 
 void LocalAudioService::toggleFavoriteTrack(const QString& filePath) {
     const QString fp = filePath.trimmed();
-    if (!m_db || fp.isEmpty())
+    if ((m_db == nullptr) || fp.isEmpty())
         return;
     const bool next = !m_favTrackPaths.contains(fp);
     const QVariantMap t = trackByPath(fp);
@@ -736,9 +737,9 @@ void LocalAudioService::toggleFavoriteTrack(const QString& filePath) {
             rebuildTracks();
         }
     }
-    if (m_trackModel)
+    if (m_trackModel != nullptr)
         m_trackModel->updateFavorite(fp, next);
-    if (m_queueModel)
+    if (m_queueModel != nullptr)
         m_queueModel->updateFavorite(fp, next);
     reloadFavorites();
 }
