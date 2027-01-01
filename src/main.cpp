@@ -9,6 +9,7 @@
 #include "core/powerinhibitor.h"
 #include "core/resourcemonitor.h"
 #include "core/serviceregistry.h"
+#include "core/spectrummonitor.h"
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
 #include "services/localaudio/localaudioservice.h"
@@ -649,6 +650,9 @@ int main(int argc, char* argv[]) {
     ResourceMonitor resourceMonitor;
     resourceMonitor.setConfigStore(configGetter, configSetter);
 
+    SpectrumMonitor spectrumMonitor;
+    spectrumMonitor.setConfigStore(configGetter, configSetter);
+
     ThumbnailCache thumbnailCache;
     serviceRegistry.registerDiagnosticSection(
         QStringLiteral("subsystem:thumbcache"),
@@ -675,7 +679,7 @@ int main(int argc, char* argv[]) {
         QStringLiteral("subsystem:platform_backends"),
         QStringLiteral("Platform Backends"),
         QStringLiteral("subsystem"),
-        [&resourceMonitor, &powerInhibitor]() {
+        [&resourceMonitor, &powerInhibitor, &spectrumMonitor]() {
             return QVariantList{
                 QVariantMap{
                     {QStringLiteral("label"),
@@ -694,6 +698,17 @@ int main(int argc, char* argv[]) {
                          .arg(powerInhibitor.backendName())
                          .arg(powerInhibitor.activeFlags())},
                 },
+                QVariantMap{
+                    {QStringLiteral("label"),
+                     QStringLiteral("Spectrum Visualizer")},
+                    {QStringLiteral("value"),
+                     QStringLiteral("%1 (%2)").arg(
+                         spectrumMonitor.backendName(),
+                         (spectrumMonitor.supported()
+                          && spectrumMonitor.enabled())
+                             ? QStringLiteral("enabled")
+                             : QStringLiteral("disabled"))},
+                },
             };
         },
         QStringLiteral("#f59e0b"));
@@ -702,6 +717,8 @@ int main(int argc, char* argv[]) {
                             new ThumbnailCacheProvider(&thumbnailCache));
     engine.rootContext()->setContextProperty("resourceMonitor",
                                              &resourceMonitor);
+    engine.rootContext()->setContextProperty("spectrumMonitor",
+                                             &spectrumMonitor);
     engine.rootContext()->setContextProperty("isDebugBuild",
                                              SckdBuildInfo::isDebugBuild());
     engine.rootContext()->setContextProperty(

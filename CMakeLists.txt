@@ -62,6 +62,8 @@ if(WIN32)
         src/core/platform/resourcesamplerbackend_win.cpp
         src/core/platform/mediasessionbackend.h
         src/core/platform/mediasessionbackend_win.cpp
+        src/core/platform/spectrumbackend.h
+        src/core/platform/spectrumbackend_win.cpp
     )
     set(PLATFORM_LINK_LIBS psapi pdh)
 elseif(APPLE)
@@ -74,6 +76,8 @@ elseif(APPLE)
         src/core/platform/resourcesamplerbackend_mac.cpp
         src/core/platform/mediasessionbackend.h
         src/core/platform/mediasessionbackend_mac.cpp
+        src/core/platform/spectrumbackend.h
+        src/core/platform/spectrumbackend_mac.cpp
     )
     set(PLATFORM_LINK_LIBS "-framework IOKit" "-framework CoreFoundation")
 else()
@@ -86,6 +90,8 @@ else()
         src/core/platform/resourcesamplerbackend_linux.cpp
         src/core/platform/mediasessionbackend.h
         src/core/platform/mediasessionbackend_linux.cpp
+        src/core/platform/spectrumbackend.h
+        src/core/platform/spectrumbackend_linux.cpp
     )
     set(PLATFORM_LINK_LIBS "")
 endif()
@@ -111,6 +117,8 @@ set(CPP_SOURCES
     src/core/powerinhibitor.cpp
     src/core/resourcemonitor.h
     src/core/resourcemonitor.cpp
+    src/core/spectrummonitor.h
+    src/core/spectrummonitor.cpp
     ${PLATFORM_BACKEND_SOURCES}
     src/core/serviceinterface.h
     src/core/serviceregistry.h

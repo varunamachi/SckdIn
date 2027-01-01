@@ -53,12 +53,12 @@ Rectangle {
         property string targetFeedUrl: ""
 
         MenuItem {
-            text: "↻ Refresh Feed"
+            text: "↻  Refresh Feed"
             enabled: feedContextMenu.targetFeedUrl.length > 0
             onTriggered: podcastService.refreshFeed(feedContextMenu.targetFeedUrl)
         }
         MenuItem {
-            text: "Unsubscribe"
+            text: "✕  Unsubscribe"
             enabled: feedContextMenu.targetFeedUrl.length > 0
             onTriggered: podcastService.unsubscribeFeed(feedContextMenu.targetFeedUrl)
         }
@@ -68,7 +68,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Left Sidebar
+        // Left Sidebar (consistent pseudo-entry + subscribed feeds layout)
         Rectangle {
             Layout.preferredWidth: 270
             Layout.fillHeight: true
@@ -77,38 +77,101 @@ Rectangle {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 12
-                spacing: 10
-
-                Text {
-                    text: "Podcasts"
-                    color: "#10b981"
-                    font.pixelSize: 18
-                    font.bold: true
-                }
+                spacing: 8
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
 
+                    Text {
+                        text: "Podcasts"
+                        color: "#10b981"
+                        font.pixelSize: 18
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+
                     Button {
                         text: "+ RSS"
-                        Layout.fillWidth: true
-                        visible: podcastService.rssEnabled
+                        implicitHeight: 28
+                        leftPadding: 10
+                        rightPadding: 10
                         onClicked: addFeedDialog.open()
                     }
-                    Button {
-                        text: "Discover"
-                        Layout.fillWidth: true
-                        visible: podcastService.itunesEnabled
+                }
+
+                // Pseudo entry: Discover
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 44
+                    radius: 8
+                    property bool isSel: root.mode === "discover"
+                    color: isSel ? "#064e3b" : (discoverHover.hovered ? "#1e293b" : "#111827")
+                    border.color: isSel ? "#10b981" : "#1e293b"
+                    border.width: 1
+
+                    HoverHandler {
+                        id: discoverHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             root.mode = "discover";
+                            podcastService.exitPreview();
                             if ((podcastService.searchResults || []).length === 0) {
                                 podcastService.searchItunes("technology");
                             }
                         }
                     }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+
+                        Rectangle {
+                            width: 28
+                            height: 28
+                            radius: 6
+                            color: "#065f46"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "⌕"
+                                color: "#6ee7b7"
+                                font.pixelSize: 15
+                                font.bold: true
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Text {
+                                text: "Discover"
+                                color: "#f8fafc"
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            Text {
+                                text: "Explore & preview podcasts"
+                                color: "#94a3b8"
+                                font.pixelSize: 10
+                            }
+                        }
+                    }
                 }
 
+                // Subtle separator between pseudo entries and subscriptions
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: "#1e293b"
+                }
+
+                // Subscribed Feeds List
                 ListView {
                     id: feedsList
                     Layout.fillWidth: true
@@ -122,8 +185,8 @@ Rectangle {
                         width: feedsList.width
                         height: 52
                         radius: 8
-                        color: (root.mode === "feeds" && podcastService.selectedFeedUrl === modelData.feedUrl) ? "#064e3b" : (feedHover.hovered ? "#1e293b" : "transparent")
-                        border.color: (root.mode === "feeds" && podcastService.selectedFeedUrl === modelData.feedUrl) ? "#10b981" : "transparent"
+                        color: (root.mode === "feeds" && !podcastService.isPreviewing && podcastService.selectedFeedUrl === modelData.feedUrl) ? "#064e3b" : (feedHover.hovered ? "#1e293b" : "transparent")
+                        border.color: (root.mode === "feeds" && !podcastService.isPreviewing && podcastService.selectedFeedUrl === modelData.feedUrl) ? "#10b981" : "transparent"
                         border.width: 1
 
                         HoverHandler {
@@ -132,6 +195,7 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 root.mode = "feeds";
                                 podcastService.selectFeed(modelData.feedUrl);
@@ -183,6 +247,7 @@ Rectangle {
                                 text: "⋮"
                                 implicitWidth: 24
                                 implicitHeight: 24
+                                z: 2
                                 onClicked: {
                                     feedContextMenu.targetFeedUrl = modelData.feedUrl || "";
                                     feedContextMenu.popup(feedMenuBtn, 0, feedMenuBtn.height);
@@ -201,16 +266,86 @@ Rectangle {
             Layout.margins: 16
             spacing: 12
 
-            // Discover Bar (Apple Podcasts)
+            // Preview Header (when exploring a podcast before subscribing)
+            Rectangle {
+                visible: podcastService.isPreviewing
+                Layout.fillWidth: true
+                implicitHeight: previewRow.implicitHeight + 20
+                radius: 10
+                color: "#111827"
+                border.color: "#10b981"
+                border.width: 1
+
+                RowLayout {
+                    id: previewRow
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 12
+
+                    Button {
+                        text: "← Back"
+                        onClicked: {
+                            podcastService.exitPreview();
+                            root.mode = "discover";
+                        }
+                    }
+
+                    Rectangle {
+                        width: 44
+                        height: 44
+                        radius: 7
+                        color: "#065f46"
+                        clip: true
+                        Image {
+                            anchors.fill: parent
+                            source: podcastService.previewFeedArt.length > 0 ? thumbnailCache.url(podcastService.previewFeedArt, "pod:" + podcastService.previewFeedUrl) : ""
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: podcastService.previewFeedTitle
+                            color: "#f8fafc"
+                            font.pixelSize: 14
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: (podcastService.previewFeedAuthor.length > 0 ? (podcastService.previewFeedAuthor + " • ") : "") + "Previewing before subscribing"
+                            color: "#34d399"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    Button {
+                        readonly property bool subbed: podcastService.isFeedSubscribed(podcastService.previewFeedUrl)
+                        text: subbed ? "✓ Subscribed" : "+ Subscribe"
+                        enabled: !subbed
+                        onClicked: {
+                            podcastService.subscribeFeed(podcastService.previewFeedUrl, "itunes");
+                            root.mode = "feeds";
+                        }
+                    }
+                }
+            }
+
+            // Discover Search Bar
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                visible: root.mode === "discover" && podcastService.itunesEnabled
+                visible: root.mode === "discover" && !podcastService.isPreviewing
 
                 TextField {
                     id: itunesSearchField
                     Layout.fillWidth: true
-                    placeholderText: "Search Apple Podcasts..."
+                    placeholderText: "Search podcasts..."
                     selectByMouse: true
                     onAccepted: podcastService.searchItunes(text)
                 }
@@ -222,10 +357,10 @@ Rectangle {
                 }
             }
 
-            // Episodes List
+            // Episodes List (used for both subscribed feeds AND previewing!)
             ListView {
                 id: episodesList
-                visible: root.mode === "feeds"
+                visible: (root.mode === "feeds" || podcastService.isPreviewing)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -276,6 +411,7 @@ Rectangle {
                         }
 
                         Button {
+                            visible: !podcastService.isPreviewing
                             text: modelData.played ? "✓" : "○"
                             implicitWidth: 30
                             implicitHeight: 28
@@ -304,10 +440,10 @@ Rectangle {
                 }
             }
 
-            // Search Results List
+            // Discover Results List (click card to preview episodes & play before subscribing)
             ListView {
                 id: searchList
-                visible: root.mode === "discover"
+                visible: root.mode === "discover" && !podcastService.isPreviewing
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -316,12 +452,23 @@ Rectangle {
 
                 delegate: Rectangle {
                     required property var modelData
+                    readonly property bool subbed: podcastService.isFeedSubscribed(modelData.feedUrl)
                     width: searchList.width - 8
                     height: 64
                     radius: 8
-                    color: "#111827"
+                    color: srHover.hovered ? "#1e293b" : "#111827"
                     border.color: "#1e293b"
                     border.width: 1
+
+                    HoverHandler {
+                        id: srHover
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: podcastService.previewFeed(modelData.feedUrl, modelData.title || "", modelData.author || "", modelData.artworkUrl || "")
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -363,7 +510,9 @@ Rectangle {
                         }
 
                         Button {
-                            text: "+ Subscribe"
+                            text: subbed ? "✓ Subscribed" : "+ Subscribe"
+                            enabled: !subbed
+                            z: 2
                             onClicked: {
                                 podcastService.subscribeFeed(modelData.feedUrl, "itunes");
                                 root.mode = "feeds";

@@ -270,6 +270,13 @@ RowLayout {
                             icon: "♫"
                         });
                     }
+                    if (playerController.debugPageEnabled) {
+                        items.push({
+                            id: "debug",
+                            label: "Debug",
+                            icon: "🛠"
+                        });
+                    }
                     return items;
                 }
 
@@ -278,8 +285,8 @@ RowLayout {
                     height: 38
                     radius: 8
                     property bool isActive: root.activeSection === modelData.id
-                    color: isActive ? (modelData.id === "youtube" ? "#450a0a" : (modelData.id === "difm" ? "#0c4a6e" : (modelData.id === "localaudio" ? "#3b0764" : "#1e3a8a"))) : (navMouse.containsMouse ? "#1e293b" : "transparent")
-                    border.color: isActive ? (modelData.id === "youtube" ? "#ef4444" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : "#3b82f6"))) : "transparent"
+                    color: isActive ? (modelData.id === "youtube" ? "#450a0a" : (modelData.id === "difm" ? "#0c4a6e" : (modelData.id === "localaudio" ? "#3b0764" : (modelData.id === "debug" ? "#0c4a6e" : "#1e3a8a")))) : (navMouse.containsMouse ? "#1e293b" : "transparent")
+                    border.color: isActive ? (modelData.id === "youtube" ? "#ef4444" : (modelData.id === "difm" ? "#38bdf8" : (modelData.id === "localaudio" ? "#a78bfa" : (modelData.id === "debug" ? "#38bdf8" : "#3b82f6")))) : "transparent"
                     border.width: isActive ? 1 : 0
 
                     RowLayout {
@@ -563,7 +570,7 @@ RowLayout {
                                     font.bold: true
                                 }
                                 Text {
-                                    text: "Show the diagnostics and live logs page in the left sidebar (disabled by default)."
+                                    text: "Show the diagnostics and live logs section inside Settings (disabled by default)."
                                     color: "#94a3b8"
                                     font.pixelSize: 11
                                     wrapMode: Text.WordWrap
@@ -573,7 +580,12 @@ RowLayout {
 
                             Switch {
                                 checked: playerController.debugPageEnabled
-                                onToggled: playerController.setDebugPageEnabled(checked)
+                                onToggled: {
+                                    playerController.setDebugPageEnabled(checked);
+                                    if (!checked && root.activeSection === "debug") {
+                                        root.activeSection = "general";
+                                    }
+                                }
                             }
                         }
                     }
@@ -711,6 +723,47 @@ RowLayout {
                             Switch {
                                 checked: resourceMonitor.enabled
                                 onToggled: resourceMonitor.setEnabled(checked)
+                            }
+                        }
+                    }
+
+                    // Spectrum Visualizer Card (Linux only)
+                    Rectangle {
+                        visible: spectrumMonitor.supported
+                        Layout.fillWidth: true
+                        implicitHeight: specOptRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: specOptRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Spectrum Visualizer"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Show a live audio frequency spectrum in the player bar (Linux only via PulseAudio/PipeWire monitor)."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Switch {
+                                checked: spectrumMonitor.enabled
+                                onToggled: spectrumMonitor.setEnabled(checked)
                             }
                         }
                     }
@@ -1371,6 +1424,48 @@ RowLayout {
                                 value: playerController.latestVideosDays
                                 editable: true
                                 onValueModified: playerController.setLatestVideosDays(value)
+                            }
+                        }
+                    }
+
+                    // YouTube Spectrum Visualizer Override (Linux only)
+                    Rectangle {
+                        visible: spectrumMonitor.supported
+                        Layout.fillWidth: true
+                        implicitHeight: ytSpecRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: ytSpecRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Spectrum Visualizer (YouTube)"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Override whether the player bar spectrum shows during YouTube playback. Requires the global Spectrum Visualizer switch to be on."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Switch {
+                                enabled: spectrumMonitor.enabled
+                                checked: spectrumMonitor.youtubeEnabled
+                                onToggled: spectrumMonitor.setYoutubeEnabled(checked)
                             }
                         }
                     }
@@ -2811,6 +2906,13 @@ RowLayout {
                             }
                         }
                     }
+                }
+
+                // ============ DEBUG & DIAGNOSTICS SECTION ============
+                DebugView {
+                    visible: playerController.debugPageEnabled && root.activeSection === "debug"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.max(640, root.height - 64)
                 }
 
                 // Global feedback message

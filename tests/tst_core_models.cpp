@@ -9,6 +9,7 @@
 #include "../src/core/platform/resourcesamplerbackend.h"
 #include "../src/core/powerinhibitor.h"
 #include "../src/core/resourcemonitor.h"
+#include "../src/core/spectrummonitor.h"
 #include "../src/core/tracklistmodel.h"
 
 namespace {
@@ -302,6 +303,59 @@ private slots:
                  SckdBuildInfo::isDebugBuild());
 
         SckdDebug::setLogLevel(orig);
+    }
+
+    void spectrumMonitorFftAndBackendControl() {
+        class FakeSpectrumBackend : public SpectrumBackend {
+        public:
+            bool supportedFlag = true;
+            bool running = false;
+            std::function<void(const float*, int)> callback;
+            bool isSupported() const override {
+                return supportedFlag;
+            }
+            QString name() const override {
+                return QStringLiteral("FakeSpectrum");
+            }
+            bool start(std::function<void(const float*, int)> cb) override {
+                if (!supportedFlag)
+                    return false;
+                running = true;
+                callback = std::move(cb);
+                return true;
+            }
+            void stop() override {
+                running = false;
+                callback = nullptr;
+            }
+        };
+
+        auto fake = std::make_unique<FakeSpectrumBackend>();
+        FakeSpectrumBackend* raw = fake.get();
+        SpectrumMonitor mon(std::move(fake));
+        QVERIFY(mon.supported());
+        QVERIFY(mon.enabled());
+        QCOMPARE(mon.bars().size(), 16);
+
+        mon.setPlaybackActive(true);
+        QVERIFY(raw->running);
+
+        // Feed a 1 kHz sine wave at 22050 Hz
+        std::vector<float> pcm(512);
+        for (int i = 0; i < 512; ++i) {
+            pcm[i] = static_cast<float>(
+                std::sin(2.0 * 3.14159265358979323846 * 1000.0 * i / 22050.0));
+        }
+        raw->callback(pcm.data(), 512);
+
+        double maxBar = 0.0;
+        for (const QVariant& v : mon.bars()) {
+            maxBar = qMax(maxBar, v.toDouble());
+        }
+        QVERIFY(maxBar > 0.2);
+
+        mon.setEnabled(false);
+        QVERIFY(!raw->running);
     }
 };
 

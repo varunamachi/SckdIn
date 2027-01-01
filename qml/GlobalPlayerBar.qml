@@ -108,6 +108,19 @@ Rectangle {
     }
     property bool showYouTube: hasStartedPlayback && youtubeActive && !showAudioAddict && !showLocalAudio && !showPodcasts && !showRadio
     property bool hasMedia: showResumeBar || showYouTube || showAudioAddict || showLocalAudio || showPodcasts || showRadio
+    readonly property bool localPlaybackActive: !chromecastService.connected && (localAudioService.isPlaying || audioAddictService.isPlaying || (playerController.isPlaying && typeof spectrumMonitor !== "undefined" && spectrumMonitor && spectrumMonitor.youtubeEnabled) || podcastService.isPlaying || radioService.isPlaying)
+
+    onLocalPlaybackActiveChanged: {
+        if (typeof spectrumMonitor !== "undefined" && spectrumMonitor) {
+            spectrumMonitor.setPlaybackActive(localPlaybackActive);
+        }
+    }
+
+    Component.onCompleted: {
+        if (typeof spectrumMonitor !== "undefined" && spectrumMonitor) {
+            spectrumMonitor.setPlaybackActive(localPlaybackActive);
+        }
+    }
 
     signal resumeItemRequested(var item, real startTime)
 
@@ -282,7 +295,7 @@ Rectangle {
     Menu {
         id: barContextMenu
         MenuItem {
-            text: "Show CPU / RAM / GPU usage"
+            text: "◔  Show CPU / RAM / GPU usage"
             checkable: true
             checked: resourceMonitor.enabled
             onTriggered: resourceMonitor.setEnabled(!resourceMonitor.enabled)
@@ -442,6 +455,43 @@ Rectangle {
             }
             border.color: Qt.rgba(root.activeAccentHex.r, root.activeAccentHex.g, root.activeAccentHex.b, 0.30)
             border.width: 1
+
+            // Live audio frequency spectrum rendered over the gradient background and behind all controls (Linux only)
+            Item {
+                id: spectrumStrip
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 8
+                anchors.bottomMargin: 4
+                clip: true
+                visible: typeof spectrumMonitor !== "undefined" && spectrumMonitor && spectrumMonitor.supported && spectrumMonitor.enabled && (!root.showYouTube || spectrumMonitor.youtubeEnabled) && root.hasMedia && !chromecastService.connected
+                opacity: 0.30
+
+                readonly property int barCount: 16
+                readonly property real gap: 6
+                readonly property real barWidth: Math.max(4, (width - (barCount - 1) * gap) / barCount)
+                readonly property color barColor: root.showPodcasts ? "#10b981" : (root.showRadio ? "#f59e0b" : (root.showLocalAudio ? "#a78bfa" : (root.showYouTube ? "#ef4444" : (root.activeAccentHex || "#38bdf8"))))
+
+                Repeater {
+                    model: (typeof spectrumMonitor !== "undefined" && spectrumMonitor) ? spectrumMonitor.bars : []
+                    delegate: Rectangle {
+                        required property var modelData
+                        required property int index
+                        x: index * (spectrumStrip.barWidth + spectrumStrip.gap)
+                        width: spectrumStrip.barWidth
+                        height: Math.max(3, Math.round(Number(modelData) * spectrumStrip.height))
+                        y: spectrumStrip.height - height
+                        radius: 3
+                        color: spectrumStrip.barColor
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: 50
+                            }
+                        }
+                    }
+                }
+            }
 
             Rectangle {
                 anchors.top: parent.top

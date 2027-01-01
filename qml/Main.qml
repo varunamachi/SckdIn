@@ -96,11 +96,6 @@ ApplicationWindow {
                 window.activeService = playerController.youtubeEnabled ? "youtube" : "settings";
             }
         }
-        function onDebugPageEnabledChanged(enabled) {
-            if (!enabled && window.activeService === "debug") {
-                window.activeService = "settings";
-            }
-        }
         function onIsCastingChanged() {
             if (!playerController.isCasting && window.visibility === Window.FullScreen) {
                 window.showNormal();
@@ -322,6 +317,13 @@ ApplicationWindow {
                         }
                     }
 
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 28
+                        height: 1
+                        color: "#1e293b"
+                    }
+
                     // Global Back in History
                     Button {
                         Layout.alignment: Qt.AlignHCenter
@@ -382,46 +384,6 @@ ApplicationWindow {
                                 }
                             }
                             onClicked: window.activeService = "history"
-                        }
-                    }
-
-                    // Mode: Debug (optional, disabled by default)
-                    Item {
-                        visible: playerController.debugPageEnabled
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 40
-                        height: 38
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.leftMargin: -6
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 3
-                            height: 20
-                            radius: 2
-                            color: "#38bdf8"
-                            visible: window.activeService === "debug"
-                        }
-
-                        Button {
-                            anchors.fill: parent
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Debug"
-                            ToolTip.delay: 900
-                            background: Rectangle {
-                                color: window.activeService === "debug" ? "#0c4a6e" : (parent.hovered ? "#1e293b" : "transparent")
-                                border.color: window.activeService === "debug" ? "#38bdf8" : "transparent"
-                                border.width: 1
-                                radius: 9
-                            }
-                            contentItem: Item {
-                                SvgIcon {
-                                    anchors.centerIn: parent
-                                    iconName: "debug"
-                                    iconSize: 18
-                                }
-                            }
-                            onClicked: window.activeService = "debug"
                         }
                     }
 
@@ -570,13 +532,6 @@ ApplicationWindow {
             SettingsView {
                 id: settingsView
                 visible: window.activeService === "settings"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
-
-            // Debug Screen
-            DebugView {
-                visible: playerController.debugPageEnabled && window.activeService === "debug"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
             }

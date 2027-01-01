@@ -137,7 +137,7 @@ inline bool shouldRetryRssFetch(int attempt,
                                 int httpStatus,
                                 bool isTimeout,
                                 bool parseError) {
-    if (attempt >= 2) {
+    if (attempt >= 3) {
         return false;
     }
     if (isTimeout || parseError) {
@@ -148,7 +148,13 @@ inline bool shouldRetryRssFetch(int attempt,
 }
 
 inline int rssRetryDelayMs(int attempt) {
-    return (attempt <= 0) ? 2000 : 4000;
+    if (attempt <= 0) {
+        return 3000;
+    }
+    if (attempt == 1) {
+        return 6000;
+    }
+    return 12000;
 }
 
 inline QString formatAgeLabel(const QDateTime& dt) {

@@ -200,7 +200,108 @@ void PodcastService::unsubscribeFeed(const QString& feedUrl) {
     reloadFeedsFromDb();
 }
 
+bool PodcastService::isFeedSubscribed(const QString& feedUrl) const {
+    const QString clean = feedUrl.trimmed();
+    if (clean.isEmpty()) {
+        return false;
+    }
+    for (const QVariant& f : m_feeds) {
+        if (f.toMap().value(QStringLiteral("feedUrl")).toString() == clean) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void PodcastService::previewFeed(const QString& feedUrl,
+                                 const QString& fallbackTitle,
+                                 const QString& fallbackAuthor,
+                                 const QString& fallbackArt) {
+    const QString cleanUrl = feedUrl.trimmed();
+    if (cleanUrl.isEmpty() || !m_nam) {
+        return;
+    }
+    SCKD_LOG_INFO() << "[Podcasts] Previewing feed:" << cleanUrl;
+    m_isPreviewing = true;
+    m_previewFeedUrl = cleanUrl;
+    m_previewFeedTitle = fallbackTitle.trimmed().isEmpty()
+        ? cleanUrl
+        : fallbackTitle.trimmed();
+    m_previewFeedAuthor = fallbackAuthor.trimmed();
+    m_previewFeedArt = fallbackArt.trimmed();
+    m_episodes.clear();
+    emit previewChanged();
+    emit episodesChanged();
+
+    setLoading(true);
+    setError({});
+
+    QNetworkRequest req(QUrl{cleanUrl});
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                     QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("SckdIn/1.0 PodcastClient"));
+    req.setTransferTimeout(15000);
+
+    QNetworkReply* reply = m_nam->get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, cleanUrl]() {
+        reply->deleteLater();
+        setLoading(false);
+        if (!m_isPreviewing || m_previewFeedUrl != cleanUrl) {
+            return;
+        }
+        if (reply->error() != QNetworkReply::NoError) {
+            const QString err = QStringLiteral("Failed to load preview: %1")
+                                    .arg(reply->errorString());
+            SCKD_LOG_WARN() << "[Podcasts]" << err;
+            setError(err);
+            emit toastRequested(err, true);
+            return;
+        }
+        const auto parsed = SckdPodcast::parseRssFeed(reply->readAll(),
+                                                      cleanUrl);
+        if (!parsed.title.isEmpty()) {
+            m_previewFeedTitle = parsed.title;
+        }
+        if (!parsed.author.isEmpty()) {
+            m_previewFeedAuthor = parsed.author;
+        }
+        if (!parsed.artworkUrl.isEmpty()) {
+            m_previewFeedArt = parsed.artworkUrl;
+        }
+        m_episodes = parsed.episodes;
+        emit previewChanged();
+        emit episodesChanged();
+    });
+}
+
+void PodcastService::exitPreview() {
+    if (!m_isPreviewing) {
+        return;
+    }
+    m_isPreviewing = false;
+    m_previewFeedUrl.clear();
+    m_previewFeedTitle.clear();
+    m_previewFeedAuthor.clear();
+    m_previewFeedArt.clear();
+    emit previewChanged();
+    if (m_db && !m_selectedFeedUrl.isEmpty()) {
+        m_episodes = m_db->loadEpisodes(m_selectedFeedUrl);
+    } else {
+        m_episodes.clear();
+    }
+    emit episodesChanged();
+}
+
 void PodcastService::selectFeed(const QString& feedUrl) {
+    if (m_isPreviewing) {
+        m_isPreviewing = false;
+        m_previewFeedUrl.clear();
+        m_previewFeedTitle.clear();
+        m_previewFeedAuthor.clear();
+        m_previewFeedArt.clear();
+        emit previewChanged();
+    }
     m_selectedFeedUrl = feedUrl.trimmed();
     emit selectedFeedChanged();
     if (m_db && !m_selectedFeedUrl.isEmpty()) {
@@ -279,6 +380,10 @@ void PodcastService::playEpisode(const QVariantMap& episode) {
             m_currentFeedTitle = fm.value(QStringLiteral("title")).toString();
             break;
         }
+    }
+    if (m_currentFeedTitle.isEmpty() && m_isPreviewing
+        && m_previewFeedUrl == m_currentFeedUrl) {
+        m_currentFeedTitle = m_previewFeedTitle;
     }
     m_duration = episode.value(QStringLiteral("durationSecs")).toDouble();
     const double startPos = episode.value(QStringLiteral("positionSecs"))

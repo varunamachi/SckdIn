@@ -1497,6 +1497,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
     };
 
     const bool hasCache = !cacheRef.isEmpty() && cacheTagRef == requestTag;
+    if (!m_channelVideosLoading) {
+        m_channelVideosLoading = true;
+        emit channelVideosLoadingChanged(true);
+    }
     const qint64 sinceSecs = (hasCache && lastLoadSecsRef > 0) ? lastLoadSecsRef
                                                                : 0;
     SCKD_LOG() << "[YouTube:Latest] start gen=" << gen
@@ -1578,6 +1582,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 applyChannelVideos(snapshot, false);
             } else {
                 applyChannelVideos(snapshot, true);
+            }
+            if (!m_channelVideosLoading) {
+                m_channelVideosLoading = true;
+                emit channelVideosLoadingChanged(true);
             }
             return;
         }
@@ -1846,6 +1854,8 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
     auto retryQueue = std::make_shared<QVariantList>();
     auto passIndex = std::make_shared<int>(0);
     auto inFlight = std::make_shared<int>(0);
+    auto throttled = std::make_shared<bool>(!highVolumeOnly
+                                            && targetChannels.size() > 15);
     auto startNext = std::make_shared<std::function<void()>>();
 
     auto finishPass = [this,
@@ -1868,11 +1878,16 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                    << "aggregated=" << aggregated->size()
                    << "failed=" << *failedCount
                    << "toRetry=" << retryQueue->size();
-        // Publish whatever we have so far immediately; only warn if failures
-        // remain after all deferred retry passes complete.
-        publishAggregated(true, retryQueue->isEmpty());
+        // Publish whatever we have so far immediately; only clear loading and
+        // warn if failures remain after all deferred retry passes complete.
+        const bool allDone = retryQueue->isEmpty();
+        publishAggregated(true, allDone);
 
-        if (!retryQueue->isEmpty()) {
+        if (!allDone) {
+            if (!m_channelVideosLoading) {
+                m_channelVideosLoading = true;
+                emit channelVideosLoadingChanged(true);
+            }
             const int delayMs = SckdYouTube::rssRetryDelayMs(*passIndex);
             const int retryCount = retryQueue->size();
             addLog(QString("Retrying %1 failed RSS feed(s) in %2ms (pass "
@@ -1904,6 +1919,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                  publishAggregated,
                  finishPass,
                  inFlight,
+                 throttled,
                  passIndex,
                  startNext,
                  fetchOne](
@@ -1957,6 +1973,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
              publishAggregated,
              finishPass,
              inFlight,
+             throttled,
              passIndex,
              startNext]() {
                 const auto err = reply->error();
@@ -2016,6 +2033,11 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                         << "title=" << chTitle;
                 }
 
+                if (status == 429 || status == 503) {
+                    *throttled = true;
+                }
+                const int effectivePacingMs = *throttled ? qMax(pacingMs, 600)
+                                                         : pacingMs;
                 if (SckdYouTube::shouldRetryRssFetch(
                         attempt, status, isTimeout, parseError)) {
                     // Defer retry until after the current burst finishes so
@@ -2040,7 +2062,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                     finishPass();
                 } else {
                     QTimer::singleShot(
-                        pacingMs, this, [gen, startNext, this]() {
+                        effectivePacingMs, this, [gen, startNext, this]() {
                             if (gen == m_latestFetchGeneration) {
                                 (*startNext)();
                             }
@@ -2049,12 +2071,14 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
             });
     };
 
-    // Pass 1: 2 concurrent RSS requests with 150ms pacing.
-    // Retry passes: 1 concurrent request with 250ms pacing after cooldown.
+    // Pass 1: 2 concurrent RSS requests with 150ms pacing (drops to 1
+    // concurrent / 600ms pacing automatically on large Latest lists or after
+    // any HTTP 429/503). Retry passes: 1 concurrent request after backoff.
     *startNext = [this,
                   gen,
                   queue,
                   inFlight,
+                  throttled,
                   pending,
                   passIndex,
                   finishPass,
@@ -2062,7 +2086,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         if (gen != m_latestFetchGeneration) {
             return;
         }
-        const int maxConc = (*passIndex == 0) ? 2 : 1;
+        const int maxConc = (*passIndex == 0 && !*throttled) ? 2 : 1;
         while (*inFlight < maxConc && !queue->isEmpty()) {
             const QVariantMap ch = queue->takeFirst().toMap();
             ++(*inFlight);

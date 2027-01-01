@@ -151,17 +151,18 @@ private slots:
         QCOMPARE(
             SckdYouTube::countWithinMaxAge(videos, nowSecs, expandedMaxAge), 4);
 
-        // Retry policy: up to 2 retries on transient HTTP errors, 404, 429,
+        // Retry policy: up to 3 retries on transient HTTP errors, 404, 429,
         // 5xx, timeout, or XML parse error
         QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 404, false, false));
         QVERIFY(SckdYouTube::shouldRetryRssFetch(1, 429, false, false));
-        QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 503, false, false));
+        QVERIFY(SckdYouTube::shouldRetryRssFetch(2, 503, false, false));
         QVERIFY(SckdYouTube::shouldRetryRssFetch(0, 0, true, false));
         QVERIFY(SckdYouTube::shouldRetryRssFetch(1, 200, false, true));
-        QVERIFY(!SckdYouTube::shouldRetryRssFetch(2, 503, false, false));
+        QVERIFY(!SckdYouTube::shouldRetryRssFetch(3, 503, false, false));
         QVERIFY(!SckdYouTube::shouldRetryRssFetch(0, 403, false, false));
-        QCOMPARE(SckdYouTube::rssRetryDelayMs(0), 2000);
-        QCOMPARE(SckdYouTube::rssRetryDelayMs(1), 4000);
+        QCOMPARE(SckdYouTube::rssRetryDelayMs(0), 3000);
+        QCOMPARE(SckdYouTube::rssRetryDelayMs(1), 6000);
+        QCOMPARE(SckdYouTube::rssRetryDelayMs(2), 12000);
     }
 
     void accountWatchProgressExtraction() {

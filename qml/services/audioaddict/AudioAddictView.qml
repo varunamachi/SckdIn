@@ -18,12 +18,12 @@ Rectangle {
         property string targetQuery: ""
 
         MenuItem {
-            text: "Search on YouTube"
+            text: "⌕  Search on YouTube"
             enabled: likedTrackContextMenu.targetQuery.length > 0 && playerController.youtubeEnabled
             onTriggered: root.searchInYouTubeRequested(likedTrackContextMenu.targetQuery)
         }
         MenuItem {
-            text: "Remove from Liked Tracks"
+            text: "✕  Remove from Liked Tracks"
             enabled: likedTrackContextMenu.targetTrackKey.length > 0
             onTriggered: audioAddictService.removeLikedTrack(likedTrackContextMenu.targetTrackKey)
         }

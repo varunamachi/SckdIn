@@ -30,6 +30,10 @@ if(WIN32)
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_win.cpp
     )
+    set(TEST_SPECTRUM_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend_win.cpp
+    )
     set(TEST_PLATFORM_LIBS psapi pdh)
 elseif(APPLE)
     set(TEST_ENV_BACKEND_SOURCES
@@ -43,6 +47,10 @@ elseif(APPLE)
     set(TEST_RESOURCE_BACKEND_SOURCES
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_mac.cpp
+    )
+    set(TEST_SPECTRUM_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend_mac.cpp
     )
     set(TEST_PLATFORM_LIBS "-framework IOKit" "-framework CoreFoundation")
 else()
@@ -58,6 +66,10 @@ else()
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend.h
         ${CMAKE_SOURCE_DIR}/src/core/platform/resourcesamplerbackend_linux.cpp
     )
+    set(TEST_SPECTRUM_BACKEND_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend.h
+        ${CMAKE_SOURCE_DIR}/src/core/platform/spectrumbackend_linux.cpp
+    )
     set(TEST_PLATFORM_LIBS "")
 endif()
 
@@ -72,9 +84,12 @@ add_executable(tst_core_models
     ${CMAKE_SOURCE_DIR}/src/core/powerinhibitor.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/spectrummonitor.h
+    ${CMAKE_SOURCE_DIR}/src/core/spectrummonitor.cpp
     ${TEST_ENV_BACKEND_SOURCES}
     ${TEST_POWER_BACKEND_SOURCES}
     ${TEST_RESOURCE_BACKEND_SOURCES}
+    ${TEST_SPECTRUM_BACKEND_SOURCES}
 )
 target_link_libraries(tst_core_models PRIVATE Qt6::Core Qt6::Test ${TEST_PLATFORM_LIBS})
 add_test(NAME tst_core_models COMMAND tst_core_models)
@@ -202,7 +217,10 @@ add_executable(tst_qml_ui
     ${CMAKE_SOURCE_DIR}/src/core/globalhistoryservice.cpp
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.h
     ${CMAKE_SOURCE_DIR}/src/core/resourcemonitor.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/spectrummonitor.h
+    ${CMAKE_SOURCE_DIR}/src/core/spectrummonitor.cpp
     ${TEST_RESOURCE_BACKEND_SOURCES}
+    ${TEST_SPECTRUM_BACKEND_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.h
     ${CMAKE_SOURCE_DIR}/src/core/equalizercontroller.cpp
     ${CMAKE_SOURCE_DIR}/src/core/serviceregistry.h

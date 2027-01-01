@@ -81,15 +81,15 @@ Rectangle {
     Menu {
         id: broadGenreContextMenu
         MenuItem {
-            text: "Play All (Replace Queue)"
+            text: "▶  Play All (Replace Queue)"
             onTriggered: localAudioService.replaceQueueWithBroadGenre(root.menuBroadGenreName || "All")
         }
         MenuItem {
-            text: "Add to Queue & Play"
+            text: "▶  Add to Queue & Play"
             onTriggered: localAudioService.playBroadGenreNow(root.menuBroadGenreName || "All")
         }
         MenuItem {
-            text: "Add All to Queue"
+            text: "＋  Add All to Queue"
             onTriggered: localAudioService.enqueueBroadGenre(root.menuBroadGenreName || "All")
         }
         MenuSeparator {
@@ -99,7 +99,7 @@ Rectangle {
         MenuItem {
             visible: (root.menuBroadGenreName || "All") !== "All"
             height: visible ? implicitHeight : 0
-            text: "Rename/Merge Genre..."
+            text: "✎  Rename/Merge Genre..."
             onTriggered: {
                 renameBroadGenreDialog.targetBroad = root.menuBroadGenreName || "";
                 renameBroadGenreDialog.open();
@@ -110,20 +110,20 @@ Rectangle {
     Menu {
         id: narrowGenreContextMenu
         MenuItem {
-            text: "Play All (Replace Queue)"
+            text: "▶  Play All (Replace Queue)"
             onTriggered: localAudioService.replaceQueueWithNarrowGenre(root.menuNarrowGenreName || "All")
         }
         MenuItem {
-            text: "Add to Queue & Play"
+            text: "▶  Add to Queue & Play"
             onTriggered: localAudioService.playNarrowGenreNow(root.menuNarrowGenreName || "All")
         }
         MenuItem {
-            text: "Add All to Queue"
+            text: "＋  Add All to Queue"
             onTriggered: localAudioService.enqueueNarrowGenre(root.menuNarrowGenreName || "All")
         }
         MenuSeparator {}
         MenuItem {
-            text: "Move to Broad Genre..."
+            text: "⇄  Move to Broad Genre..."
             onTriggered: {
                 remapGenreDialog.targetNarrow = root.menuNarrowGenreName || "";
                 remapGenreDialog.currentBroad = root.menuNarrowGenreBroad || "Unknown";
@@ -132,7 +132,7 @@ Rectangle {
         }
         MenuItem {
             enabled: !localAudioService.genreRenaming
-            text: "Rename/Merge Genre..."
+            text: "✎  Rename/Merge Genre..."
             onTriggered: {
                 renameNarrowGenreDialog.targetNarrow = root.menuNarrowGenreName || "";
                 renameNarrowGenreDialog.targetCount = root.menuNarrowGenreCount || 0;
@@ -145,19 +145,19 @@ Rectangle {
     Menu {
         id: favArtistContextMenu
         MenuItem {
-            text: "Add to Queue"
+            text: "＋  Add to Queue"
             onTriggered: localAudioService.enqueueArtist(root.menuArtistName)
         }
         MenuItem {
-            text: "Add to Queue & Play"
+            text: "▶  Add to Queue & Play"
             onTriggered: localAudioService.playArtistNow(root.menuArtistName)
         }
         MenuItem {
-            text: "Replace Queue & Play"
+            text: "▶  Replace Queue & Play"
             onTriggered: localAudioService.replaceQueueWithArtist(root.menuArtistName)
         }
         MenuItem {
-            text: "Edit Artist Name..."
+            text: "✎  Edit Artist Name..."
             onTriggered: {
                 editArtistDialog.targetArtist = root.menuArtistName;
                 editArtistDialog.targetAlbum = "";
@@ -166,7 +166,7 @@ Rectangle {
         }
         MenuSeparator {}
         MenuItem {
-            text: "Unfavourite"
+            text: "☆  Unfavourite"
             onTriggered: localAudioService.toggleFavoriteArtist(root.menuArtistName)
         }
     }
@@ -174,23 +174,23 @@ Rectangle {
     Menu {
         id: favAlbumContextMenu
         MenuItem {
-            text: "Add to Queue"
+            text: "＋  Add to Queue"
             onTriggered: localAudioService.enqueueAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Add to Queue & Play"
+            text: "▶  Add to Queue & Play"
             onTriggered: localAudioService.playAlbumNow(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Replace Queue & Play"
+            text: "▶  Replace Queue & Play"
             onTriggered: localAudioService.replaceQueueWithAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Add to Playlist..."
+            text: "≡  Add to Playlist..."
             onTriggered: root.openAddToPlaylist("album", "", root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Assign Genre..."
+            text: "◈  Assign Genre..."
             onTriggered: {
                 assignGenreDialog.targetFilePath = "";
                 assignGenreDialog.targetArtist = root.menuAlbumArtist;
@@ -200,7 +200,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Edit Album Name..."
+            text: "✎  Edit Album Name..."
             onTriggered: {
                 editAlbumDialog.targetArtist = root.menuAlbumArtist;
                 editAlbumDialog.targetAlbum = root.menuAlbumName;
@@ -208,7 +208,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Change Artist..."
+            text: "⇄  Change Artist..."
             onTriggered: {
                 editArtistDialog.targetArtist = root.menuAlbumArtist;
                 editArtistDialog.targetAlbum = root.menuAlbumName;
@@ -216,7 +216,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Remove Album Art"
+            text: "✕  Remove Album Art"
             onTriggered: {
                 var n = localAudioService.removeAlbumArt(root.menuAlbumArtist, root.menuAlbumName);
                 if (n > 0) {
@@ -226,7 +226,7 @@ Rectangle {
         }
         MenuSeparator {}
         MenuItem {
-            text: "Unfavourite"
+            text: "☆  Unfavourite"
             onTriggered: localAudioService.toggleFavoriteAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
     }
@@ -234,33 +234,33 @@ Rectangle {
     Menu {
         id: trackContextMenu
         MenuItem {
-            text: "Play Next"
+            text: "⏭  Play Next"
             onTriggered: if (root.menuTrackData)
                 localAudioService.enqueueTrackNext(root.menuTrackData.filePath)
         }
         MenuItem {
-            text: "Add to Queue"
+            text: "＋  Add to Queue"
             onTriggered: if (root.menuTrackData)
                 localAudioService.enqueueTrack(root.menuTrackData.filePath)
         }
         MenuItem {
-            text: "Add to Playlist..."
+            text: "≡  Add to Playlist..."
             onTriggered: if (root.menuTrackData)
                 root.openAddToPlaylist("track", root.menuTrackData.filePath, root.menuTrackData.artist, root.menuTrackData.album)
         }
         MenuItem {
             visible: localAudioService.viewMode === "playlist" && localAudioService.selectedPlaylistId > 0
-            text: "Remove from Playlist"
+            text: "✕  Remove from Playlist"
             onTriggered: if (root.menuTrackData)
                 localAudioService.removeTrackFromPlaylist(localAudioService.selectedPlaylistId, root.menuTrackData.filePath)
         }
         MenuItem {
-            text: root.menuTrackFav ? "Unfavourite Track" : "Favourite Track"
+            text: root.menuTrackFav ? "☆  Unfavourite Track" : "★  Favourite Track"
             onTriggered: if (root.menuTrackData)
                 localAudioService.toggleFavoriteTrack(root.menuTrackData.filePath)
         }
         MenuItem {
-            text: "Reset Progress"
+            text: "↺  Reset Progress"
             visible: !!(root.menuTrackData && (root.menuTrackData.lastPosition || 0) > 0)
             onTriggered: if (root.menuTrackData)
                 localAudioService.resetTrackProgress(root.menuTrackData.filePath)
@@ -268,19 +268,19 @@ Rectangle {
         MenuSeparator {}
         MenuItem {
             enabled: !!(root.menuTrackData && (root.menuTrackData.primaryArtist || root.menuTrackData.artist || "").length > 0)
-            text: "Go to Artist"
+            text: "↗  Go to Artist"
             onTriggered: if (root.menuTrackData)
                 root.navigateToLibrary(root.menuTrackData.primaryArtist || root.menuTrackData.artist || "", "")
         }
         MenuItem {
             enabled: !!(root.menuTrackData && (root.menuTrackData.album || "").length > 0)
-            text: "Go to Album"
+            text: "↗  Go to Album"
             onTriggered: if (root.menuTrackData)
                 root.navigateToLibrary(root.menuTrackData.primaryArtist || root.menuTrackData.artist || "", root.menuTrackData.album || "")
         }
         MenuSeparator {}
         MenuItem {
-            text: "Assign Genre..."
+            text: "◈  Assign Genre..."
             onTriggered: {
                 if (!root.menuTrackData)
                     return;
@@ -292,7 +292,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Edit Metadata..."
+            text: "✎  Edit Metadata..."
             onTriggered: {
                 if (!root.menuTrackData)
                     return;
@@ -325,23 +325,23 @@ Rectangle {
     Menu {
         id: artistContextMenu
         MenuItem {
-            text: "Play Artist Now (Add to Queue)"
+            text: "▶  Play Artist Now (Add to Queue)"
             onTriggered: localAudioService.playArtistNow(root.menuArtistName)
         }
         MenuItem {
-            text: "Replace Queue & Play"
+            text: "▶  Replace Queue & Play"
             onTriggered: localAudioService.replaceQueueWithArtist(root.menuArtistName)
         }
         MenuItem {
-            text: "Add Artist to Queue"
+            text: "＋  Add Artist to Queue"
             onTriggered: localAudioService.enqueueArtist(root.menuArtistName)
         }
         MenuItem {
-            text: "Add Artist to Playlist..."
+            text: "≡  Add Artist to Playlist..."
             onTriggered: root.openAddToPlaylist("artist", "", root.menuArtistName, "")
         }
         MenuItem {
-            text: "Assign Genre..."
+            text: "◈  Assign Genre..."
             onTriggered: {
                 assignGenreDialog.targetFilePath = "";
                 assignGenreDialog.targetAlbum = "";
@@ -351,7 +351,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Edit Artist Name..."
+            text: "✎  Edit Artist Name..."
             onTriggered: {
                 editArtistDialog.targetArtist = root.menuArtistName;
                 editArtistDialog.targetAlbum = "";
@@ -359,7 +359,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: root.menuArtistFav ? "Unfavourite Artist" : "Favourite Artist"
+            text: root.menuArtistFav ? "☆  Unfavourite Artist" : "★  Favourite Artist"
             onTriggered: localAudioService.toggleFavoriteArtist(root.menuArtistName)
         }
     }
@@ -367,23 +367,23 @@ Rectangle {
     Menu {
         id: albumContextMenu
         MenuItem {
-            text: "Play Album Now (Add to Queue)"
+            text: "▶  Play Album Now (Add to Queue)"
             onTriggered: localAudioService.playAlbumNow(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Replace Queue & Play"
+            text: "▶  Replace Queue & Play"
             onTriggered: localAudioService.replaceQueueWithAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Add Album to Queue"
+            text: "＋  Add Album to Queue"
             onTriggered: localAudioService.enqueueAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Add Album to Playlist..."
+            text: "≡  Add Album to Playlist..."
             onTriggered: root.openAddToPlaylist("album", "", root.menuAlbumArtist, root.menuAlbumName)
         }
         MenuItem {
-            text: "Assign Genre..."
+            text: "◈  Assign Genre..."
             onTriggered: {
                 assignGenreDialog.targetFilePath = "";
                 assignGenreDialog.targetArtist = root.menuAlbumArtist;
@@ -393,7 +393,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Edit Album Name..."
+            text: "✎  Edit Album Name..."
             onTriggered: {
                 editAlbumDialog.targetArtist = root.menuAlbumArtist;
                 editAlbumDialog.targetAlbum = root.menuAlbumName;
@@ -401,7 +401,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Change Artist..."
+            text: "⇄  Change Artist..."
             onTriggered: {
                 editArtistDialog.targetArtist = root.menuAlbumArtist;
                 editArtistDialog.targetAlbum = root.menuAlbumName;
@@ -409,7 +409,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: "Remove Album Art"
+            text: "✕  Remove Album Art"
             onTriggered: {
                 var n = localAudioService.removeAlbumArt(root.menuAlbumArtist, root.menuAlbumName);
                 if (n > 0) {
@@ -418,7 +418,7 @@ Rectangle {
             }
         }
         MenuItem {
-            text: root.menuAlbumFav ? "Unfavourite Album" : "Favourite Album"
+            text: root.menuAlbumFav ? "☆  Unfavourite Album" : "★  Favourite Album"
             onTriggered: localAudioService.toggleFavoriteAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
     }

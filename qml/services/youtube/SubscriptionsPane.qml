@@ -33,7 +33,7 @@ RowLayout {
     Menu {
         id: videoActionContextMenu
         MenuItem {
-            text: root.menuVideoIsFav ? "Remove from Favourites" : "Add to Favourites"
+            text: root.menuVideoIsFav ? "☆  Remove from Favourites" : "★  Add to Favourites"
             onTriggered: if (root.menuVideoData)
                 playerController.toggleFavoriteVideo(root.menuVideoData)
         }
@@ -43,7 +43,7 @@ RowLayout {
             property bool alreadyFollowed: chId.length > 0 && playerController.isChannelFollowed(chId)
             visible: chId.length > 0 && (playerController.selectedChannelId === playerController.searchChannelId || !alreadyFollowed)
             height: visible ? implicitHeight : 0
-            text: alreadyFollowed ? ("Unfollow " + chTitle) : ("Follow " + chTitle)
+            text: alreadyFollowed ? ("✕  Unfollow " + chTitle) : ("＋  Follow " + chTitle)
             onTriggered: {
                 if (alreadyFollowed) {
                     playerController.unfollowChannel(chId);
@@ -58,7 +58,7 @@ RowLayout {
             }
         }
         MenuItem {
-            text: root.menuVideoRemoteWatchedPct > 0 ? ("Sync to local (" + root.menuVideoRemoteWatchedPct + "%)") : "Sync to local"
+            text: root.menuVideoRemoteWatchedPct > 0 ? ("↻  Sync to local (" + root.menuVideoRemoteWatchedPct + "%)") : "↻  Sync to local"
             enabled: playerController.isSignedIn
             onTriggered: {
                 if (!root.menuVideoData)
@@ -70,7 +70,7 @@ RowLayout {
         }
         MenuSeparator {}
         MenuItem {
-            text: "Erase progress"
+            text: "↺  Erase progress"
             enabled: root.menuVideoWatchedPct > 0
             onTriggered: {
                 if (!root.menuVideoData)
@@ -83,7 +83,7 @@ RowLayout {
         MenuItem {
             visible: playerController.selectedChannelId === playerController.historyChannelId
             height: visible ? implicitHeight : 0
-            text: "Remove from history"
+            text: "✕  Remove from history"
             onTriggered: if (root.menuVideoData)
                 playerController.removeFromHistory(root.menuVideoData.videoId || "")
         }
@@ -152,7 +152,7 @@ RowLayout {
             }
         }
         MenuItem {
-            text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true) ? "Remove from High Volume" : "Mark as High Volume"
+            text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true) ? "◈  Remove from High Volume" : "◈  Mark as High Volume"
             contentItem: Text {
                 text: parent.text
                 color: "#f8fafc"
@@ -256,11 +256,11 @@ RowLayout {
             Menu {
                 id: fcActionMenu
                 MenuItem {
-                    text: "Add Channel"
+                    text: "＋  Add Channel"
                     onTriggered: addChannelDialog.open()
                 }
                 MenuItem {
-                    text: playerController.subscriptionsLoading ? "Refreshing..." : "Refresh"
+                    text: playerController.subscriptionsLoading ? "↻  Refreshing..." : "↻  Refresh"
                     enabled: !playerController.subscriptionsLoading
                     onTriggered: playerController.refreshSubscriptions()
                 }
@@ -268,7 +268,7 @@ RowLayout {
                     visible: playerController.isSignedIn
                     height: visible ? implicitHeight : 0
                     enabled: !playerController.subscriptionsLoading
-                    text: playerController.subscriptionsLoading ? "Syncing..." : "Sync Subscriptions"
+                    text: playerController.subscriptionsLoading ? "↻  Syncing..." : "⇄  Sync Subscriptions"
                     onTriggered: playerController.syncAccountSubscriptions()
                 }
                 MenuSeparator {}
@@ -1077,6 +1077,25 @@ RowLayout {
                         videoSearchField.text = "";
                         playerController.setChannelVideoFilter("");
                     }
+                }
+            }
+
+            // Slim loading bar shown continuously from start until completion
+            RowLayout {
+                visible: !ytSearchBarRow.isGlobalSearch && playerController.channelVideosLoading
+                Layout.fillWidth: true
+                spacing: 8
+
+                BusyIndicator {
+                    running: parent.visible
+                    implicitWidth: 16
+                    implicitHeight: 16
+                }
+
+                Text {
+                    text: playerController.channelVideos.length > 0 ? "Loading remaining channels..." : "Loading channels..."
+                    color: "#94a3b8"
+                    font.pixelSize: 11
                 }
             }
 

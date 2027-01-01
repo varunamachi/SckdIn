@@ -32,6 +32,13 @@ class PodcastService : public ServiceInterface {
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool rssEnabled READ rssEnabled NOTIFY sourcesChanged)
     Q_PROPERTY(bool itunesEnabled READ itunesEnabled NOTIFY sourcesChanged)
+    Q_PROPERTY(bool isPreviewing READ isPreviewing NOTIFY previewChanged)
+    Q_PROPERTY(QString previewFeedUrl READ previewFeedUrl NOTIFY previewChanged)
+    Q_PROPERTY(
+        QString previewFeedTitle READ previewFeedTitle NOTIFY previewChanged)
+    Q_PROPERTY(
+        QString previewFeedAuthor READ previewFeedAuthor NOTIFY previewChanged)
+    Q_PROPERTY(QString previewFeedArt READ previewFeedArt NOTIFY previewChanged)
 
 public:
     explicit PodcastService(QObject* parent = nullptr);
@@ -128,6 +135,28 @@ public:
     bool itunesEnabled() const {
         return m_itunesEnabled;
     }
+    bool isPreviewing() const {
+        return m_isPreviewing;
+    }
+    QString previewFeedUrl() const {
+        return m_previewFeedUrl;
+    }
+    QString previewFeedTitle() const {
+        return m_previewFeedTitle;
+    }
+    QString previewFeedAuthor() const {
+        return m_previewFeedAuthor;
+    }
+    QString previewFeedArt() const {
+        return m_previewFeedArt;
+    }
+
+    Q_INVOKABLE bool isFeedSubscribed(const QString& feedUrl) const;
+    Q_INVOKABLE void previewFeed(const QString& feedUrl,
+                                 const QString& fallbackTitle = QString(),
+                                 const QString& fallbackAuthor = QString(),
+                                 const QString& fallbackArt = QString());
+    Q_INVOKABLE void exitPreview();
 
     Q_INVOKABLE void setSourceEnabled(const QString& sourceId, bool enabled);
     Q_INVOKABLE void subscribeFeed(const QString& feedUrl,
@@ -159,6 +188,7 @@ signals:
     void currentEpisodeChanged();
     void volumeChanged(int vol);
     void sourcesChanged();
+    void previewChanged();
     void toastRequested(const QString& message, bool isError);
 
 private:
@@ -192,4 +222,9 @@ private:
     int m_volume = 85;
     bool m_rssEnabled = true;
     bool m_itunesEnabled = true;
+    bool m_isPreviewing = false;
+    QString m_previewFeedUrl;
+    QString m_previewFeedTitle;
+    QString m_previewFeedAuthor;
+    QString m_previewFeedArt;
 };

@@ -29,6 +29,7 @@ flowchart TD
         Cast["ChromecastService\n(mDNS + Cast v2 TLS/Protobuf)"]
         CastHttp["CastHttpServer\n(Async Range, Proxy & FFmpeg EQ)"]
         Log["SckdDebug Logger\n(Off/Error/Warn/Info/Debug/Trace)"]
+        Spec["SpectrumMonitor\n(Linux PulseAudio/PipeWire + FFT)"]
     end
 
     subgraph SERVICES["Media Service Providers (src/services/)"]
