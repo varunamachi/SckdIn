@@ -1268,6 +1268,69 @@ void LocalAudioService::renameNarrowGenre(const QString& oldGenre,
     worker->start();
 }
 
+int LocalAudioService::renameBroadGenre(const QString& oldBroad,
+                                        const QString& newBroad) {
+    const QString oldTrim = oldBroad.trimmed();
+    const QString newTrim = newBroad.trimmed();
+    if (oldTrim.isEmpty() || newTrim.isEmpty()
+        || oldTrim.compare(newTrim, Qt::CaseInsensitive) == 0
+        || oldTrim.compare(QLatin1String("All"), Qt::CaseInsensitive) == 0) {
+        return 0;
+    }
+
+    int updated = 0;
+    if (m_db) {
+        updated = m_db->renameLocalAudioBroadGenre(oldTrim, newTrim);
+    }
+
+    // Update any narrow genres currently mapped to oldTrim in memory (including
+    // default-suggested mappings that were not yet persisted in SQLite).
+    for (const QVariant& mv : m_genreMappings) {
+        const QVariantMap mm = mv.toMap();
+        const QString narrow = mm.value(QStringLiteral("narrowGenre"))
+                                   .toString()
+                                   .trimmed();
+        const QString
+            broad = mm.value(QStringLiteral("broadGenre")).toString().trimmed();
+        if (!narrow.isEmpty()
+            && broad.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+            if (m_db) {
+                m_db->setLocalAudioGenreMapping(narrow, newTrim);
+            }
+            m_genreMap.insert(narrow.toLower(), newTrim);
+            ++updated;
+        }
+    }
+
+    // Replace/remove oldTrim in custom broad genres list and ensure newTrim
+    // exists if it was custom.
+    bool customChanged = false;
+    for (int i = m_customBroadGenres.size() - 1; i >= 0; --i) {
+        if (m_customBroadGenres[i].compare(oldTrim, Qt::CaseInsensitive) == 0) {
+            m_customBroadGenres.removeAt(i);
+            customChanged = true;
+        }
+    }
+    if (!m_customBroadGenres.contains(newTrim, Qt::CaseInsensitive)
+        && !m_allBroadGenreNames.contains(newTrim, Qt::CaseInsensitive)) {
+        m_customBroadGenres.append(newTrim);
+        customChanged = true;
+    }
+    if (customChanged && m_setConfig) {
+        m_setConfig(QStringLiteral("local_audio_custom_broad_genres"),
+                    m_customBroadGenres.join(QLatin1Char('\n')));
+    }
+
+    if (m_selectedBroadGenre.compare(oldTrim, Qt::CaseInsensitive) == 0) {
+        m_selectedBroadGenre = newTrim;
+    }
+    rebuildGenres();
+    rebuildTracks();
+    updateStatusMessage(QString("Renamed/merged broad genre '%1' into '%2'.")
+                            .arg(oldTrim, newTrim));
+    return qMax(1, updated);
+}
+
 bool LocalAudioService::updateTrackMetadata(const QString& filePath,
                                             const QString& title,
                                             const QString& artist,
@@ -1624,6 +1687,61 @@ int LocalAudioService::changeAlbumArtist(const QString& artist,
     return updated;
 }
 
+int LocalAudioService::removeAlbumArt(const QString& artist,
+                                      const QString& album) {
+    const QString albumTrim = album.trimmed();
+    const QVariantList tracks = tracksMatchingAlbum(artist, albumTrim);
+    if (tracks.isEmpty()) {
+        return 0;
+    }
+
+    const QString cachePrefix = m_artCacheDir.isEmpty()
+        ? QString()
+        : (QDir::cleanPath(m_artCacheDir) + QLatin1Char('/'));
+    QSet<QString> removedCacheFiles;
+    int updated = 0;
+
+    for (const QVariant& v : tracks) {
+        const QVariantMap tm = v.toMap();
+        const QString
+            fp = tm.value(QStringLiteral("filePath")).toString().trimmed();
+        if (fp.isEmpty()) {
+            continue;
+        }
+        const QString oldArt = QDir::cleanPath(
+            tm.value(QStringLiteral("artPath")).toString().trimmed());
+        // Only delete cached art inside our own app cache directory; never
+        // delete user-owned folder art (e.g. cover.jpg / folder.jpg).
+        if (!cachePrefix.isEmpty() && oldArt.startsWith(cachePrefix)
+            && !removedCacheFiles.contains(oldArt) && QFile::exists(oldArt)) {
+            QFile::remove(oldArt);
+            removedCacheFiles.insert(oldArt);
+        }
+        if (m_db) {
+            m_db->updateLocalAudioArt(fp, QString(), QString());
+        }
+        const int idx = m_trackIndexByPath.value(fp, -1);
+        if (idx >= 0 && idx < m_allTracks.size()) {
+            QVariantMap m = m_allTracks[idx].toMap();
+            m.insert(QStringLiteral("artPath"), QString());
+            m.insert(QStringLiteral("artUrl"), QString());
+            m_allTracks[idx] = m;
+        }
+        if (m_currentTrackPath == fp) {
+            m_currentTrackArtUrl.clear();
+            emit currentTrackChanged();
+        }
+        ++updated;
+    }
+
+    rebuildAlbums();
+    rebuildTracks();
+    updateStatusMessage(QString("Removed album art for '%1' (%2 track(s)).")
+                            .arg(albumTrim)
+                            .arg(updated));
+    return updated;
+}
+
 QVariantList LocalAudioService::tracksMatchingBroadGenre(
     const QString& broadGenre) const {
     const QString target = broadGenre.trimmed();
@@ -1690,6 +1808,27 @@ void LocalAudioService::replaceQueueWithBroadGenre(const QString& broadGenre) {
     playTrackInQueueInternal(startIdx, false);
 }
 
+void LocalAudioService::playBroadGenreNow(const QString& broadGenre) {
+    const QVariantList matches = tracksMatchingBroadGenre(broadGenre);
+    if (matches.isEmpty())
+        return;
+    int firstAdded = -1;
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        if (firstAdded < 0)
+            firstAdded = m_playQueuePaths.size();
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+    }
+    if (firstAdded >= 0) {
+        m_shuffleRemaining.clear();
+        playTrackInQueue(firstAdded);
+    }
+}
+
 void LocalAudioService::enqueueBroadGenre(const QString& broadGenre) {
     const QVariantList matches = tracksMatchingBroadGenre(broadGenre);
     int added = 0;
@@ -1736,6 +1875,27 @@ void LocalAudioService::replaceQueueWithNarrowGenre(
         resetShufflePool(startIdx);
     }
     playTrackInQueueInternal(startIdx, false);
+}
+
+void LocalAudioService::playNarrowGenreNow(const QString& narrowGenre) {
+    const QVariantList matches = tracksMatchingNarrowGenre(narrowGenre);
+    if (matches.isEmpty())
+        return;
+    int firstAdded = -1;
+    for (const QVariant& v : matches) {
+        const QVariantMap m = v.toMap();
+        const QString fp = m.value(QStringLiteral("filePath")).toString();
+        if (!QFile::exists(fp))
+            continue;
+        if (firstAdded < 0)
+            firstAdded = m_playQueuePaths.size();
+        m_playQueuePaths.append(fp);
+        m_playQueue.append(m);
+    }
+    if (firstAdded >= 0) {
+        m_shuffleRemaining.clear();
+        playTrackInQueue(firstAdded);
+    }
 }
 
 void LocalAudioService::enqueueNarrowGenre(const QString& narrowGenre) {

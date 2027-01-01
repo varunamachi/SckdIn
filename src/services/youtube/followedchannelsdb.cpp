@@ -697,6 +697,20 @@ void FollowedChannelsDb::updateChannelTimestamp(
     q.exec();
 }
 
+void FollowedChannelsDb::updateChannelTitle(const QString& channelId,
+                                            const QString& title) {
+    const QString cid = channelId.trimmed();
+    const QString clean = title.trimmed();
+    if (!m_db.isOpen() || cid.isEmpty() || clean.isEmpty()) {
+        return;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE followed_channels SET title = ? WHERE id = ?");
+    q.addBindValue(clean);
+    q.addBindValue(cid);
+    q.exec();
+}
+
 void FollowedChannelsDb::setChannelOrder(const QStringList& orderedChannelIds) {
     if (!m_db.isOpen() || orderedChannelIds.isEmpty()) {
         return;

@@ -73,6 +73,10 @@ class PlayerController : public ServiceInterface {
                    setMaxVideoQuality NOTIFY maxVideoQualityChanged)
     Q_PROPERTY(bool debugPageEnabled READ debugPageEnabled WRITE
                    setDebugPageEnabled NOTIFY debugPageEnabledChanged)
+    Q_PROPERTY(
+        QString logLevel READ logLevel WRITE setLogLevel NOTIFY logLevelChanged)
+    Q_PROPERTY(int latestVideosDays READ latestVideosDays WRITE
+                   setLatestVideosDays NOTIFY latestVideosDaysChanged)
     Q_PROPERTY(QString allLatestChannelId READ allLatestChannelId CONSTANT)
     Q_PROPERTY(QString highVolumeChannelId READ highVolumeChannelId CONSTANT)
     Q_PROPERTY(QString favoritesChannelId READ favoritesChannelId CONSTANT)
@@ -330,6 +334,14 @@ public:
         return m_debugPageEnabled;
     }
     Q_INVOKABLE void setDebugPageEnabled(bool enabled);
+    QString logLevel() const {
+        return m_logLevel;
+    }
+    Q_INVOKABLE void setLogLevel(const QString& level);
+    int latestVideosDays() const {
+        return m_latestVideosDays;
+    }
+    Q_INVOKABLE void setLatestVideosDays(int days);
     QString allLatestChannelId() const;
     QString highVolumeChannelId() const;
     QString favoritesChannelId() const;
@@ -572,6 +584,8 @@ signals:
     void seekStepSecondsChanged(int seconds);
     void maxVideoQualityChanged(const QString& quality);
     void debugPageEnabledChanged(bool enabled);
+    void logLevelChanged(const QString& level);
+    void latestVideosDaysChanged(int days);
     void favoritesChanged();
     void historyChanged();
     void databasePathChanged(const QString& path);
@@ -698,6 +712,8 @@ private:
     int m_seekStepSeconds = 10;
     QString m_maxVideoQuality = QStringLiteral("auto");
     bool m_debugPageEnabled = false;
+    QString m_logLevel;
+    int m_latestVideosDays = 3;
     QString m_difmIconPath;
     QVariantList m_browserHistoryResults;
     bool m_browserHistoryLoading = false;
@@ -708,10 +724,13 @@ private:
     QString m_testDbPath;
     QString m_appIconPath;
     int m_visibleVideoLimit = 30;
+    qint64 m_latestWindowMaxAgeSecs = 3LL * 86400LL;
     QVariantList m_cachedLatestVideos;
     QString m_cachedLatestTag;
+    qint64 m_cachedLatestLastLoadSecs = 0;
     QVariantList m_cachedHighVolumeVideos;
     QString m_cachedHighVolumeTag;
+    qint64 m_cachedHighVolumeLastLoadSecs = 0;
     bool m_subscriptionsLoading = false;
     bool m_channelVideosLoading = false;
     QHash<QByteArray, QByteArray> m_ytCookies;

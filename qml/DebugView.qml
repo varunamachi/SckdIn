@@ -9,10 +9,37 @@ Rectangle {
     border.color: "#1e293b"
     border.width: 1
 
+    function toneColor(tone) {
+        if (tone === "ok")
+            return "#34d399";
+        if (tone === "warn")
+            return "#facc15";
+        if (tone === "error")
+            return "#f87171";
+        if (tone === "accent")
+            return "#38bdf8";
+        return "#cbd5e1";
+    }
+
+    function statusColor(status) {
+        if (status === "ok")
+            return "#34d399";
+        if (status === "warn")
+            return "#facc15";
+        if (status === "error")
+            return "#f87171";
+        return "#64748b";
+    }
+
+    TextEdit {
+        id: hiddenReportBuffer
+        visible: false
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 24
-        spacing: 20
+        spacing: 16
 
         // Header
         RowLayout {
@@ -34,225 +61,179 @@ Rectangle {
                     font.bold: true
                 }
                 Text {
-                    text: "Receiver endpoints, database status, and live activity logs"
+                    text: "Modular runtime, subsystem, and service plugin diagnostics"
                     color: "#94a3b8"
                     font.pixelSize: 12
                 }
             }
-        }
 
-        // Info Grid Card
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: infoGrid.implicitHeight + 28
-            radius: 10
-            color: "#111827"
-            border.color: "#1e293b"
-            border.width: 1
-
-            GridLayout {
-                id: infoGrid
-                anchors.fill: parent
-                anchors.margins: 14
-                columns: 2
-                columnSpacing: 18
-                rowSpacing: 8
-
-                Text {
-                    text: "Device Name:"
-                    color: "#64748b"
-                    font.pixelSize: 12
+            Button {
+                id: refreshDiagBtn
+                text: "↻ Refresh"
+                implicitHeight: 30
+                leftPadding: 12
+                rightPadding: 12
+                background: Rectangle {
+                    color: refreshDiagBtn.hovered ? "#334155" : "#1e293b"
+                    radius: 6
+                    border.color: "#475569"
+                    border.width: 1
                 }
-                Text {
-                    text: playerController.deviceName
+                contentItem: Text {
+                    text: refreshDiagBtn.text
                     color: "#e2e8f0"
                     font.pixelSize: 12
                     font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: serviceRegistry.refreshDiagnostics()
+            }
+
+            Button {
+                id: copyReportBtn
+                text: "📋 Copy Report"
+                implicitHeight: 30
+                leftPadding: 12
+                rightPadding: 12
+                background: Rectangle {
+                    color: copyReportBtn.hovered ? "#1d4ed8" : "#1e3a8a"
+                    radius: 6
+                    border.color: "#3b82f6"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: copyReportBtn.text
+                    color: "#f8fafc"
+                    font.pixelSize: 12
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    hiddenReportBuffer.text = serviceRegistry.formatDiagnosticsReport();
+                    hiddenReportBuffer.selectAll();
+                    hiddenReportBuffer.copy();
+                    hiddenReportBuffer.deselect();
+                    copyReportBtn.text = "✓ Report Copied!";
+                    reportResetTimer.restart();
                 }
 
-                Text {
-                    text: "Local Endpoint:"
-                    color: "#64748b"
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: "http://" + playerController.localIp + ":" + playerController.dialPort + "/dd.xml"
-                    color: "#38bdf8"
-                    font.pixelSize: 12
-                    font.family: "Monospace"
-                }
-
-                Text {
-                    text: "Sender Status:"
-                    color: "#64748b"
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: playerController.senderConnected ? ("Connected: " + (playerController.senderName || "Mobile App")) : "Idle (listening for DIAL / Lounge)"
-                    color: playerController.senderConnected ? "#34d399" : "#cbd5e1"
-                    font.pixelSize: 12
-                }
-
-                Text {
-                    text: "YouTube Account:"
-                    color: "#64748b"
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: playerController.isSignedIn ? "Signed In (progress sync active)" : "Signed Out"
-                    color: playerController.isSignedIn ? "#34d399" : "#cbd5e1"
-                    font.pixelSize: 12
-                }
-
-                Text {
-                    text: "Database Mode:"
-                    color: "#64748b"
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: playerController.isTestMode ? "TEST MODE (temporary empty DB)" : "Normal (persistent)"
-                    color: playerController.isTestMode ? "#facc15" : "#cbd5e1"
-                    font.pixelSize: 12
-                    font.bold: playerController.isTestMode
-                }
-
-                Text {
-                    text: "Active Database:"
-                    color: "#64748b"
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: playerController.databasePath
-                    color: "#94a3b8"
-                    font.pixelSize: 11
-                    font.family: "Monospace"
-                    elide: Text.ElideMiddle
-                    Layout.fillWidth: true
+                Timer {
+                    id: reportResetTimer
+                    interval: 2000
+                    onTriggered: copyReportBtn.text = "📋 Copy Report"
                 }
             }
         }
 
-        // AudioAddict Diagnostics Card
-        Rectangle {
+        // Modular Diagnostic Cards
+        ScrollView {
             Layout.fillWidth: true
-            implicitHeight: difmGrid.implicitHeight + 28
-            radius: 10
-            color: "#111827"
-            border.color: "#1e293b"
-            border.width: 1
+            Layout.fillHeight: true
+            Layout.preferredHeight: 360
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 8
+                width: Math.max(0, parent.width - 12)
+                spacing: 12
 
-                Text {
-                    text: "AudioAddict (AA) Diagnostics"
-                    color: "#38bdf8"
-                    font.pixelSize: 13
-                    font.bold: true
-                }
+                Repeater {
+                    model: serviceRegistry.diagnosticSections
 
-                GridLayout {
-                    id: difmGrid
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 18
-                    rowSpacing: 6
-
-                    Text {
-                        text: "Service State:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: playerController.difmEnabled ? "Enabled" : "Disabled"
-                        color: playerController.difmEnabled ? "#34d399" : "#94a3b8"
-                        font.pixelSize: 12
-                    }
-
-                    Text {
-                        text: "Active Network:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: audioAddictService.activeNetworkName
-                        color: "#cbd5e1"
-                        font.pixelSize: 12
-                    }
-
-                    Text {
-                        text: "Listen Key:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: audioAddictService.hasListenKey ? ("Configured (" + audioAddictService.listenKey.length + " chars)") : "Not configured"
-                        color: audioAddictService.hasListenKey ? "#34d399" : "#facc15"
-                        font.pixelSize: 12
-                    }
-
-                    Text {
-                        text: "Stream Quality:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: audioAddictService.quality
-                        color: "#cbd5e1"
-                        font.pixelSize: 12
-                        font.family: "Monospace"
-                    }
-
-                    Text {
-                        text: "Catalog / Followed:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: audioAddictService.diagnostics.channelsLoaded + " channels • " + audioAddictService.diagnostics.categoriesCount + " categories • " + audioAddictService.favoritesCount + " followed • " + audioAddictService.likedTracksCount + " liked"
-                        color: "#cbd5e1"
-                        font.pixelSize: 12
-                    }
-
-                    Text {
-                        text: "Active Playback:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: audioAddictService.currentChannelName.length > 0 ? (audioAddictService.currentChannelNetworkName + " — " + audioAddictService.currentChannelName + (audioAddictService.isPlaying ? " (Playing)" : " (Stopped)")) : "Idle"
-                        color: audioAddictService.isPlaying ? "#38bdf8" : "#cbd5e1"
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
+                    delegate: Rectangle {
+                        required property var modelData
                         Layout.fillWidth: true
-                    }
+                        implicitHeight: cardCol.implicitHeight + 24
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
 
-                    Text {
-                        visible: audioAddictService.errorMessage.length > 0
-                        text: "Last Error:"
-                        color: "#f87171"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        visible: audioAddictService.errorMessage.length > 0
-                        text: audioAddictService.errorMessage
-                        color: "#fca5a5"
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
+                        ColumnLayout {
+                            id: cardCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
 
-                    Text {
-                        text: "Thumbnail Cache:"
-                        color: "#64748b"
-                        font.pixelSize: 12
-                    }
-                    Text {
-                        text: thumbnailCache.cachedCount + " images cached • " + thumbnailCache.hits + " hits / " + thumbnailCache.misses + " misses"
-                        color: "#cbd5e1"
-                        font.pixelSize: 12
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    width: 8
+                                    height: 8
+                                    radius: 4
+                                    color: root.statusColor(modelData.status)
+                                }
+
+                                Text {
+                                    text: modelData.title
+                                    color: modelData.accentColor || "#38bdf8"
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle {
+                                    radius: 4
+                                    color: "#1e293b"
+                                    implicitWidth: catLabel.implicitWidth + 12
+                                    implicitHeight: catLabel.implicitHeight + 4
+
+                                    Text {
+                                        id: catLabel
+                                        anchors.centerIn: parent
+                                        text: (modelData.category || "plugin").toUpperCase()
+                                        color: "#94a3b8"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                    }
+                                }
+                            }
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 18
+                                rowSpacing: 5
+
+                                Repeater {
+                                    model: modelData.entries
+
+                                    delegate: Item {
+                                        required property var modelData
+                                        Layout.columnSpan: 2
+                                        Layout.fillWidth: true
+                                        implicitHeight: entryRow.implicitHeight
+
+                                        RowLayout {
+                                            id: entryRow
+                                            anchors.fill: parent
+                                            spacing: 12
+
+                                            Text {
+                                                Layout.preferredWidth: 160
+                                                text: modelData.label + ":"
+                                                color: "#64748b"
+                                                font.pixelSize: 11
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: modelData.value
+                                                color: root.toneColor(modelData.tone)
+                                                font.pixelSize: 11
+                                                font.family: modelData.mono ? "Monospace" : ""
+                                                wrapMode: Text.WrapAnywhere
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -273,8 +254,8 @@ Rectangle {
 
             Button {
                 id: copyBtn
-                text: "📋 Copy All"
-                implicitHeight: 30
+                text: "📋 Copy Logs"
+                implicitHeight: 28
                 leftPadding: 12
                 rightPadding: 12
                 background: Rectangle {
@@ -286,7 +267,7 @@ Rectangle {
                 contentItem: Text {
                     text: copyBtn.text
                     color: "#e2e8f0"
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -302,14 +283,15 @@ Rectangle {
                 Timer {
                     id: copyResetTimer
                     interval: 2000
-                    onTriggered: copyBtn.text = "📋 Copy All"
+                    onTriggered: copyBtn.text = "📋 Copy Logs"
                 }
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: 170
+            Layout.minimumHeight: 110
             radius: 10
             color: "#020617"
             border.color: "#1e293b"
@@ -329,7 +311,7 @@ Rectangle {
                     color: "#94a3b8"
                     selectedTextColor: "#ffffff"
                     selectionColor: "#2563eb"
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     font.family: "Monospace"
                     wrapMode: TextEdit.Wrap
                     background: null

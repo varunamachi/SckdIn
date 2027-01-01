@@ -24,6 +24,90 @@ constexpr const char* kHistoryChannelId = "__watch_history__";
 constexpr const char* kSearchChannelId = "__youtube_search__";
 constexpr qint64 kHighVolumeMaxAgeSecs = 3LL * 86400LL;
 constexpr qint64 kLatestInitialMaxAgeSecs = 3LL * 86400LL;
+constexpr qint64 kLatestLoadMoreStepSecs = 2LL * 86400LL;
+
+inline qint64 nextLatestMaxAgeSecs(qint64 currentMaxAgeSecs) {
+    return currentMaxAgeSecs + kLatestLoadMoreStepSecs;
+}
+
+inline bool looksLikeChannelId(const QString& s) {
+    static const QRegularExpression re(QStringLiteral("^UC[a-zA-Z0-9_-]{22}$"));
+    return re.match(s.trimmed()).hasMatch();
+}
+
+inline QString extractChannelTitleFromHtml(const QByteArray& htmlBytes) {
+    const QString html = QString::fromUtf8(htmlBytes);
+    static const QRegularExpression ogTitleRe(QStringLiteral("<meta\\s+"
+                                                             "property=[\"']og:"
+                                                             "title[\"']\\s+"
+                                                             "content=[\"']([^"
+                                                             "\"']+)[\"']"));
+    static const QRegularExpression ogTitleRevRe(QStringLiteral("<meta\\s+"
+                                                                "content=[\"']("
+                                                                "[^\"']+)[\"']"
+                                                                "\\s+"
+                                                                "property=[\"']"
+                                                                "og:title[\"'"
+                                                                "]"));
+    static const QRegularExpression nameTitleRe(QStringLiteral("<meta\\s+name=["
+                                                               "\"']title[\"']"
+                                                               "\\s+"
+                                                               "content=[\"'](["
+                                                               "^\"']+)[\"']"));
+
+    QRegularExpressionMatch m = ogTitleRe.match(html);
+    if (!m.hasMatch()) {
+        m = ogTitleRevRe.match(html);
+    }
+    if (!m.hasMatch()) {
+        m = nameTitleRe.match(html);
+    }
+    if (!m.hasMatch()) {
+        return {};
+    }
+    QString title = m.captured(1).trimmed();
+    title.replace(QLatin1String("&amp;"), QLatin1String("&"));
+    title.replace(QLatin1String("&quot;"), QLatin1String("\""));
+    title.replace(QLatin1String("&#39;"), QLatin1String("'"));
+    title.replace(QLatin1String("&apos;"), QLatin1String("'"));
+    title.replace(QLatin1String("&lt;"), QLatin1String("<"));
+    title.replace(QLatin1String("&gt;"), QLatin1String(">"));
+    title = title.trimmed();
+    if (title.isEmpty()
+        || title.compare(QLatin1String("YouTube"), Qt::CaseInsensitive) == 0
+        || looksLikeChannelId(title)) {
+        return {};
+    }
+    return title;
+}
+
+inline double extractDurationSecondsFromHtml(const QByteArray& htmlBytes) {
+    const QString html = QString::fromUtf8(htmlBytes);
+    static const QRegularExpression lenRe(QStringLiteral("\"lengthSeconds\"\\s*"
+                                                         ":\\s*\"(\\d+)\""));
+    if (const auto m = lenRe.match(html); m.hasMatch()) {
+        bool ok = false;
+        const double secs = m.captured(1).toDouble(&ok);
+        if (ok && secs > 0.0) {
+            return secs;
+        }
+    }
+    static const QRegularExpression isoRe(QStringLiteral("itemprop="
+                                                         "\"duration\"\\s+"
+                                                         "content=\"PT"
+                                                         "(?:(\\d+)H)?(?:(\\d+)"
+                                                         "M)?(?:(\\d+)S)?\""));
+    if (const auto m = isoRe.match(html); m.hasMatch()) {
+        const double h = m.captured(1).toDouble();
+        const double min = m.captured(2).toDouble();
+        const double s = m.captured(3).toDouble();
+        const double total = h * 3600.0 + min * 60.0 + s;
+        if (total > 0.0) {
+            return total;
+        }
+    }
+    return 0.0;
+}
 
 inline bool isWithinMaxAge(const QDateTime& pubDt,
                            const QDateTime& nowUtc,
@@ -162,6 +246,43 @@ inline bool isShortEntry(const QString& linkHref, const QString& title) {
     return shortsTagRe.match(title).hasMatch();
 }
 
+inline bool isMembersOnlyVideoRenderer(const QJsonObject& vr) {
+    const QJsonArray badges = vr.value(QStringLiteral("badges")).toArray();
+    for (const QJsonValue& b : badges) {
+        const QJsonObject mbr = b.toObject()
+                                    .value(QStringLiteral("metadataBadgeRendere"
+                                                          "r"))
+                                    .toObject();
+        if (mbr.isEmpty()) {
+            continue;
+        }
+        const QString style = mbr.value(QStringLiteral("style")).toString();
+        if (style == QLatin1String("BADGE_STYLE_TYPE_MEMBERS_ONLY")) {
+            return true;
+        }
+        const QString label = mbr.value(QStringLiteral("label")).toString();
+        if (label.contains(QLatin1String("Members only"),
+                           Qt::CaseInsensitive)) {
+            return true;
+        }
+        const QString iconType = mbr.value(QStringLiteral("icon"))
+                                     .toObject()
+                                     .value(QStringLiteral("iconType"))
+                                     .toString();
+        if (iconType == QLatin1String("SPONSORSHIP_STAR")) {
+            return true;
+        }
+        const QString a11y = mbr.value(QStringLiteral("accessibilityData"))
+                                 .toObject()
+                                 .value(QStringLiteral("label"))
+                                 .toString();
+        if (a11y.contains(QLatin1String("Members only"), Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline bool extractAccountWatchProgress(const QJsonObject& playerResp,
                                         const QJsonObject& initialData,
                                         double& outSeconds,
@@ -243,6 +364,13 @@ inline bool extractAccountWatchProgress(const QJsonObject& playerResp,
         return true;
     }
     return false;
+}
+
+inline bool isPublishedSince(qint64 pubSecs, qint64 lastLoadSecs) {
+    if (lastLoadSecs <= 0) {
+        return true;
+    }
+    return pubSecs > 0 && pubSecs >= lastLoadSecs;
 }
 
 inline bool hasNewVideos(const QVariantList& cached,

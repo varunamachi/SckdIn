@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <memory>
 
+#include "../src/core/debuglog.h"
 #include "../src/core/globalhistorymodel.h"
 #include "../src/core/platform/platformenvironmentbackend.h"
 #include "../src/core/platform/powerinhibitorbackend.h"
@@ -264,6 +265,43 @@ private slots:
             QStringLiteral("/tmp/sckdin_no_such_dir"),
             QStringLiteral("/tmp/sckdin_no_such_dir"));
         QVERIFY(missing.isEmpty());
+    }
+
+    void logLevelsAndTraceGating() {
+        using SckdDebug::LogLevel;
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Off),
+                 QStringLiteral("off"));
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Error),
+                 QStringLiteral("error"));
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Warn),
+                 QStringLiteral("warn"));
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Info),
+                 QStringLiteral("info"));
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Debug),
+                 QStringLiteral("debug"));
+        QCOMPARE(SckdDebug::logLevelToString(LogLevel::Trace),
+                 QStringLiteral("trace"));
+
+        QCOMPARE(SckdDebug::logLevelFromString(QStringLiteral("INFO"),
+                                               LogLevel::Error),
+                 LogLevel::Info);
+        QCOMPARE(SckdDebug::logLevelFromString(QStringLiteral("invalid"),
+                                               LogLevel::Info),
+                 LogLevel::Info);
+
+        const LogLevel orig = SckdDebug::logLevel();
+        SckdDebug::setLogLevel(LogLevel::Info);
+        QVERIFY(SckdDebug::isLevelEnabled(LogLevel::Error));
+        QVERIFY(SckdDebug::isLevelEnabled(LogLevel::Warn));
+        QVERIFY(SckdDebug::isLevelEnabled(LogLevel::Info));
+        QVERIFY(!SckdDebug::isLevelEnabled(LogLevel::Debug));
+        QVERIFY(!SckdDebug::isLevelEnabled(LogLevel::Trace));
+
+        SckdDebug::setLogLevel(LogLevel::Trace);
+        QCOMPARE(SckdDebug::isLevelEnabled(LogLevel::Trace),
+                 SckdBuildInfo::isDebugBuild());
+
+        SckdDebug::setLogLevel(orig);
     }
 };
 

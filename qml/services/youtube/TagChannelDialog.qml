@@ -119,18 +119,18 @@ Dialog {
             }
         }
 
-        // Refetch channel thumbnail
+        // Refetch channel name & thumbnail
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
             Text {
-                text: "Channel Thumbnail"
+                text: "Name & Thumbnail"
                 color: "#cbd5e1"
                 font.pixelSize: 12
                 Layout.fillWidth: true
             }
             Button {
-                text: "↻ Refetch Thumbnail"
+                text: "↻ Fetch Name & Thumbnail"
                 implicitHeight: 30
                 leftPadding: 12
                 rightPadding: 12

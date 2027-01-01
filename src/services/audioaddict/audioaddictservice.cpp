@@ -1,4 +1,5 @@
 #include "audioaddictservice.h"
+#include "../../core/debuglog.h"
 #include "../youtube/followedchannelsdb.h"
 
 #include <QDateTime>
@@ -1268,6 +1269,7 @@ void AudioAddictService::playChannel(const QVariantMap& channel) {
 
     m_currentChannelId = channel.value("id").toInt();
     m_currentChannelKey = key;
+    SCKD_LOG_INFO() << "[AudioAddict] Playing channel:" << netKey << "/" << key;
     m_currentChannelName = channel.value("name").toString().trimmed();
     m_currentChannelNetworkKey = netKey;
     m_currentChannelArt = channel.value("art").toString().trimmed();

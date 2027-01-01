@@ -133,6 +133,25 @@ RowLayout {
             }
         }
         MenuItem {
+            text: "↻  Fetch Real Name & Thumbnail"
+            contentItem: Text {
+                text: parent.text
+                color: parent.highlighted ? "#ffffff" : "#e2e8f0"
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            background: Rectangle {
+                color: parent.highlighted ? "#7f1d1d" : "transparent"
+                radius: 6
+            }
+            onTriggered: {
+                if (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.id) {
+                    playerController.fetchChannelThumbnail(fcChannelContextMenu.targetChannel.id);
+                }
+            }
+        }
+        MenuItem {
             text: (fcChannelContextMenu.targetChannel && fcChannelContextMenu.targetChannel.highVolume === true) ? "Remove from High Volume" : "Mark as High Volume"
             contentItem: Text {
                 text: parent.text
@@ -342,18 +361,21 @@ RowLayout {
                 Layout.fillHeight: true
                 clip: true
                 spacing: 5
-                rightMargin: root.compactMode ? 0 : 10
+                rightMargin: root.compactMode ? 0 : 12
                 model: playerController.followedChannels
                 boundsBehavior: Flickable.StopAtBounds
                 flickDeceleration: 4000
                 maximumFlickVelocity: 6000
                 WheelHandler {
-                    target: parent
+                    target: null
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     onWheel: function (event) {
-                        var lv = parent;
-                        var maxY = Math.max(0, lv.contentHeight - lv.height);
-                        var delta = event.angleDelta.y * 2.2;
-                        lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                        var minY = channelsListView.originY;
+                        var maxY = minY + Math.max(0, channelsListView.contentHeight - channelsListView.height);
+                        if (maxY <= minY)
+                            return;
+                        var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 110.0;
+                        channelsListView.contentY = Math.max(minY, Math.min(maxY, channelsListView.contentY - dy));
                         event.accepted = true;
                     }
                 }
@@ -372,19 +394,6 @@ RowLayout {
                         event.accepted = true;
                     } else if (event.key === Qt.Key_PageUp) {
                         channelsListView.pageScroll(-1);
-                        event.accepted = true;
-                    }
-                }
-
-                WheelHandler {
-                    target: null
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: function (event) {
-                        var maxY = Math.max(0, channelsListView.contentHeight - channelsListView.height);
-                        if (maxY <= 0)
-                            return;
-                        var dy = event.pixelDelta.y !== 0 ? event.pixelDelta.y : (event.angleDelta.y / 120.0) * 110.0;
-                        channelsListView.contentY = Math.max(0, Math.min(maxY, channelsListView.contentY - dy));
                         event.accepted = true;
                     }
                 }
@@ -409,7 +418,14 @@ RowLayout {
                         return;
                     var minIdx = firstRealIndex();
                     var contentYPos = channelsListView.contentY + dragPointerY;
-                    var idx = channelsListView.indexAt(10, Math.max(0, Math.min(channelsListView.contentHeight - 1, contentYPos)));
+                    var maxY = Math.max(0, channelsListView.contentHeight - 1);
+                    var sampleX = Math.max(16, channelsListView.width * 0.5);
+                    var probeY = Math.max(0, Math.min(maxY, contentYPos));
+                    var idx = channelsListView.indexAt(sampleX, probeY);
+                    if (idx === -1)
+                        idx = channelsListView.indexAt(sampleX, Math.max(0, probeY - 6));
+                    if (idx === -1)
+                        idx = channelsListView.indexAt(sampleX, Math.min(maxY, probeY + 6));
                     if (idx === -1) {
                         idx = (contentYPos < 96) ? minIdx : (channelsListView.count - 1);
                     }
@@ -470,6 +486,7 @@ RowLayout {
                     border.width: 1
 
                     RowLayout {
+                        z: 1
                         anchors.fill: parent
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
@@ -496,17 +513,22 @@ RowLayout {
                     visible: !root.compactMode
                     policy: root.compactMode ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
                     active: hovered || pressed || channelsListView.moving
-                    width: root.compactMode ? 0 : 7
-                    padding: 1
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    implicitWidth: 8
+                    width: root.compactMode ? 0 : 8
+                    padding: 0
+                    z: 10
                     background: Rectangle {
                         color: "#1a1e293b"
                         radius: 4
                     }
                     contentItem: Rectangle {
-                        implicitWidth: 5
+                        implicitWidth: 6
                         radius: 3
                         color: chScrollBar.pressed ? "#60a5fa" : (chScrollBar.hovered ? "#94a3b8" : "#475569")
-                        opacity: chScrollBar.active ? 0.95 : 0.45
+                        opacity: chScrollBar.active ? 0.95 : 0.6
                         Behavior on opacity {
                             NumberAnimation {
                                 duration: 150
@@ -522,7 +544,7 @@ RowLayout {
 
                 delegate: Rectangle {
                     id: chDelegate
-                    width: root.compactMode ? channelsListView.width : Math.max(0, channelsListView.width - 12)
+                    width: root.compactMode ? channelsListView.width : Math.max(0, channelsListView.width - 14)
                     property bool isPseudo: modelData.isPseudo === true
                     property bool isSelected: playerController.selectedChannelId === modelData.id
                     property bool isDraggingThis: channelsListView.dragChannelId === modelData.id
@@ -615,6 +637,7 @@ RowLayout {
                     }
 
                     RowLayout {
+                        z: 1
                         anchors.fill: parent
                         anchors.leftMargin: root.compactMode ? 0 : (isPseudo ? 8 : 4)
                         anchors.rightMargin: root.compactMode ? 0 : 6
@@ -1103,12 +1126,15 @@ RowLayout {
                 flickDeceleration: 4000
                 maximumFlickVelocity: 6000
                 WheelHandler {
-                    target: parent
+                    target: null
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     onWheel: function (event) {
-                        var lv = parent;
-                        var maxY = Math.max(0, lv.contentHeight - lv.height);
-                        var delta = event.angleDelta.y * 2.2;
-                        lv.contentY = Math.max(0, Math.min(maxY, lv.contentY - delta));
+                        var minY = videosListView.originY;
+                        var maxY = minY + Math.max(0, videosListView.contentHeight - videosListView.height);
+                        if (maxY <= minY)
+                            return;
+                        var delta = event.pixelDelta.y !== 0 ? (event.pixelDelta.y * 1.8) : (event.angleDelta.y * 2.8);
+                        videosListView.contentY = Math.max(minY, Math.min(maxY, videosListView.contentY - delta));
                         event.accepted = true;
                     }
                 }
@@ -1174,7 +1200,7 @@ RowLayout {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.verticalCenter: parent.verticalCenter
                         enabled: !playerController.channelVideosLoading
-                        text: playerController.channelVideosLoading ? "Loading more..." : (playerController.remainingVideosCount > 0 ? ("More (" + Math.min(20, playerController.remainingVideosCount) + " of " + playerController.remainingVideosCount + " remaining)") : "Load more videos...")
+                        text: playerController.channelVideosLoading ? "Loading more..." : (playerController.remainingVideosCount > 0 ? (playerController.selectedChannelId === playerController.allLatestChannelId ? ("More (+2 days, " + playerController.remainingVideosCount + " remaining)") : ("More (" + Math.min(20, playerController.remainingVideosCount) + " of " + playerController.remainingVideosCount + " remaining)")) : "Load more videos...")
                         implicitHeight: 32
                         leftPadding: 16
                         rightPadding: 16
@@ -1291,10 +1317,10 @@ RowLayout {
                     }
 
                     RowLayout {
+                        z: 1
                         anchors.fill: parent
                         anchors.margins: 7
                         spacing: 10
-                        z: 1
 
                         // Thumbnail with Duration Badge & Watched Progress Bar
                         Rectangle {

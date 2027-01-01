@@ -348,6 +348,20 @@ private slots:
             }
         }
         QVERIFY(verifiedRename);
+
+        QVERIFY(db.setLocalAudioGenreMapping(QStringLiteral("Post Rock"),
+                                             QStringLiteral("Rock")));
+        QVERIFY(db.setLocalAudioGenreMapping(QStringLiteral("Indie Rock"),
+                                             QStringLiteral("Rock")));
+        const int moved = db.renameLocalAudioBroadGenre(QStringLiteral("Rock"),
+                                                        QStringLiteral("Alterna"
+                                                                       "tive"));
+        QCOMPARE(moved, 2);
+        const QHash<QString, QString> mergedMap = db.loadLocalAudioGenreMap();
+        QCOMPARE(mergedMap.value(QStringLiteral("post rock")),
+                 QStringLiteral("Alternative"));
+        QCOMPARE(mergedMap.value(QStringLiteral("indie rock")),
+                 QStringLiteral("Alternative"));
     }
 };
 

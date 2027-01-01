@@ -15,6 +15,8 @@ class QProcess;
 class AudioAddictService;
 class LocalAudioService;
 class PlayerController;
+class PodcastService;
+class InternetRadioService;
 class TestThumbnailAndCastProtocol;
 
 /**
@@ -51,6 +53,7 @@ public:
     void setServices(AudioAddictService* aa,
                      LocalAudioService* la,
                      PlayerController* yt = nullptr);
+    void setExtraServices(PodcastService* pod, InternetRadioService* radio);
     void setEqualizerFilter(const QString& filterString);
 
     QVariantList devices() const {
@@ -197,6 +200,8 @@ private:
     AudioAddictService* m_audioAddict = nullptr;
     LocalAudioService* m_localAudio = nullptr;
     PlayerController* m_youtube = nullptr;
+    PodcastService* m_podcasts = nullptr;
+    InternetRadioService* m_radio = nullptr;
     QNetworkAccessManager* m_nam = nullptr;
     QProcess* m_ytdlpProc = nullptr;
     QString m_localIp;

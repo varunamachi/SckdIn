@@ -1,6 +1,7 @@
 #include "core/apppaths.h"
 #include "core/buildinfo.h"
 #include "core/chromecastservice.h"
+#include "core/debuglog.h"
 #include "core/equalizercontroller.h"
 #include "core/globalhistoryservice.h"
 #include "core/mprisservice.h"
@@ -11,6 +12,8 @@
 #include "core/thumbnailcache.h"
 #include "services/audioaddict/audioaddictservice.h"
 #include "services/localaudio/localaudioservice.h"
+#include "services/podcasts/podcastservice.h"
+#include "services/radio/internetradioservice.h"
 #include "services/youtube/dialserver.h"
 #include "services/youtube/loungeservice.h"
 #include "services/youtube/mpvvideoitem.h"
@@ -228,13 +231,25 @@ int main(int argc, char* argv[]) {
     QCommandLineOption testOpt("test-mode",
                                "Use a temporary empty database for testing");
     QCommandLineOption fsOpt("fullscreen", "Launch in fullscreen mode");
+    QCommandLineOption debugOpt("debug",
+                                "Enable verbose diagnostic logging (also "
+                                "enabled in Debug builds)");
     parser.addOption(nameOpt);
     parser.addOption(portOpt);
     parser.addOption(ipOpt);
     parser.addOption(dbOpt);
     parser.addOption(testOpt);
     parser.addOption(fsOpt);
+    parser.addOption(debugOpt);
     parser.process(app);
+
+    if (parser.isSet(debugOpt)) {
+        SckdDebug::setVerboseEnabled(true);
+    }
+    SCKD_LOG_INFO() << "[App] Starting SckdIn (buildType="
+                    << SckdBuildInfo::buildTypeName() << ", logLevel="
+                    << SckdDebug::logLevelToString(SckdDebug::logLevel())
+                    << ", cliDebugFlag=" << parser.isSet(debugOpt) << ")";
 
     const QString friendlyName = parser.value(nameOpt);
     const quint16 port = static_cast<quint16>(parser.value(portOpt).toUInt());
@@ -265,6 +280,10 @@ int main(int argc, char* argv[]) {
 
     PlayerController controller(
         friendlyName, localIp, port, dbOverride, testMode);
+    if (parser.isSet(debugOpt)) {
+        // Ensure --debug CLI flag overrides a lower persisted log level.
+        SckdDebug::setVerboseEnabled(true);
+    }
     controller.setAppIconPath(appIconPath);
     controller.setDifmIconPath(effectiveAaIcon);
 
@@ -290,18 +309,46 @@ int main(int argc, char* argv[]) {
     localAudioService.setConfigStore(configGetter, configSetter);
     localAudioService.setDatabase(controller.followedDb());
 
+    PodcastService podcastService;
+    podcastService.openDatabase(controller.databasePath());
+
+    InternetRadioService radioService;
+    radioService.openDatabase(controller.databasePath());
+
     ServiceRegistry serviceRegistry;
     serviceRegistry.setConfigStore(configGetter, configSetter);
     serviceRegistry.registerService(&controller, true);
     serviceRegistry.registerService(&audioAddictService, false);
     serviceRegistry.registerService(&localAudioService, true);
+    serviceRegistry.registerService(&podcastService, false);
+    serviceRegistry.registerService(&radioService, false);
     serviceRegistry.applyAudioFilter(equalizerController.filterString());
     QObject::connect(&equalizerController,
                      &EqualizerController::filterStringChanged,
                      &serviceRegistry,
                      &ServiceRegistry::applyAudioFilter);
 
-    // ServiceGroup: YouTube (single exported service)
+    // Default service bar order: Local Audio, YouTube, AudioAddict, SomaFM,
+    // Podcasts
+    serviceRegistry.registerServiceGroup(
+        ServiceGroupInfo{QStringLiteral("localaudio"),
+                         QStringLiteral("Local Audio"),
+                         QStringLiteral("Browse and play local audio files "
+                                        "with TagLib metadata and album art"),
+                         QStringLiteral("♫"),
+                         QStringLiteral("#a78bfa"),
+                         {}},
+        {ExportedServiceInfo{QStringLiteral("localaudio"),
+                             QStringLiteral("localaudio"),
+                             QStringLiteral("localaudio"),
+                             QStringLiteral("Local Audio"),
+                             QStringLiteral("Browse and play local audio files "
+                                            "with embedded TagLib tags and "
+                                            "album art"),
+                             QString(),
+                             true,
+                             true}});
+
     serviceRegistry.registerServiceGroup(
         ServiceGroupInfo{QStringLiteral("youtube"),
                          QStringLiteral("YouTube"),
@@ -350,25 +397,43 @@ int main(int argc, char* argv[]) {
                          {}},
         aaServices);
 
-    // ServiceGroup: Local Audio (single exported service, enabled by default)
+    // ServiceGroup: SomaFM
     serviceRegistry.registerServiceGroup(
-        ServiceGroupInfo{QStringLiteral("localaudio"),
-                         QStringLiteral("Local Audio"),
-                         QStringLiteral("Browse and play local audio files "
-                                        "with TagLib metadata and album art"),
-                         QStringLiteral("♫"),
-                         QStringLiteral("#a78bfa"),
+        ServiceGroupInfo{QStringLiteral("radio"),
+                         QStringLiteral("SomaFM"),
+                         QStringLiteral("Commercial-free internet radio from "
+                                        "SomaFM"),
+                         QStringLiteral("◎"),
+                         QStringLiteral("#f59e0b"),
                          {}},
-        {ExportedServiceInfo{QStringLiteral("localaudio"),
-                             QStringLiteral("localaudio"),
-                             QStringLiteral("localaudio"),
-                             QStringLiteral("Local Audio"),
-                             QStringLiteral("Browse and play local audio files "
-                                            "with embedded TagLib tags and "
-                                            "album art"),
+        {ExportedServiceInfo{QStringLiteral("radio:somafm"),
+                             QStringLiteral("radio"),
+                             QStringLiteral("somafm"),
+                             QStringLiteral("SomaFM"),
+                             QStringLiteral("Commercial-free SomaFM channels"),
                              QString(),
                              true,
-                             true}});
+                             false}});
+
+    // ServiceGroup: Podcasts (single exported service combining RSS & Apple
+    // Podcasts discovery)
+    serviceRegistry.registerServiceGroup(
+        ServiceGroupInfo{QStringLiteral("podcasts"),
+                         QStringLiteral("Podcasts"),
+                         QStringLiteral("RSS feed subscriptions and Apple "
+                                        "Podcasts discovery"),
+                         QStringLiteral("🎙"),
+                         QStringLiteral("#10b981"),
+                         {}},
+        {ExportedServiceInfo{QStringLiteral("podcasts"),
+                             QStringLiteral("podcasts"),
+                             QStringLiteral("podcasts"),
+                             QStringLiteral("Podcasts"),
+                             QStringLiteral("RSS feed subscriptions and Apple "
+                                            "Podcasts discovery"),
+                             QString(),
+                             true,
+                             false}});
 
     serviceRegistry.loadEnabledStates();
 
@@ -459,6 +524,7 @@ int main(int argc, char* argv[]) {
     chromecastService.setLocalIp(localIp);
     chromecastService.setServices(
         &audioAddictService, &localAudioService, &controller);
+    chromecastService.setExtraServices(&podcastService, &radioService);
     chromecastService.setEqualizerFilter(equalizerController.filterString());
     QObject::connect(&equalizerController,
                      &EqualizerController::filterStringChanged,
@@ -584,6 +650,53 @@ int main(int argc, char* argv[]) {
     resourceMonitor.setConfigStore(configGetter, configSetter);
 
     ThumbnailCache thumbnailCache;
+    serviceRegistry.registerDiagnosticSection(
+        QStringLiteral("subsystem:thumbcache"),
+        QStringLiteral("Thumbnail Cache"),
+        QStringLiteral("subsystem"),
+        [&thumbnailCache]() {
+            return QVariantList{
+                QVariantMap{
+                    {QStringLiteral("label"), QStringLiteral("Cached Images")},
+                    {QStringLiteral("value"),
+                     QString::number(thumbnailCache.cachedCount())},
+                },
+                QVariantMap{
+                    {QStringLiteral("label"), QStringLiteral("Hits / Misses")},
+                    {QStringLiteral("value"),
+                     QStringLiteral("%1 hits / %2 misses")
+                         .arg(thumbnailCache.hits())
+                         .arg(thumbnailCache.misses())},
+                },
+            };
+        },
+        QStringLiteral("#a78bfa"));
+    serviceRegistry.registerDiagnosticSection(
+        QStringLiteral("subsystem:platform_backends"),
+        QStringLiteral("Platform Backends"),
+        QStringLiteral("subsystem"),
+        [&resourceMonitor, &powerInhibitor]() {
+            return QVariantList{
+                QVariantMap{
+                    {QStringLiteral("label"),
+                     QStringLiteral("Resource Sampler")},
+                    {QStringLiteral("value"),
+                     QStringLiteral("%1 (%2)").arg(
+                         resourceMonitor.backendName(),
+                         resourceMonitor.enabled() ? QStringLiteral("active")
+                                                   : QStringLiteral("idle"))},
+                },
+                QVariantMap{
+                    {QStringLiteral("label"),
+                     QStringLiteral("Power Inhibitor")},
+                    {QStringLiteral("value"),
+                     QStringLiteral("%1 (flags=%2)")
+                         .arg(powerInhibitor.backendName())
+                         .arg(powerInhibitor.activeFlags())},
+                },
+            };
+        },
+        QStringLiteral("#f59e0b"));
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumbcache"),
                             new ThumbnailCacheProvider(&thumbnailCache));
@@ -601,6 +714,8 @@ int main(int argc, char* argv[]) {
                                              &audioAddictService);
     engine.rootContext()->setContextProperty("localAudioService",
                                              &localAudioService);
+    engine.rootContext()->setContextProperty("podcastService", &podcastService);
+    engine.rootContext()->setContextProperty("radioService", &radioService);
     engine.rootContext()->setContextProperty("equalizerController",
                                              &equalizerController);
     engine.rootContext()->setContextProperty("globalHistory", &globalHistory);

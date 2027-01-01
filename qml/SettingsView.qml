@@ -578,6 +578,103 @@ RowLayout {
                         }
                     }
 
+                    // Log Level Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: logLevelRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: logLevelRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Log Level"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Choose verbosity for console diagnostics. Info is enabled by default; Trace is only available in Debug builds."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            ComboBox {
+                                Layout.preferredWidth: 160
+                                model: isDebugBuild ? [
+                                    {
+                                        id: "off",
+                                        label: "Off"
+                                    },
+                                    {
+                                        id: "error",
+                                        label: "Error"
+                                    },
+                                    {
+                                        id: "warn",
+                                        label: "Warn"
+                                    },
+                                    {
+                                        id: "info",
+                                        label: "Info (Default)"
+                                    },
+                                    {
+                                        id: "debug",
+                                        label: "Debug"
+                                    },
+                                    {
+                                        id: "trace",
+                                        label: "Trace (Debug)"
+                                    }
+                                ] : [
+                                    {
+                                        id: "off",
+                                        label: "Off"
+                                    },
+                                    {
+                                        id: "error",
+                                        label: "Error"
+                                    },
+                                    {
+                                        id: "warn",
+                                        label: "Warn"
+                                    },
+                                    {
+                                        id: "info",
+                                        label: "Info (Default)"
+                                    },
+                                    {
+                                        id: "debug",
+                                        label: "Debug"
+                                    }
+                                ]
+                                textRole: "label"
+                                valueRole: "id"
+                                currentIndex: {
+                                    var cur = playerController.logLevel;
+                                    for (var i = 0; i < model.length; i++) {
+                                        if (model[i].id === cur)
+                                            return i;
+                                    }
+                                    return 3;
+                                }
+                                onActivated: playerController.setLogLevel(currentValue)
+                            }
+                        }
+                    }
+
                     // Player Bar Resource Monitor Card
                     Rectangle {
                         Layout.fillWidth: true
@@ -710,261 +807,186 @@ RowLayout {
                             font.bold: true
                         }
                         Text {
-                            text: "Enable, disable, and configure services in SckdIn"
+                            text: "Enable, disable, configure, and drag-and-drop cards to reorder services in the sidebar"
                             color: "#94a3b8"
                             font.pixelSize: 12
                         }
                     }
 
-                    Rectangle {
+                    // Unified drag-and-drop reorderable individual service cards
+                    ColumnLayout {
+                        id: serviceCardsList
                         Layout.fillWidth: true
-                        implicitHeight: 82
-                        radius: 10
-                        color: "#111827"
-                        border.color: "#1e293b"
-                        border.width: 1
+                        spacing: 10
+                        property int draggingIndex: -1
+                        property int dropTargetIndex: -1
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 14
+                        Repeater {
+                            model: serviceRegistry.allExportedServices
 
-                            Rectangle {
-                                width: 42
-                                height: 42
-                                radius: 10
-                                opacity: playerController.youtubeEnabled ? 1.0 : 0.45
-                                color: "#450a0a"
-                                border.color: "#dc2626"
-                                border.width: 1
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "▶"
-                                    color: "#f87171"
-                                    font.pixelSize: 18
-                                }
-                            }
+                            delegate: Rectangle {
+                                id: svcCard
+                                required property var modelData
+                                required property int index
+                                readonly property string sid: modelData.id || ""
+                                readonly property string gid: modelData.groupId || ""
+                                readonly property string stKey: modelData.key || ""
+                                readonly property bool svcEnabled: modelData.enabled === true
+                                readonly property color accentCol: modelData.accentColor || "#38bdf8"
+                                readonly property bool isDragging: serviceCardsList.draggingIndex === index
+                                readonly property bool isDropTarget: serviceCardsList.dropTargetIndex === index && serviceCardsList.draggingIndex !== -1 && serviceCardsList.draggingIndex !== index
 
-                            ColumnLayout {
                                 Layout.fillWidth: true
-                                opacity: playerController.youtubeEnabled ? 1.0 : 0.45
-                                spacing: 2
-                                Text {
-                                    text: "YouTube"
-                                    color: "#f8fafc"
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-                                Text {
-                                    text: "Local followed channels, video search, favourites, and optional account sync"
-                                    color: "#94a3b8"
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
-                                }
-                            }
+                                implicitHeight: svcCardRow.implicitHeight + 28
+                                radius: 10
+                                color: isDragging ? "#1e293b" : "#111827"
+                                border.color: isDropTarget ? "#38bdf8" : (isDragging ? accentCol : "#1e293b")
+                                border.width: isDropTarget ? 2 : 1
+                                opacity: isDragging ? 0.8 : 1.0
 
-                            CheckBox {
-                                checked: playerController.youtubeEnabled
-                                text: ""
-                                onToggled: serviceRegistry.setExportedServiceEnabled("youtube", checked)
-                            }
+                                RowLayout {
+                                    id: svcCardRow
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 12
 
-                            Button {
-                                text: "Configure →"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: parent.hovered ? "#334155" : "#1e293b"
-                                    border.color: "#475569"
-                                    border.width: 1
-                                    radius: 6
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: "#e2e8f0"
-                                    font.pixelSize: 12
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: root.activeSection = "youtube"
-                            }
-                        }
-                    }
-
-                    // AudioAddict exported services (one entry per station; config is shared at group level)
-                    Repeater {
-                        model: serviceRegistry.audioAddictServices
-                        delegate: Rectangle {
-                            id: aaSvcCard
-                            Layout.fillWidth: true
-                            implicitHeight: 74
-                            radius: 10
-                            color: "#111827"
-                            border.color: "#1e293b"
-                            border.width: 1
-                            property bool stEnabled: modelData.enabled === true
-
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 14
-
-                                Rectangle {
-                                    Layout.preferredWidth: 42
-                                    Layout.preferredHeight: 42
-                                    radius: 10
-                                    opacity: aaSvcCard.stEnabled ? 1.0 : 0.45
-                                    color: "#0b3a66"
-                                    border.color: aaSvcCard.stEnabled ? "#38bdf8" : "#334155"
-                                    border.width: 1
-                                    clip: true
-
-                                    Image {
-                                        id: aaCardLogo
-                                        anchors.fill: parent
-                                        anchors.margins: 3
-                                        source: modelData.iconUrl || ""
-                                        fillMode: Image.PreserveAspectFit
-                                        visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
-                                    }
-
+                                    // Drag handle
                                     Text {
-                                        anchors.centerIn: parent
-                                        visible: aaCardLogo.status !== Image.Ready
-                                        text: "♪"
-                                        color: "#7dd3fc"
-                                        font.pixelSize: 18
+                                        text: "⋮⋮"
+                                        color: dragHandleArea.containsMouse || svcCard.isDragging ? "#e2e8f0" : "#64748b"
+                                        font.pixelSize: 16
                                         font.bold: true
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    opacity: aaSvcCard.stEnabled ? 1.0 : 0.45
-                                    spacing: 2
-                                    Text {
-                                        text: modelData.name || ""
-                                        color: "#f8fafc"
-                                        font.pixelSize: 15
-                                        font.bold: true
-                                    }
-                                    Text {
-                                        text: "AudioAddict • " + (modelData.description || "Live radio streams")
-                                        color: "#94a3b8"
-                                        font.pixelSize: 12
-                                        wrapMode: Text.WordWrap
-                                        Layout.fillWidth: true
-                                    }
-                                }
-
-                                CheckBox {
-                                    checked: aaSvcCard.stEnabled
-                                    text: ""
-                                    onToggled: serviceRegistry.setExportedServiceEnabled(modelData.id, checked)
-                                }
-
-                                Button {
-                                    text: "Configure →"
-                                    implicitHeight: 32
-                                    leftPadding: 12
-                                    rightPadding: 12
-                                    background: Rectangle {
-                                        color: parent.hovered ? "#334155" : "#1e293b"
-                                        border.color: "#475569"
-                                        border.width: 1
-                                        radius: 6
-                                    }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: "#e2e8f0"
-                                        font.pixelSize: 12
+                                        Layout.preferredWidth: 18
                                         horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+
+                                        MouseArea {
+                                            id: dragHandleArea
+                                            anchors.fill: parent
+                                            anchors.margins: -6
+                                            hoverEnabled: true
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+                                            onPressed: {
+                                                serviceCardsList.draggingIndex = svcCard.index;
+                                                serviceCardsList.dropTargetIndex = svcCard.index;
+                                            }
+                                            onPositionChanged: function (mouse) {
+                                                if (serviceCardsList.draggingIndex === -1)
+                                                    return;
+                                                var p = dragHandleArea.mapToItem(serviceCardsList, mouse.x, mouse.y);
+                                                var target = serviceCardsList.draggingIndex;
+                                                for (var i = 0; i < serviceCardsList.children.length; i++) {
+                                                    var ch = serviceCardsList.children[i];
+                                                    if (ch && ch.sid !== undefined) {
+                                                        if (p.y >= ch.y && p.y <= ch.y + ch.height) {
+                                                            target = ch.index;
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                                serviceCardsList.dropTargetIndex = target;
+                                            }
+                                            onReleased: {
+                                                var fromIdx = serviceCardsList.draggingIndex;
+                                                var toIdx = serviceCardsList.dropTargetIndex;
+                                                serviceCardsList.draggingIndex = -1;
+                                                serviceCardsList.dropTargetIndex = -1;
+                                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+                                                    serviceRegistry.moveExportedService(fromIdx, toIdx);
+                                                }
+                                            }
+                                            onCanceled: {
+                                                serviceCardsList.draggingIndex = -1;
+                                                serviceCardsList.dropTargetIndex = -1;
+                                            }
+                                        }
                                     }
-                                    onClicked: root.activeSection = "difm"
-                                }
-                            }
-                        }
-                    }
 
-                    // Local Audio Service Card
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 74
-                        radius: 10
-                        color: "#111827"
-                        border.color: "#1e293b"
-                        border.width: 1
+                                    // Service icon
+                                    Rectangle {
+                                        Layout.preferredWidth: 42
+                                        Layout.preferredHeight: 42
+                                        radius: 10
+                                        opacity: svcCard.svcEnabled ? 1.0 : 0.45
+                                        color: svcCard.gid === "youtube" ? "#450a0a" : (svcCard.gid === "localaudio" ? "#3b0764" : (svcCard.gid === "audioaddict" ? "#0b3a66" : (svcCard.gid === "radio" ? "#78350f" : "#064e3b")))
+                                        border.color: svcCard.svcEnabled ? svcCard.accentCol : "#334155"
+                                        border.width: 1
+                                        clip: true
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 14
+                                        Image {
+                                            id: aaIconImg
+                                            anchors.fill: parent
+                                            anchors.margins: 4
+                                            source: (svcCard.gid === "audioaddict" && (svcCard.modelData.iconUrl || "").length > 0) ? svcCard.modelData.iconUrl : ""
+                                            fillMode: Image.PreserveAspectFit
+                                            visible: svcCard.gid === "audioaddict" && status === Image.Ready
+                                        }
+                                        SvgIcon {
+                                            anchors.centerIn: parent
+                                            visible: svcCard.gid !== "audioaddict"
+                                            iconName: svcCard.gid === "youtube" ? "youtube-play" : (svcCard.gid === "localaudio" ? "local-audio" : (svcCard.gid === "radio" ? "somafm" : "podcasts"))
+                                            iconSize: 20
+                                        }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: svcCard.gid === "audioaddict" && aaIconImg.status !== Image.Ready
+                                            text: "♪"
+                                            color: "#7dd3fc"
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                        }
+                                    }
 
-                            Rectangle {
-                                Layout.preferredWidth: 42
-                                Layout.preferredHeight: 42
-                                radius: 10
-                                opacity: localAudioService.enabled ? 1.0 : 0.45
-                                color: "#3b0764"
-                                border.color: localAudioService.enabled ? "#a78bfa" : "#334155"
-                                border.width: 1
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "♫"
-                                    color: "#c4b5fd"
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                            }
+                                    // Title & description
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        opacity: svcCard.svcEnabled ? 1.0 : 0.45
+                                        spacing: 2
+                                        Text {
+                                            text: svcCard.modelData.name || svcCard.sid
+                                            color: "#f8fafc"
+                                            font.pixelSize: 15
+                                            font.bold: true
+                                        }
+                                        Text {
+                                            text: (svcCard.gid === "audioaddict" ? "AudioAddict • " : "") + (svcCard.modelData.description || "")
+                                            color: "#94a3b8"
+                                            font.pixelSize: 12
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                opacity: localAudioService.enabled ? 1.0 : 0.45
-                                spacing: 2
-                                Text {
-                                    text: "Local Audio"
-                                    color: "#f8fafc"
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-                                Text {
-                                    text: "Browse and play local audio files with embedded TagLib tags and album art"
-                                    color: "#94a3b8"
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
-                                    Layout.fillWidth: true
-                                }
-                            }
+                                    // Enable checkbox
+                                    CheckBox {
+                                        checked: svcCard.svcEnabled
+                                        text: ""
+                                        onToggled: serviceRegistry.setExportedServiceEnabled(svcCard.sid, checked)
+                                    }
 
-                            CheckBox {
-                                checked: localAudioService.enabled
-                                text: ""
-                                onToggled: serviceRegistry.setExportedServiceEnabled("localaudio", checked)
-                            }
-
-                            Button {
-                                visible: localAudioService.enabled
-                                text: "Configure →"
-                                implicitHeight: 32
-                                leftPadding: 12
-                                rightPadding: 12
-                                background: Rectangle {
-                                    color: parent.hovered ? "#334155" : "#1e293b"
-                                    border.color: "#475569"
-                                    border.width: 1
-                                    radius: 6
+                                    // Configure button (where applicable)
+                                    Button {
+                                        visible: svcCard.gid === "youtube" || svcCard.gid === "audioaddict" || svcCard.gid === "localaudio"
+                                        text: "Configure →"
+                                        implicitHeight: 32
+                                        leftPadding: 12
+                                        rightPadding: 12
+                                        background: Rectangle {
+                                            color: parent.hovered ? "#334155" : "#1e293b"
+                                            border.color: "#475569"
+                                            border.width: 1
+                                            radius: 6
+                                        }
+                                        contentItem: Text {
+                                            text: parent.text
+                                            color: "#e2e8f0"
+                                            font.pixelSize: 12
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        onClicked: root.activeSection = (svcCard.gid === "audioaddict" ? "difm" : svcCard.gid)
+                                    }
                                 }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: "#e2e8f0"
-                                    font.pixelSize: 12
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                                onClicked: root.activeSection = "localaudio"
                             }
                         }
                     }
@@ -1306,6 +1328,49 @@ RowLayout {
                                     }
                                     onActivated: playerController.setMaxVideoQuality(currentValue)
                                 }
+                            }
+                        }
+                    }
+
+                    // Recent Videos Window (Days) Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: latestDaysRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: latestDaysRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Recent Videos Window (Days)"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Number of previous days to load by default in Latest Videos (1–30). Clicking More reveals 2 additional days."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            SpinBox {
+                                from: 1
+                                to: 30
+                                value: playerController.latestVideosDays
+                                editable: true
+                                onValueModified: playerController.setLatestVideosDays(value)
                             }
                         }
                     }
@@ -2623,27 +2688,45 @@ RowLayout {
                     }
                 }
 
-                // Rename Narrow Genre Warning Dialog
+                // Rename/Merge Narrow Genre Warning Dialog
                 Dialog {
                     id: settingsRenameGenreDialog
                     modal: true
                     anchors.centerIn: Overlay.overlay
                     width: 420
-                    title: "Rename Narrow Genre"
+                    title: "Rename/Merge Genre"
                     standardButtons: Dialog.Ok | Dialog.Cancel
                     property string targetNarrow: ""
                     property int targetCount: 0
+                    property var filteredSuggestions: {
+                        var q = (settingsRenameGenreInput.text || "").trim().toLowerCase();
+                        var src = localAudioService.allNarrowGenreNames || [];
+                        if (q.length === 0)
+                            return src;
+                        var out = [];
+                        for (var i = 0; i < src.length; i++) {
+                            var item = src[i] || "";
+                            if (item.toLowerCase().indexOf(q) !== -1) {
+                                out.push(item);
+                            }
+                        }
+                        return out;
+                    }
                     background: Rectangle {
                         color: "#0f172a"
                         border.color: "#475569"
                         border.width: 1
                         radius: 10
                     }
+                    onOpened: {
+                        settingsRenameGenreInput.selectAll();
+                        settingsRenameGenreInput.forceActiveFocus();
+                    }
                     onAccepted: {
                         var ng = settingsRenameGenreInput.text.trim();
                         if (targetNarrow.length > 0 && ng.length > 0 && ng !== targetNarrow) {
                             localAudioService.renameNarrowGenre(targetNarrow, ng);
-                            root.setFeedback("Started renaming '" + targetNarrow + "' to '" + ng + "'...");
+                            root.setFeedback("Started renaming/merging '" + targetNarrow + "' into '" + ng + "'...");
                         }
                     }
                     contentItem: ColumnLayout {
@@ -2659,7 +2742,7 @@ RowLayout {
                                 id: warnRenameTxt
                                 anchors.fill: parent
                                 anchors.margins: 7
-                                text: "⚠ Updating this genre across " + settingsRenameGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
+                                text: "⚠ Updating/merging this genre across " + settingsRenameGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
                                 color: "#fde68a"
                                 font.pixelSize: 11
                                 wrapMode: Text.WordWrap
@@ -2668,7 +2751,7 @@ RowLayout {
                         TextField {
                             id: settingsRenameGenreInput
                             Layout.fillWidth: true
-                            placeholderText: "New narrow genre name..."
+                            placeholderText: "New or existing genre name..."
                             color: "#f8fafc"
                             placeholderTextColor: "#64748b"
                             background: Rectangle {
@@ -2678,6 +2761,54 @@ RowLayout {
                                 radius: 6
                             }
                             onAccepted: settingsRenameGenreDialog.accept()
+                        }
+                        Rectangle {
+                            visible: settingsRenameGenreDialog.filteredSuggestions.length > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(150, settingsRenameGenreDialog.filteredSuggestions.length * 30 + 6)
+                            radius: 6
+                            color: "#0b1220"
+                            border.color: "#334155"
+                            border.width: 1
+                            clip: true
+
+                            ListView {
+                                anchors.fill: parent
+                                anchors.margins: 3
+                                spacing: 2
+                                model: settingsRenameGenreDialog.filteredSuggestions
+                                ScrollBar.vertical: ScrollBar {
+                                    policy: ScrollBar.AsNeeded
+                                    width: 6
+                                }
+                                delegate: Rectangle {
+                                    width: Math.max(0, ListView.view.width - 8)
+                                    height: 28
+                                    radius: 4
+                                    color: setNgSugMouse.containsMouse ? "#1d4ed8" : "transparent"
+                                    Text {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        text: modelData
+                                        color: setNgSugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                                        font.pixelSize: 12
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    MouseArea {
+                                        id: setNgSugMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            var val = modelData;
+                                            settingsRenameGenreInput.forceActiveFocus();
+                                            settingsRenameGenreInput.text = val;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -133,6 +133,46 @@ private slots:
         QCOMPARE(eq.gainAt(9), -3.5);
         QVERIFY(eq.deleteCustomPreset(QStringLiteral("MyRock")));
     }
+
+    void diagnosticSectionsIncludePlatformAndServicePlugins() {
+        ServiceRegistry reg;
+        MockMediaService plugin(QStringLiteral("custom_plugin"),
+                                QStringLiteral("Custom Plugin"));
+        reg.registerService(&plugin, true);
+
+        reg.registerDiagnosticEntry(
+            QStringLiteral("custom:cache"),
+            QStringLiteral("Custom Cache"),
+            QStringLiteral("subsystem"),
+            QVariantList{QVariantMap{
+                {QStringLiteral("label"), QStringLiteral("Entries")},
+                {QStringLiteral("value"), QStringLiteral("42")},
+                {QStringLiteral("tone"), QStringLiteral("ok")}}});
+
+        const QVariantList sections = reg.diagnosticSections();
+        bool hasPlatform = false;
+        bool hasPlugin = false;
+        bool hasCustom = false;
+        for (const QVariant& item : sections) {
+            const QVariantMap m = item.toMap();
+            const QString id = m.value(QStringLiteral("id")).toString();
+            if (id == QLatin1String("platform")) {
+                hasPlatform = true;
+            } else if (id == QLatin1String("service:custom_plugin")) {
+                hasPlugin = true;
+            } else if (id == QLatin1String("custom:cache")) {
+                hasCustom = true;
+            }
+        }
+        QVERIFY(hasPlatform);
+        QVERIFY(hasPlugin);
+        QVERIFY(hasCustom);
+
+        const QString report = reg.formatDiagnosticsReport();
+        QVERIFY(report.contains(QStringLiteral("Platform & Runtime")));
+        QVERIFY(report.contains(QStringLiteral("Custom Plugin")));
+        QVERIFY(report.contains(QStringLiteral("Custom Cache")));
+    }
 };
 
 QTEST_MAIN(TestServiceFramework)

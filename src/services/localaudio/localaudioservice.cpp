@@ -1,4 +1,5 @@
 #include "localaudioservice.h"
+#include "../../core/debuglog.h"
 #include "../youtube/followedchannelsdb.h"
 
 #include <QCryptographicHash>
@@ -449,6 +450,7 @@ void LocalAudioService::scanDirectory(const QString& dirPathOrUrl) {
     const QString canonicalRoot = dirInfo.canonicalFilePath().isEmpty()
         ? dirInfo.absoluteFilePath()
         : dirInfo.canonicalFilePath();
+    SCKD_LOG_INFO() << "[LocalAudio] Scanning directory:" << canonicalRoot;
 
     // Ensure saved immediately so Settings reflects queued directories too
     if (!m_savedDirectories.contains(canonicalRoot)) {

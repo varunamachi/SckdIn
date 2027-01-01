@@ -1,4 +1,5 @@
 #include "casthttpserver.h"
+#include "debuglog.h"
 #include "platform/platformenvironmentbackend.h"
 
 #include <QCoreApplication>
@@ -54,11 +55,22 @@ bool CastHttpServer::ensureRunning() {
     if (m_server->isListening()) {
         return true;
     }
-    return m_server->listen(QHostAddress::AnyIPv4, 0);
+    const bool ok = m_server->listen(QHostAddress::AnyIPv4, 0);
+    if (ok) {
+        SCKD_LOG_INFO() << "[CastHttpServer] Listening on port"
+                        << m_server->serverPort();
+    } else {
+        SCKD_LOG_ERROR() << "[CastHttpServer] Failed to listen:"
+                         << m_server->errorString();
+    }
+    return ok;
 }
 
 void CastHttpServer::stop() {
     if (m_server) {
+        if (m_server->isListening()) {
+            SCKD_LOG_INFO() << "[CastHttpServer] Stopped";
+        }
         m_server->close();
     }
 }

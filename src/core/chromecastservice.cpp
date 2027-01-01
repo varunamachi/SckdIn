@@ -1,8 +1,11 @@
 #include "chromecastservice.h"
 #include "casthttpserver.h"
+#include "debuglog.h"
 
 #include "../services/audioaddict/audioaddictservice.h"
 #include "../services/localaudio/localaudioservice.h"
+#include "../services/podcasts/podcastservice.h"
+#include "../services/radio/internetradioservice.h"
 #include "../services/youtube/playercontroller.h"
 
 #include <QAbstractSocket>
@@ -150,6 +153,83 @@ ChromecastService::~ChromecastService() {
     disconnectFromDevice();
     if (m_httpServer) {
         m_httpServer->stop();
+    }
+}
+
+void ChromecastService::setExtraServices(PodcastService* pod,
+                                         InternetRadioService* radio) {
+    m_podcasts = pod;
+    m_radio = radio;
+
+    if (m_podcasts) {
+        connect(m_podcasts, &PodcastService::playbackStarted, this, [this]() {
+            if (!m_connected || !m_podcasts)
+                return;
+            const QString url = m_podcasts->currentAudioUrl();
+            const QString key = QStringLiteral("pod:") + url;
+            if (url.isEmpty() || key == m_lastCastKey)
+                return;
+            if (!ensureHttpServer())
+                return;
+            m_lastCastKey = key;
+            m_castingYouTube = false;
+            emit connectionChanged();
+            const QString token = QUuid::createUuid().toString(QUuid::Id128);
+            m_httpServer->setProxyUpstream(
+                token, url, QStringLiteral("audio/mpeg"));
+            const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
+            const QString proxyUrl = QString("http://%1:%2/proxy/%3")
+                                         .arg(ip)
+                                         .arg(m_httpServer->serverPort())
+                                         .arg(token);
+            const double startPos = qMax(0.0, m_podcasts->position());
+            m_currentTime = startPos;
+            castStreamUrl(proxyUrl,
+                          QStringLiteral("audio/mpeg"),
+                          m_podcasts->currentEpisodeTitle(),
+                          m_podcasts->currentFeedTitle(),
+                          QStringLiteral("Podcasts"),
+                          m_podcasts->currentEpisodeArt(),
+                          false,
+                          startPos);
+            m_podcasts->pausePlayback();
+        });
+    }
+
+    if (m_radio) {
+        connect(
+            m_radio, &InternetRadioService::playbackStarted, this, [this]() {
+                if (!m_connected || !m_radio)
+                    return;
+                const QString url = m_radio->currentStreamUrl();
+                const QString key = QStringLiteral("radio:") + url;
+                if (url.isEmpty() || key == m_lastCastKey)
+                    return;
+                if (!ensureHttpServer())
+                    return;
+                m_lastCastKey = key;
+                m_castingYouTube = false;
+                emit connectionChanged();
+                const QString token = QUuid::createUuid().toString(
+                    QUuid::Id128);
+                m_httpServer->setProxyUpstream(
+                    token, url, QStringLiteral("audio/mpeg"));
+                const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
+                const QString proxyUrl = QString("http://%1:%2/proxy/%3")
+                                             .arg(ip)
+                                             .arg(m_httpServer->serverPort())
+                                             .arg(token);
+                castStreamUrl(proxyUrl,
+                              QStringLiteral("audio/mpeg"),
+                              m_radio->currentTrackTitle().isEmpty()
+                                  ? m_radio->currentStationName()
+                                  : m_radio->currentTrackTitle(),
+                              m_radio->currentStationName(),
+                              QStringLiteral("SomaFM"),
+                              m_radio->currentStationArt(),
+                              true);
+                m_radio->pausePlayback();
+            });
     }
 }
 
@@ -626,6 +706,9 @@ void ChromecastService::connectAndCastCurrent(const QString& host,
     m_connectedDeviceName = name.trimmed().isEmpty() ? h : name.trimmed();
     m_connecting = true;
     m_connected = false;
+    SCKD_LOG_INFO() << "[Chromecast] Connecting to" << m_connectedDeviceName
+                    << "(" << m_connectedDeviceHost << ":"
+                    << m_connectedDevicePort << ")";
     m_recvBuf.clear();
     m_transportId.clear();
     m_mediaSessionId = 0;
@@ -660,6 +743,10 @@ void ChromecastService::connectAndCastCurrent(const QString& host,
 }
 
 void ChromecastService::disconnectFromDevice() {
+    if (!m_connectedDeviceHost.isEmpty() || m_connected || m_connecting) {
+        SCKD_LOG_INFO() << "[Chromecast] Disconnecting from"
+                        << m_connectedDeviceName;
+    }
     const bool resumeYt = m_castingYouTube && m_youtube
         && m_youtube->isCasting();
     const double resumePos = m_currentTime;
@@ -995,8 +1082,68 @@ bool ChromecastService::castCurrentMedia() {
             return true;
         }
     }
-    setStatus(QStringLiteral("Start a YouTube video, Local Audio track, or "
-                             "AudioAddict station first."));
+    if (m_podcasts && !m_podcasts->currentAudioUrl().isEmpty()
+        && m_podcasts->isPlaying()) {
+        m_castingYouTube = false;
+        emit connectionChanged();
+        if (ensureHttpServer()) {
+            const QString url = m_podcasts->currentAudioUrl();
+            m_lastCastKey = QStringLiteral("pod:") + url;
+            const QString token = QUuid::createUuid().toString(QUuid::Id128);
+            m_httpServer->setProxyUpstream(
+                token, url, QStringLiteral("audio/mpeg"));
+            const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
+            const QString proxyUrl = QString("http://%1:%2/proxy/%3")
+                                         .arg(ip)
+                                         .arg(m_httpServer->serverPort())
+                                         .arg(token);
+            const double startPos = qMax(0.0, m_podcasts->position());
+            m_currentTime = startPos;
+            castStreamUrl(proxyUrl,
+                          QStringLiteral("audio/mpeg"),
+                          m_podcasts->currentEpisodeTitle(),
+                          m_podcasts->currentFeedTitle(),
+                          QStringLiteral("Podcasts"),
+                          m_podcasts->currentEpisodeArt(),
+                          false,
+                          startPos);
+            m_podcasts->pausePlayback();
+            return true;
+        }
+    }
+
+    if (m_radio && !m_radio->currentStreamUrl().isEmpty()
+        && m_radio->isPlaying()) {
+        m_castingYouTube = false;
+        emit connectionChanged();
+        if (ensureHttpServer()) {
+            const QString url = m_radio->currentStreamUrl();
+            m_lastCastKey = QStringLiteral("radio:") + url;
+            const QString token = QUuid::createUuid().toString(QUuid::Id128);
+            m_httpServer->setProxyUpstream(
+                token, url, QStringLiteral("audio/mpeg"));
+            const QString ip = bestLocalIpForTarget(m_connectedDeviceHost);
+            const QString proxyUrl = QString("http://%1:%2/proxy/%3")
+                                         .arg(ip)
+                                         .arg(m_httpServer->serverPort())
+                                         .arg(token);
+            castStreamUrl(proxyUrl,
+                          QStringLiteral("audio/mpeg"),
+                          m_radio->currentTrackTitle().isEmpty()
+                              ? m_radio->currentStationName()
+                              : m_radio->currentTrackTitle(),
+                          m_radio->currentStationName(),
+                          QStringLiteral("SomaFM"),
+                          m_radio->currentStationArt(),
+                          true);
+            m_radio->pausePlayback();
+            return true;
+        }
+    }
+
+    setStatus(QStringLiteral("Start a YouTube video, Local Audio track, "
+                             "AudioAddict station, SomaFM stream, or podcast "
+                             "first."));
     return false;
 }
 

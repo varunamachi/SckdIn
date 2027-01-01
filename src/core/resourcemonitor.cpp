@@ -1,4 +1,5 @@
 #include "resourcemonitor.h"
+#include "debuglog.h"
 
 #include <QThread>
 #include <QtGlobal>
@@ -36,6 +37,9 @@ void ResourceMonitor::setConfigStore(ConfigGetter getter, ConfigSetter setter) {
         if (on != m_enabled) {
             m_enabled = on;
             emit enabledChanged(m_enabled);
+            SCKD_LOG_INFO()
+                << "[ResourceMonitor]" << (m_enabled ? "Enabled" : "Disabled")
+                << "(backend=" << backendName() << ")";
         }
         if (m_enabled) {
             m_elapsed.restart();
@@ -58,6 +62,9 @@ void ResourceMonitor::setEnabled(bool enabled) {
                     enabled ? QStringLiteral("1") : QStringLiteral("0"));
     }
     emit enabledChanged(m_enabled);
+    SCKD_LOG_INFO() << "[ResourceMonitor]"
+                    << (m_enabled ? "Enabled" : "Disabled")
+                    << "(backend=" << backendName() << ")";
 
     if (m_enabled) {
         m_elapsed.restart();

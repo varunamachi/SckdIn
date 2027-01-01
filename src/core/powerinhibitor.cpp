@@ -1,4 +1,5 @@
 #include "powerinhibitor.h"
+#include "debuglog.h"
 
 PowerInhibitor::PowerInhibitor(QObject* parent)
     : PowerInhibitor(createPowerInhibitorBackend(), parent) {
@@ -33,6 +34,10 @@ void PowerInhibitor::updatePlaybackState(bool youtubeVideoPlaying,
         return;
     }
     m_activeFlags = nextFlags;
+    SCKD_LOG_INFO() << "[PowerInhibitor] Flags changed to" << m_activeFlags
+                    << "(ytVideo=" << youtubeVideoPlaying
+                    << ", anyMedia=" << anyMediaPlaying
+                    << ", backend=" << backendName() << ")";
     if (m_backend) {
         m_backend->apply(m_activeFlags);
     }
@@ -46,6 +51,7 @@ void PowerInhibitor::release() {
     if (m_backend) {
         m_backend->release();
     }
+    SCKD_LOG_INFO() << "[PowerInhibitor] Released inhibition flags";
     m_activeFlags = 0u;
     emit activeFlagsChanged(0u);
 }

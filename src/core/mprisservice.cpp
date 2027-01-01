@@ -1,4 +1,5 @@
 #include "mprisservice.h"
+#include "debuglog.h"
 
 #include "../services/audioaddict/audioaddictservice.h"
 #include "../services/localaudio/localaudioservice.h"
@@ -513,6 +514,7 @@ bool MprisService::canSeek() const {
 
 void MprisService::play() {
     const ActiveTarget t = currentTarget();
+    SCKD_LOG_INFO() << "[MPRIS] Play target=" << static_cast<int>(t);
     if (t == ActiveTarget::YouTube) {
         m_youtube->play();
     } else if (t == ActiveTarget::AudioAddict && !m_audioAddict->isPlaying()) {
@@ -546,6 +548,7 @@ void MprisService::playPause() {
 
 void MprisService::stop() {
     const ActiveTarget t = currentTarget();
+    SCKD_LOG_INFO() << "[MPRIS] Stop target=" << static_cast<int>(t);
     if (t == ActiveTarget::YouTube) {
         m_youtube->stopCast();
     } else if (t == ActiveTarget::AudioAddict) {

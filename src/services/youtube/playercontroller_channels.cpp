@@ -1,4 +1,5 @@
 #include "playercontroller.h"
+#include "../../core/debuglog.h"
 #include "playercontroller_helpers.h"
 #include "followedchannelsdb.h"
 #include "mpvvideoitem.h"
@@ -368,7 +369,9 @@ void PlayerController::setChannelExcludeFromLatest(const QString& channelId,
     }
     m_followedDb->setExcludeFromLatest(channelId, excluded);
     m_cachedLatestVideos.clear();
+    m_cachedLatestLastLoadSecs = 0;
     m_cachedHighVolumeVideos.clear();
+    m_cachedHighVolumeLastLoadSecs = 0;
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
         fetchAllLatestVideos(false);
@@ -386,7 +389,9 @@ void PlayerController::setChannelHighVolume(const QString& channelId,
     }
     m_followedDb->setHighVolume(channelId, highVolume);
     m_cachedLatestVideos.clear();
+    m_cachedLatestLastLoadSecs = 0;
     m_cachedHighVolumeVideos.clear();
+    m_cachedHighVolumeLastLoadSecs = 0;
     reloadFollowedFromDb(false);
     if (m_selectedChannelId == allLatestChannelId()) {
         fetchAllLatestVideos(false);
@@ -779,7 +784,20 @@ void PlayerController::fetchChannelThumbnail(const QString& channelId) {
                 true);
             return;
         }
-        const QString html = QString::fromUtf8(reply->readAll());
+        const QByteArray htmlBytes = reply->readAll();
+        const QString html = QString::fromUtf8(htmlBytes);
+        QString effectiveTitle = title;
+        const QString canonicalTitle = SckdYouTube::extractChannelTitleFromHtml(
+            htmlBytes);
+        bool titleUpdated = false;
+        if (!canonicalTitle.isEmpty() && canonicalTitle != effectiveTitle) {
+            SCKD_LOG_INFO()
+                << "[YouTube] Corrected channel title for" << cid << "from"
+                << effectiveTitle << "to" << canonicalTitle;
+            effectiveTitle = canonicalTitle;
+            m_followedDb->updateChannelTitle(cid, canonicalTitle);
+            titleUpdated = true;
+        }
         static const QRegularExpression ogImgRe(QStringLiteral("<meta\\s+"
                                                                "property=[\"']"
                                                                "og:image[\"']"
@@ -800,18 +818,31 @@ void PlayerController::fetchChannelThumbnail(const QString& channelId) {
         const QString avatarUrl = m.hasMatch() ? m.captured(1).trimmed()
                                                : QString();
         if (avatarUrl.isEmpty()) {
+            if (titleUpdated) {
+                reloadFollowedFromDb(false);
+                emit toastRequested(QStringLiteral("Updated channel name to %1")
+                                        .arg(effectiveTitle),
+                                    false);
+                return;
+            }
             emit toastRequested(
-                QStringLiteral("No thumbnail found for %1").arg(title), true);
+                QStringLiteral("No thumbnail found for %1").arg(effectiveTitle),
+                true);
             return;
         }
         m_followedDb->upsertChannel(QVariantMap{
             {"id", cid},
-            {"title", title},
+            {"title", effectiveTitle},
             {"avatar", avatarUrl},
         });
         reloadFollowedFromDb(false);
-        emit toastRequested(
-            QStringLiteral("Updated thumbnail for %1").arg(title), false);
+        emit toastRequested(titleUpdated ? QStringLiteral("Updated name & "
+                                                          "thumbnail for %1")
+                                               .arg(effectiveTitle)
+                                         : QStringLiteral("Updated thumbnail "
+                                                          "for %1")
+                                               .arg(effectiveTitle),
+                            false);
     });
 }
 
@@ -1258,7 +1289,22 @@ void PlayerController::applyChannelVideos(const QVariantList& allVideos,
 void PlayerController::loadMoreVideos() {
     if (m_channelVideos.size() < m_allChannelVideos.size()) {
         const int prevSize = m_channelVideos.size();
-        m_visibleVideoLimit += 20;
+        if (m_selectedChannelId == allLatestChannelId()) {
+            m_latestWindowMaxAgeSecs = SckdYouTube::nextLatestMaxAgeSecs(
+                m_latestWindowMaxAgeSecs);
+            const int expandedLimit = SckdYouTube::countWithinMaxAge(
+                m_allChannelVideos,
+                QDateTime::currentSecsSinceEpoch(),
+                m_latestWindowMaxAgeSecs);
+            m_visibleVideoLimit = qMax(m_visibleVideoLimit, expandedLimit);
+            SCKD_LOG() << "[YouTube:Latest] loadMore windowDays="
+                       << (m_latestWindowMaxAgeSecs / 86400LL)
+                       << "prevSize=" << prevSize
+                       << "newLimit=" << m_visibleVideoLimit
+                       << "total=" << m_allChannelVideos.size();
+        } else {
+            m_visibleVideoLimit += 20;
+        }
         const int count = qMin(m_visibleVideoLimit, m_allChannelVideos.size());
         m_channelVideos = m_allChannelVideos.mid(0, count);
         emit channelVideosChanged();
@@ -1433,21 +1479,51 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
 
     const quint64 gen = ++m_latestFetchGeneration;
     const QString requestTag = m_selectedTag;
+    const qint64 fetchStartSecs = QDateTime::currentSecsSinceEpoch();
     QVariantList& cacheRef = highVolumeOnly ? m_cachedHighVolumeVideos
                                             : m_cachedLatestVideos;
     QString& cacheTagRef = highVolumeOnly ? m_cachedHighVolumeTag
                                           : m_cachedLatestTag;
+    qint64& lastLoadSecsRef = highVolumeOnly ? m_cachedHighVolumeLastLoadSecs
+                                             : m_cachedLatestLastLoadSecs;
+    if (!highVolumeOnly) {
+        m_latestWindowMaxAgeSecs = static_cast<qint64>(m_latestVideosDays)
+            * 86400LL;
+    }
+    auto computeLatestLimit = [this](const QVariantList& list) {
+        const int recent = SckdYouTube::countWithinMaxAge(
+            list, QDateTime::currentSecsSinceEpoch(), m_latestWindowMaxAgeSecs);
+        return (recent > 0) ? recent : qMin(30, static_cast<int>(list.size()));
+    };
+
     const bool hasCache = !cacheRef.isEmpty() && cacheTagRef == requestTag;
+    const qint64 sinceSecs = (hasCache && lastLoadSecsRef > 0) ? lastLoadSecsRef
+                                                               : 0;
+    SCKD_LOG() << "[YouTube:Latest] start gen=" << gen
+               << "mode=" << (highVolumeOnly ? "HighVolume" : "Latest")
+               << "tag=" << (requestTag.isEmpty() ? "<all>" : requestTag)
+               << "channels=" << targetChannels.size()
+               << "hasCache=" << hasCache << "cachedItems=" << cacheRef.size()
+               << "sinceSecs=" << sinceSecs;
     if (hasCache) {
         // Show cached videos immediately and run update silently in background.
         if (!highVolumeOnly) {
-            m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
-                cacheRef,
-                QDateTime::currentSecsSinceEpoch(),
-                SckdYouTube::kLatestInitialMaxAgeSecs);
+            m_visibleVideoLimit = computeLatestLimit(cacheRef);
             applyChannelVideos(cacheRef, false);
         } else {
             applyChannelVideos(cacheRef, true);
+        }
+        QStringList cachedMissingDurIds;
+        for (int i = 0; i < m_channelVideos.size(); ++i) {
+            const QVariantMap vm = m_channelVideos[i].toMap();
+            if (vm.value("duration").toString().isEmpty()) {
+                const QString vid = vm.value("videoId").toString();
+                if (!vid.isEmpty())
+                    cachedMissingDurIds.append(vid);
+            }
+        }
+        if (!cachedMissingDurIds.isEmpty()) {
+            fetchDurationsForVideos(cachedMissingDurIds);
         }
     }
 
@@ -1463,6 +1539,8 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                               targetPseudoId,
                               highVolumeOnly,
                               hasCache,
+                              fetchStartSecs,
+                              computeLatestLimit,
                               aggregated,
                               pending,
                               failedCount,
@@ -1471,11 +1549,36 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         if (gen != m_latestFetchGeneration
             || m_selectedChannelId != targetPseudoId
             || m_selectedTag != requestTag) {
+            SCKD_LOG() << "[YouTube:Latest] publish ignored (stale) gen=" << gen
+                       << "curGen=" << m_latestFetchGeneration
+                       << "selectedCh=" << m_selectedChannelId
+                       << "targetPseudo=" << targetPseudoId
+                       << "tag=" << m_selectedTag << "reqTag=" << requestTag;
             return;
         }
-        // Don't flash a single random channel before the rest of the feeds
-        // arrive.
         if (!finalUpdate) {
+            // Stream partial results progressively when no cache is displayed
+            if (hasCache || aggregated->isEmpty()) {
+                return;
+            }
+            const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+            if (*lastEmitMs > 0 && (nowMs - *lastEmitMs) < 1000) {
+                return;
+            }
+            *lastEmitMs = nowMs;
+            QVariantList snapshot = *aggregated;
+            std::sort(snapshot.begin(),
+                      snapshot.end(),
+                      [](const QVariant& a, const QVariant& b) {
+                          return a.toMap().value("publishedSecs").toLongLong()
+                              > b.toMap().value("publishedSecs").toLongLong();
+                      });
+            if (!highVolumeOnly) {
+                m_visibleVideoLimit = computeLatestLimit(snapshot);
+                applyChannelVideos(snapshot, false);
+            } else {
+                applyChannelVideos(snapshot, true);
+            }
             return;
         }
 
@@ -1483,12 +1586,33 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                                                    : m_cachedLatestVideos;
         QString& targetCacheTag = highVolumeOnly ? m_cachedHighVolumeTag
                                                  : m_cachedLatestTag;
+        qint64& targetLastLoadSecs = highVolumeOnly
+            ? m_cachedHighVolumeLastLoadSecs
+            : m_cachedLatestLastLoadSecs;
 
         if (hasCache && targetCacheTag == requestTag) {
             if (!SckdYouTube::hasNewVideos(targetCache, *aggregated)) {
+                if (showFailureToast && *failedCount == 0) {
+                    targetLastLoadSecs = fetchStartSecs;
+                }
+                SCKD_LOG() << "[YouTube:Latest] incremental refresh no new "
+                              "videos gen="
+                           << gen << "lastLoadSecs=" << targetLastLoadSecs;
                 addLog(QString("Background refresh for %1: no new videos.")
                            .arg(highVolumeOnly ? QStringLiteral("High Volume")
                                                : QStringLiteral("Latest")));
+                QStringList missingDurIds;
+                for (int i = 0; i < m_channelVideos.size(); ++i) {
+                    const QVariantMap vm = m_channelVideos[i].toMap();
+                    if (vm.value("duration").toString().isEmpty()) {
+                        const QString vid = vm.value("videoId").toString();
+                        if (!vid.isEmpty())
+                            missingDurIds.append(vid);
+                    }
+                }
+                if (!missingDurIds.isEmpty()) {
+                    fetchDurationsForVideos(missingDurIds);
+                }
                 return;
             }
             QVariantList merged = SckdYouTube::mergeVideosByNewest(*aggregated,
@@ -1513,15 +1637,19 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
             }
             targetCache = merged;
             targetCacheTag = requestTag;
+            if (showFailureToast && *failedCount == 0) {
+                targetLastLoadSecs = fetchStartSecs;
+            }
+            SCKD_LOG() << "[YouTube:Latest] incremental refresh merged gen="
+                       << gen << "addedCandidates=" << aggregated->size()
+                       << "totalCached=" << targetCache.size()
+                       << "lastLoadSecs=" << targetLastLoadSecs;
             addLog(QString("Background refresh for %1: new videos found, "
                            "updating list.")
                        .arg(highVolumeOnly ? QStringLiteral("High Volume")
                                            : QStringLiteral("Latest")));
             if (!highVolumeOnly) {
-                m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
-                    targetCache,
-                    QDateTime::currentSecsSinceEpoch(),
-                    SckdYouTube::kLatestInitialMaxAgeSecs);
+                m_visibleVideoLimit = computeLatestLimit(targetCache);
                 applyChannelVideos(targetCache, false);
             } else {
                 applyChannelVideos(targetCache, true);
@@ -1535,13 +1663,17 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                       });
             targetCache = *aggregated;
             targetCacheTag = requestTag;
+            if (showFailureToast && *failedCount == 0) {
+                targetLastLoadSecs = fetchStartSecs;
+            }
             if (!highVolumeOnly) {
-                // Initially show only the last 3 days; older items remain
-                // buffered for the "More" button at the bottom.
-                m_visibleVideoLimit = SckdYouTube::countWithinMaxAge(
-                    *aggregated,
-                    QDateTime::currentSecsSinceEpoch(),
-                    SckdYouTube::kLatestInitialMaxAgeSecs);
+                // Initially show only the last 3 days; fall back to first 30
+                // items if no videos are within the 3-day window.
+                m_visibleVideoLimit = computeLatestLimit(*aggregated);
+                SCKD_LOG_INFO()
+                    << "[YouTube:Latest] Loaded" << aggregated->size()
+                    << "videos (showing" << m_visibleVideoLimit
+                    << ", failed=" << *failedCount << ")";
                 applyChannelVideos(*aggregated, false);
             } else {
                 applyChannelVideos(*aggregated, true);
@@ -1569,11 +1701,11 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         }
     };
 
-    auto parseFeed =
-        [aggregated, seenIds, highVolumeOnly](const QByteArray& data,
-                                              const QString& cid,
-                                              const QString& chTitle,
-                                              bool* outParseError) -> int {
+    auto parseFeed = [this, aggregated, seenIds, highVolumeOnly, sinceSecs](
+                         const QByteArray& data,
+                         const QString& cid,
+                         const QString& chTitle,
+                         bool* outParseError) -> int {
         if (outParseError) {
             *outParseError = false;
         }
@@ -1602,8 +1734,39 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                         title = xml.readElementText().trimmed();
                     } else if (name == "name") {
                         const QString a = xml.readElementText().trimmed();
-                        if (!a.isEmpty())
+                        if (!a.isEmpty()) {
                             author = a;
+                            if (!SckdYouTube::looksLikeChannelId(a)
+                                && (chTitle.isEmpty()
+                                    || SckdYouTube::looksLikeChannelId(
+                                        chTitle))) {
+                                if (m_followedDb) {
+                                    m_followedDb->updateChannelTitle(cid, a);
+                                }
+                                bool titleHealed = false;
+                                for (int i = 0;
+                                     i < m_allFollowedChannels.size();
+                                     ++i) {
+                                    QVariantMap cm = m_allFollowedChannels[i]
+                                                         .toMap();
+                                    if (cm.value(QStringLiteral("id"))
+                                            .toString()
+                                        == cid) {
+                                        if (cm.value(QStringLiteral("title"))
+                                                .toString()
+                                            != a) {
+                                            cm[QStringLiteral("title")] = a;
+                                            m_allFollowedChannels[i] = cm;
+                                            titleHealed = true;
+                                        }
+                                        break;
+                                    }
+                                }
+                                if (titleHealed) {
+                                    rebuildFilteredFollowedChannels();
+                                }
+                            }
+                        }
                     } else if (name == "published") {
                         pubDt = QDateTime::fromString(
                             xml.readElementText().trimmed(), Qt::ISODate);
@@ -1646,6 +1809,13 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                     const qint64 pubSecs = pubDt.isValid()
                         ? pubDt.toSecsSinceEpoch()
                         : 0;
+                    if (!SckdYouTube::isPublishedSince(pubSecs, sinceSecs)) {
+                        SCKD_LOG_TRACE()
+                            << "[YouTube:RSS:Trace] skip old vid=" << vid
+                            << "pubSecs=" << pubSecs
+                            << "sinceSecs=" << sinceSecs;
+                        continue;
+                    }
                     const qint64 ageSecs = pubDt.isValid()
                         ? qMax<qint64>(0, pubDt.secsTo(nowUtc))
                         : std::numeric_limits<qint64>::max();
@@ -1685,11 +1855,19 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                        passIndex,
                        pending,
                        failedCount,
+                       aggregated,
                        publishAggregated,
                        startNext]() {
         if (gen != m_latestFetchGeneration) {
+            SCKD_LOG() << "[YouTube:Latest] finishPass aborted (stale gen="
+                       << gen << "curGen=" << m_latestFetchGeneration << ")";
             return;
         }
+        SCKD_LOG() << "[YouTube:Latest] finishPass gen=" << gen
+                   << "pass=" << (*passIndex + 1)
+                   << "aggregated=" << aggregated->size()
+                   << "failed=" << *failedCount
+                   << "toRetry=" << retryQueue->size();
         // Publish whatever we have so far immediately; only warn if failures
         // remain after all deferred retry passes complete.
         publishAggregated(true, retryQueue->isEmpty());
@@ -1741,6 +1919,9 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 (*startNext)();
             return;
         }
+        SCKD_LOG() << "[YouTube:RSS] GET pass=" << (*passIndex + 1)
+                   << "attempt=" << attempt << "cid=" << cid
+                   << "title=" << chTitle;
 
         QNetworkRequest req(QUrl(QString("https://www.youtube.com/feeds/"
                                          "videos.xml?channel_id=%1")
@@ -1791,6 +1972,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 reply->deleteLater();
 
                 if (gen != m_latestFetchGeneration) {
+                    SCKD_LOG()
+                        << "[YouTube:RSS] reply ignored (stale gen=" << gen
+                        << "curGen=" << m_latestFetchGeneration << "cid=" << cid
+                        << ")";
                     return;
                 }
 
@@ -1798,7 +1983,14 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 const bool isTimeout = (err == QNetworkReply::TimeoutError);
                 const int pacingMs = (*passIndex == 0) ? 150 : 250;
                 if (err == QNetworkReply::NoError && !body.isEmpty()) {
-                    if (parseFeed(body, cid, chTitle, &parseError) > 0) {
+                    const int addedCount = parseFeed(
+                        body, cid, chTitle, &parseError);
+                    SCKD_LOG()
+                        << "[YouTube:RSS] OK HTTP=" << status
+                        << "bytes=" << body.size() << "added=" << addedCount
+                        << "parseError=" << parseError << "cid=" << cid
+                        << "title=" << chTitle;
+                    if (addedCount > 0) {
                         publishAggregated(false);
                     }
                     if (!parseError) {
@@ -1818,6 +2010,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                 } else {
                     parseError = (err == QNetworkReply::NoError
                                   && body.isEmpty());
+                    SCKD_LOG()
+                        << "[YouTube:RSS] FAIL HTTP=" << status << "err=" << err
+                        << errStr << "bytes=" << body.size() << "cid=" << cid
+                        << "title=" << chTitle;
                 }
 
                 if (SckdYouTube::shouldRetryRssFetch(
@@ -1890,9 +2086,57 @@ void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
     auto inFlight = std::make_shared<int>(0);
     auto startNext = std::make_shared<std::function<void()>>();
     const quint64 gen = m_latestFetchGeneration;
+    const QByteArray cookieHdr = buildYouTubeCookieHeader();
+    SCKD_LOG() << "[YouTube:Durations] start count=" << videoIds.size()
+               << "gen=" << gen << "hasCookies=" << !cookieHdr.isEmpty();
     constexpr int kMaxConcurrent = 3;
 
-    *startNext = [this, queue, inFlight, startNext, gen]() {
+    auto applyDuration = [this](const QString& vid, double secs) {
+        if (secs <= 0.0) {
+            return;
+        }
+        const QString durText = formatTimestamp(secs);
+        auto patchList = [&vid, &durText](QVariantList& list) -> bool {
+            bool updated = false;
+            for (int i = 0; i < list.size(); ++i) {
+                QVariantMap vm = list[i].toMap();
+                if (vm.value("videoId").toString() == vid) {
+                    if (vm.value("duration").toString() != durText) {
+                        vm["duration"] = durText;
+                        list[i] = vm;
+                        updated = true;
+                    }
+                    break;
+                }
+            }
+            return updated;
+        };
+        patchList(m_allChannelVideos);
+        patchList(m_cachedLatestVideos);
+        patchList(m_cachedHighVolumeVideos);
+        if (patchList(m_channelVideos)) {
+            if (!m_durationEmitTimer) {
+                m_durationEmitTimer = new QTimer(this);
+                m_durationEmitTimer->setSingleShot(true);
+                m_durationEmitTimer->setInterval(250);
+                connect(m_durationEmitTimer,
+                        &QTimer::timeout,
+                        this,
+                        &PlayerController::channelVideosChanged);
+            }
+            if (!m_durationEmitTimer->isActive()) {
+                m_durationEmitTimer->start();
+            }
+        }
+    };
+
+    *startNext = [this,
+                  queue,
+                  inFlight,
+                  startNext,
+                  applyDuration,
+                  gen,
+                  cookieHdr]() {
         if (gen != m_latestFetchGeneration) {
             return;
         }
@@ -1908,7 +2152,13 @@ void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
                           "application/json");
             req.setHeader(QNetworkRequest::UserAgentHeader,
                           "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                          "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+                          "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            req.setRawHeader("Accept-Encoding", "identity");
+            if (!cookieHdr.isEmpty()) {
+                req.setRawHeader("Cookie", cookieHdr);
+            }
+            req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::NoLessSafeRedirectPolicy);
             req.setTransferTimeout(8000);
 
             const QJsonObject body{
@@ -1916,7 +2166,7 @@ void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
                 {"context",
                  QJsonObject{{"client",
                               QJsonObject{{"clientName", "WEB"},
-                                          {"clientVersion", "2.20241001.00.00"},
+                                          {"clientVersion", "2.20250101.00.00"},
                                           {"hl", "en"},
                                           {"gl", "US"}}}}}};
 
@@ -1926,65 +2176,139 @@ void PlayerController::fetchDurationsForVideos(const QStringList& videoIds) {
                 reply,
                 &QNetworkReply::finished,
                 this,
-                [this, reply, vid, inFlight, startNext]() {
+                [this,
+                 reply,
+                 vid,
+                 inFlight,
+                 startNext,
+                 applyDuration,
+                 gen,
+                 cookieHdr]() {
+                    const QByteArray raw = reply->readAll();
+                    const bool netOk = (reply->error()
+                                        == QNetworkReply::NoError);
+                    const int
+                        playerStatus = reply
+                                           ->attribute(
+                                               QNetworkRequest::
+                                                   HttpStatusCodeAttribute)
+                                           .toInt();
+                    const QString playerErr = netOk ? QString()
+                                                    : reply->errorString();
                     reply->deleteLater();
-                    --(*inFlight);
-                    (*startNext)();
-                    if (reply->error() != QNetworkReply::NoError) {
-                        return;
-                    }
-                    const QJsonDocument doc = QJsonDocument::fromJson(
-                        reply->readAll());
-                    if (!doc.isObject()) {
-                        return;
-                    }
-                    const QString lenStr = doc.object()
-                                               .value("videoDetails")
-                                               .toObject()
-                                               .value("lengthSeconds")
-                                               .toString();
-                    bool ok = false;
-                    const double secs = lenStr.toDouble(&ok);
-                    if (!ok || secs <= 0) {
-                        return;
-                    }
-                    const QString durText = formatTimestamp(secs);
-                    bool changed = false;
-                    for (int i = 0; i < m_allChannelVideos.size(); ++i) {
-                        QVariantMap vm = m_allChannelVideos[i].toMap();
-                        if (vm.value("videoId").toString() == vid) {
-                            if (vm.value("duration").toString() != durText) {
-                                vm["duration"] = durText;
-                                m_allChannelVideos[i] = vm;
+
+                    double secs = 0.0;
+                    if (netOk) {
+                        const QJsonDocument doc = QJsonDocument::fromJson(raw);
+                        if (doc.isObject()) {
+                            const QJsonObject rootObj = doc.object();
+                            QString lenStr = rootObj.value("videoDetails")
+                                                 .toObject()
+                                                 .value("lengthSeconds")
+                                                 .toString();
+                            if (lenStr.isEmpty()) {
+                                lenStr = rootObj.value("microformat")
+                                             .toObject()
+                                             .value("playerMicroformatRenderer")
+                                             .toObject()
+                                             .value("lengthSeconds")
+                                             .toString();
                             }
-                            break;
-                        }
-                    }
-                    for (int i = 0; i < m_channelVideos.size(); ++i) {
-                        QVariantMap vm = m_channelVideos[i].toMap();
-                        if (vm.value("videoId").toString() == vid) {
-                            if (vm.value("duration").toString() != durText) {
-                                vm["duration"] = durText;
-                                m_channelVideos[i] = vm;
-                                changed = true;
+                            bool ok = false;
+                            const double parsed = lenStr.toDouble(&ok);
+                            if (ok && parsed > 0.0) {
+                                secs = parsed;
                             }
-                            break;
                         }
                     }
-                    if (changed) {
-                        if (!m_durationEmitTimer) {
-                            m_durationEmitTimer = new QTimer(this);
-                            m_durationEmitTimer->setSingleShot(true);
-                            m_durationEmitTimer->setInterval(250);
-                            connect(m_durationEmitTimer,
-                                    &QTimer::timeout,
-                                    this,
-                                    &PlayerController::channelVideosChanged);
-                        }
-                        if (!m_durationEmitTimer->isActive()) {
-                            m_durationEmitTimer->start();
-                        }
+
+                    if (secs > 0.0) {
+                        SCKD_LOG()
+                            << "[YouTube:Durations] player API OK vid=" << vid
+                            << "secs=" << secs << "HTTP=" << playerStatus;
+                        applyDuration(vid, secs);
+                        --(*inFlight);
+                        (*startNext)();
+                        return;
                     }
+                    SCKD_LOG()
+                        << "[YouTube:Durations] player API miss vid=" << vid
+                        << "HTTP=" << playerStatus << "err=" << playerErr
+                        << "bytes=" << raw.size() << "-> trying watch HTML";
+
+                    // Fallback: fetch watch HTML and extract lengthSeconds or
+                    // meta itemprop="duration" when youtubei/v1/player omits
+                    // videoDetails.
+                    if (gen != m_latestFetchGeneration) {
+                        --(*inFlight);
+                        return;
+                    }
+                    QNetworkRequest htmlReq(QUrl(QStringLiteral("https://"
+                                                                "www.youtube."
+                                                                "com/"
+                                                                "watch?v=%1&hl="
+                                                                "en")
+                                                     .arg(vid)));
+                    htmlReq.setHeader(QNetworkRequest::UserAgentHeader,
+                                      "Mozilla/5.0 (X11; Linux x86_64) "
+                                      "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                      "Chrome/131.0.0.0 Safari/537.36");
+                    htmlReq.setRawHeader("Accept-Language", "en-US,en;q=0.9");
+                    htmlReq.setRawHeader("Accept-Encoding", "identity");
+                    if (!cookieHdr.isEmpty()) {
+                        htmlReq.setRawHeader("Cookie", cookieHdr);
+                    }
+                    htmlReq.setAttribute(
+                        QNetworkRequest::RedirectPolicyAttribute,
+                        QNetworkRequest::NoLessSafeRedirectPolicy);
+                    htmlReq.setTransferTimeout(8000);
+                    QNetworkReply* htmlReply = m_nam->get(htmlReq);
+                    connect(
+                        htmlReply,
+                        &QNetworkReply::finished,
+                        this,
+                        [htmlReply,
+                         vid,
+                         playerStatus,
+                         playerErr,
+                         rawSize = raw.size(),
+                         inFlight,
+                         startNext,
+                         applyDuration]() {
+                            const QByteArray html = htmlReply->readAll();
+                            const bool ok = (htmlReply->error()
+                                             == QNetworkReply::NoError);
+                            const int htmlStatus
+                                = htmlReply
+                                      ->attribute(QNetworkRequest::
+                                                      HttpStatusCodeAttribute)
+                                      .toInt();
+                            htmlReply->deleteLater();
+                            if (ok) {
+                                const double hSecs = SckdYouTube::
+                                    extractDurationSecondsFromHtml(html);
+                                if (hSecs > 0.0) {
+                                    applyDuration(vid, hSecs);
+                                } else {
+                                    qWarning()
+                                        << "[YouTube] Duration missing in both "
+                                           "player API (HTTP"
+                                        << playerStatus << playerErr
+                                        << "bytes=" << rawSize
+                                        << ") and watch HTML (HTTP"
+                                        << htmlStatus << "bytes=" << html.size()
+                                        << ") for" << vid
+                                        << "htmlHead=" << html.left(120);
+                                }
+                            } else {
+                                qWarning() << "[YouTube] Duration fallback "
+                                              "fetch "
+                                              "failed for"
+                                           << vid << htmlReply->errorString();
+                            }
+                            --(*inFlight);
+                            (*startNext)();
+                        });
                 });
         }
     };
@@ -1995,9 +2319,11 @@ void PlayerController::refreshCurrentChannelVideos() {
     if (m_selectedChannelId == allLatestChannelId()) {
         m_cachedLatestVideos.clear();
         m_cachedLatestTag.clear();
+        m_cachedLatestLastLoadSecs = 0;
     } else if (m_selectedChannelId == highVolumeChannelId()) {
         m_cachedHighVolumeVideos.clear();
         m_cachedHighVolumeTag.clear();
+        m_cachedHighVolumeLastLoadSecs = 0;
     }
     if (!m_selectedChannelId.isEmpty()) {
         selectChannel(m_selectedChannelId);
@@ -2241,6 +2567,12 @@ QVariantList PlayerController::extractChannelVideos(const QJsonObject& data) {
             for (const QString& rk : rendererKeys) {
                 if (obj.contains(rk) && obj.value(rk).isObject()) {
                     const QJsonObject vr = obj.value(rk).toObject();
+                    if (SckdYouTube::isMembersOnlyVideoRenderer(vr)) {
+                        SCKD_LOG_TRACE() << "[YouTube:Filter:Trace] skipping "
+                                            "members-only video:"
+                                         << vr.value("videoId").toString();
+                        continue;
+                    }
                     const QString vid = vr.value("videoId").toString();
                     const QString title = extractJsonText(vr.value("title"));
                     QString dur = extractJsonText(vr.value("lengthText"));

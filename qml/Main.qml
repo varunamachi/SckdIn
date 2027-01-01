@@ -5,6 +5,8 @@ import QtQuick.Window
 import "services/youtube"
 import "services/audioaddict"
 import "services/localaudio"
+import "services/podcasts"
+import "services/radio"
 
 ApplicationWindow {
     id: window
@@ -218,58 +220,23 @@ ApplicationWindow {
                         color: "#1e293b"
                     }
 
-                    // Service: YouTube
-                    Item {
-                        visible: playerController.youtubeEnabled
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 40
-                        height: 38
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.leftMargin: -6
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 3
-                            height: 20
-                            radius: 2
-                            color: "#ef4444"
-                            visible: window.activeService === "youtube"
-                        }
-
-                        Button {
-                            anchors.fill: parent
-                            ToolTip.visible: hovered
-                            ToolTip.text: "YouTube"
-                            ToolTip.delay: 900
-                            background: Rectangle {
-                                color: window.activeService === "youtube" ? "#450a0a" : (parent.hovered ? "#1e293b" : "transparent")
-                                border.color: window.activeService === "youtube" ? "#dc2626" : "transparent"
-                                border.width: 1
-                                radius: 9
-                            }
-                            contentItem: Item {
-                                SvgIcon {
-                                    anchors.centerIn: parent
-                                    iconName: "youtube-play"
-                                    iconSize: 18
-                                }
-                            }
-                            onClicked: window.activeService = "youtube"
-                        }
-                    }
-
-                    // Service Group: AudioAddict (each enabled station exported as a high-level service)
+                    // Individual Enabled Services (exact drag-and-drop order from Settings -> Services)
                     Repeater {
-                        model: serviceRegistry.audioAddictServices
+                        model: serviceRegistry.enabledExportedServices
                         delegate: Item {
-                            visible: modelData.enabled === true
+                            id: railSvcItem
+                            required property var modelData
+                            readonly property string gid: modelData.groupId || ""
+                            readonly property string stKey: modelData.key || ""
+                            readonly property bool isAa: gid === "audioaddict"
+                            readonly property bool isActive: isAa ? (window.activeService === "difm" && audioAddictService.activeNetworkKey === stKey) : (window.activeService === gid)
+                            readonly property color accentCol: isAa ? window.aaAccentColor(stKey) : (gid === "youtube" ? "#ef4444" : (gid === "localaudio" ? "#a78bfa" : (gid === "radio" ? "#f59e0b" : "#10b981")))
+                            readonly property color activeBg: isAa ? window.aaBgColor(stKey) : (gid === "youtube" ? "#450a0a" : (gid === "localaudio" ? "#3b0764" : (gid === "radio" ? "#78350f" : "#064e3b")))
+                            readonly property string svgName: gid === "youtube" ? "youtube-play" : (gid === "localaudio" ? "local-audio" : (gid === "radio" ? "somafm" : "podcasts"))
+
                             Layout.alignment: Qt.AlignHCenter
                             width: 40
                             height: 38
-
-                            property bool isStationActive: window.activeService === "difm" && audioAddictService.activeNetworkKey === modelData.key
-                            property color stAccent: window.aaAccentColor(modelData.key)
-                            property color stBg: window.aaBgColor(modelData.key)
 
                             Rectangle {
                                 anchors.left: parent.left
@@ -278,18 +245,18 @@ ApplicationWindow {
                                 width: 3
                                 height: 20
                                 radius: 2
-                                color: stAccent
-                                visible: isStationActive
+                                color: railSvcItem.accentCol
+                                visible: railSvcItem.isActive
                             }
 
                             Button {
                                 anchors.fill: parent
                                 ToolTip.visible: hovered
-                                ToolTip.text: modelData.name || "AudioAddict"
+                                ToolTip.text: railSvcItem.modelData.name || railSvcItem.gid
                                 ToolTip.delay: 900
                                 background: Rectangle {
-                                    color: isStationActive ? stBg : (parent.hovered ? "#1e293b" : "transparent")
-                                    border.color: isStationActive ? stAccent : "transparent"
+                                    color: railSvcItem.isActive ? railSvcItem.activeBg : (parent.hovered ? "#1e293b" : "transparent")
+                                    border.color: railSvcItem.isActive ? railSvcItem.accentCol : "transparent"
                                     border.width: 1
                                     radius: 9
                                 }
@@ -299,64 +266,37 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         width: 24
                                         height: 24
-                                        source: modelData.iconUrl || ""
+                                        source: (railSvcItem.isAa && (railSvcItem.modelData.iconUrl || "").length > 0) ? railSvcItem.modelData.iconUrl : ""
                                         fillMode: Image.PreserveAspectFit
-                                        visible: (modelData.iconUrl || "").length > 0 && status === Image.Ready
+                                        visible: railSvcItem.isAa && status === Image.Ready
                                     }
                                     Text {
                                         anchors.centerIn: parent
-                                        visible: railAaIcon.status !== Image.Ready
+                                        visible: railSvcItem.isAa && railAaIcon.status !== Image.Ready
                                         text: "♪"
-                                        color: isStationActive ? "#7dd3fc" : "#94a3b8"
+                                        color: railSvcItem.isActive ? "#7dd3fc" : "#94a3b8"
                                         font.pixelSize: 16
                                         font.bold: true
                                     }
+                                    SvgIcon {
+                                        anchors.centerIn: parent
+                                        visible: !railSvcItem.isAa
+                                        iconName: railSvcItem.svgName
+                                        iconSize: 18
+                                    }
                                 }
                                 onClicked: {
-                                    audioAddictService.selectNetwork(modelData.key);
-                                    window.activeService = "difm";
+                                    if (railSvcItem.isAa) {
+                                        audioAddictService.selectNetwork(railSvcItem.stKey);
+                                        window.activeService = "difm";
+                                    } else {
+                                        window.activeService = railSvcItem.gid;
+                                        if (railSvcItem.gid === "radio" && radioService.stations.length === 0) {
+                                            radioService.loadSomaFmChannels();
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-
-                    // Service Group: Local Audio
-                    Item {
-                        visible: localAudioService.enabled
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 40
-                        height: 38
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.leftMargin: -6
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 3
-                            height: 20
-                            radius: 2
-                            color: "#a78bfa"
-                            visible: window.activeService === "localaudio"
-                        }
-
-                        Button {
-                            anchors.fill: parent
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Local Audio"
-                            ToolTip.delay: 900
-                            background: Rectangle {
-                                color: window.activeService === "localaudio" ? "#3b0764" : (parent.hovered ? "#1e293b" : "transparent")
-                                border.color: window.activeService === "localaudio" ? "#a78bfa" : "transparent"
-                                border.width: 1
-                                radius: 9
-                            }
-                            contentItem: Item {
-                                SvgIcon {
-                                    anchors.centerIn: parent
-                                    iconName: "local-audio"
-                                    iconSize: 18
-                                }
-                            }
-                            onClicked: window.activeService = "localaudio"
                         }
                     }
 
@@ -568,7 +508,13 @@ ApplicationWindow {
                 active: playerController.difmEnabled
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                sourceComponent: AudioAddictView {}
+                sourceComponent: AudioAddictView {
+                    onSearchInYouTubeRequested: function (query) {
+                        window.activeService = "youtube";
+                        playerController.selectChannel(playerController.searchChannelId);
+                        playerController.searchVideos(query);
+                    }
+                }
             }
 
             // Local Audio Service Screen (lazy-loaded when enabled)
@@ -583,6 +529,24 @@ ApplicationWindow {
                         window.activeService = "settings";
                     }
                 }
+            }
+
+            // Podcasts Service Screen (lazy-loaded when enabled)
+            Loader {
+                visible: window.activeService === "podcasts" && podcastService.enabled
+                active: podcastService.enabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: PodcastsView {}
+            }
+
+            // Internet Radio Service Screen (lazy-loaded when enabled)
+            Loader {
+                visible: window.activeService === "radio" && radioService.enabled
+                active: radioService.enabled
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: InternetRadioView {}
             }
 
             // Global History Screen

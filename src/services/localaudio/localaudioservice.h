@@ -427,6 +427,7 @@ public slots:
     void addBroadGenre(const QString& name);
     void setGenreMapping(const QString& narrowGenre, const QString& broadGenre);
     void renameNarrowGenre(const QString& oldGenre, const QString& newGenre);
+    int renameBroadGenre(const QString& oldBroad, const QString& newBroad);
     bool updateTrackMetadata(const QString& filePath,
                              const QString& title,
                              const QString& artist,
@@ -446,8 +447,11 @@ public slots:
     int changeAlbumArtist(const QString& artist,
                           const QString& album,
                           const QString& newArtist);
+    int removeAlbumArt(const QString& artist, const QString& album);
+    void playBroadGenreNow(const QString& broadGenre);
     void replaceQueueWithBroadGenre(const QString& broadGenre);
     void enqueueBroadGenre(const QString& broadGenre);
+    void playNarrowGenreNow(const QString& narrowGenre);
     void replaceQueueWithNarrowGenre(const QString& narrowGenre);
     void enqueueNarrowGenre(const QString& narrowGenre);
     void removeDuplicateFromDb(const QString& filePath);

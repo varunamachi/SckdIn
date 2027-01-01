@@ -85,8 +85,25 @@ Rectangle {
             onTriggered: localAudioService.replaceQueueWithBroadGenre(root.menuBroadGenreName || "All")
         }
         MenuItem {
+            text: "Add to Queue & Play"
+            onTriggered: localAudioService.playBroadGenreNow(root.menuBroadGenreName || "All")
+        }
+        MenuItem {
             text: "Add All to Queue"
             onTriggered: localAudioService.enqueueBroadGenre(root.menuBroadGenreName || "All")
+        }
+        MenuSeparator {
+            visible: (root.menuBroadGenreName || "All") !== "All"
+            height: visible ? implicitHeight : 0
+        }
+        MenuItem {
+            visible: (root.menuBroadGenreName || "All") !== "All"
+            height: visible ? implicitHeight : 0
+            text: "Rename/Merge Genre..."
+            onTriggered: {
+                renameBroadGenreDialog.targetBroad = root.menuBroadGenreName || "";
+                renameBroadGenreDialog.open();
+            }
         }
     }
 
@@ -95,6 +112,10 @@ Rectangle {
         MenuItem {
             text: "Play All (Replace Queue)"
             onTriggered: localAudioService.replaceQueueWithNarrowGenre(root.menuNarrowGenreName || "All")
+        }
+        MenuItem {
+            text: "Add to Queue & Play"
+            onTriggered: localAudioService.playNarrowGenreNow(root.menuNarrowGenreName || "All")
         }
         MenuItem {
             text: "Add All to Queue"
@@ -111,7 +132,7 @@ Rectangle {
         }
         MenuItem {
             enabled: !localAudioService.genreRenaming
-            text: "Rename Narrow Genre..."
+            text: "Rename/Merge Genre..."
             onTriggered: {
                 renameNarrowGenreDialog.targetNarrow = root.menuNarrowGenreName || "";
                 renameNarrowGenreDialog.targetCount = root.menuNarrowGenreCount || 0;
@@ -192,6 +213,15 @@ Rectangle {
                 editArtistDialog.targetArtist = root.menuAlbumArtist;
                 editArtistDialog.targetAlbum = root.menuAlbumName;
                 editArtistDialog.open();
+            }
+        }
+        MenuItem {
+            text: "Remove Album Art"
+            onTriggered: {
+                var n = localAudioService.removeAlbumArt(root.menuAlbumArtist, root.menuAlbumName);
+                if (n > 0) {
+                    root.showToast("Removed album art for \"" + root.menuAlbumName + "\"");
+                }
             }
         }
         MenuSeparator {}
@@ -379,6 +409,15 @@ Rectangle {
             }
         }
         MenuItem {
+            text: "Remove Album Art"
+            onTriggered: {
+                var n = localAudioService.removeAlbumArt(root.menuAlbumArtist, root.menuAlbumName);
+                if (n > 0) {
+                    root.showToast("Removed album art for \"" + root.menuAlbumName + "\"");
+                }
+            }
+        }
+        MenuItem {
             text: root.menuAlbumFav ? "Unfavourite Album" : "Favourite Album"
             onTriggered: localAudioService.toggleFavoriteAlbum(root.menuAlbumArtist, root.menuAlbumName)
         }
@@ -551,21 +590,40 @@ Rectangle {
         }
     }
 
-    // Rename Narrow Genre Dialog (with warning)
+    // Rename/Merge Narrow Genre Dialog (AutoComplete + warning)
     Dialog {
         id: renameNarrowGenreDialog
         modal: true
         anchors.centerIn: parent
         width: 420
-        title: "Rename Narrow Genre"
+        title: "Rename/Merge Genre"
         standardButtons: Dialog.Ok | Dialog.Cancel
         property string targetNarrow: ""
         property int targetCount: 0
+        property var filteredSuggestions: {
+            var q = (renameNarrowGenreInput.text || "").trim().toLowerCase();
+            var src = localAudioService.allNarrowGenreNames || [];
+            if (q.length === 0)
+                return src;
+            var out = [];
+            for (var i = 0; i < src.length; i++) {
+                var item = src[i] || "";
+                if (item.toLowerCase().indexOf(q) !== -1) {
+                    out.push(item);
+                }
+            }
+            return out;
+        }
         background: Rectangle {
             color: "#0f172a"
             border.color: "#475569"
             border.width: 1
             radius: 10
+        }
+        onOpened: {
+            renameNarrowGenreInput.text = targetNarrow;
+            renameNarrowGenreInput.selectAll();
+            renameNarrowGenreInput.forceActiveFocus();
         }
         onAccepted: {
             var ng = renameNarrowGenreInput.text.trim();
@@ -586,16 +644,22 @@ Rectangle {
                     id: laWarnRenameTxt
                     anchors.fill: parent
                     anchors.margins: 7
-                    text: "⚠ Updating this genre across " + renameNarrowGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
+                    text: "⚠ Updating/merging this genre across " + renameNarrowGenreDialog.targetCount + " track file(s) and the database may take some time. Please do not quit the app during the update."
                     color: "#fde68a"
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
             }
+            Text {
+                text: "Type a new name or pick an existing genre to merge into:"
+                color: "#94a3b8"
+                font.pixelSize: 11
+                Layout.fillWidth: true
+            }
             TextField {
                 id: renameNarrowGenreInput
                 Layout.fillWidth: true
-                placeholderText: "New narrow genre name..."
+                placeholderText: "Start typing genre name..."
                 color: "#f8fafc"
                 placeholderTextColor: "#64748b"
                 background: Rectangle {
@@ -605,6 +669,169 @@ Rectangle {
                     radius: 6
                 }
                 onAccepted: renameNarrowGenreDialog.accept()
+            }
+            Rectangle {
+                visible: renameNarrowGenreDialog.filteredSuggestions.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(160, renameNarrowGenreDialog.filteredSuggestions.length * 30 + 6)
+                radius: 6
+                color: "#0b1220"
+                border.color: "#334155"
+                border.width: 1
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    model: renameNarrowGenreDialog.filteredSuggestions
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 6
+                    }
+                    delegate: Rectangle {
+                        width: Math.max(0, ListView.view.width - 8)
+                        height: 28
+                        radius: 4
+                        color: ngSugMouse.containsMouse ? "#4c1d95" : "transparent"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: modelData
+                            color: ngSugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: ngSugMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var val = modelData;
+                                renameNarrowGenreInput.forceActiveFocus();
+                                renameNarrowGenreInput.text = val;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Rename/Merge Broad Genre Dialog (AutoComplete)
+    Dialog {
+        id: renameBroadGenreDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        title: "Rename/Merge Genre — " + targetBroad
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property string targetBroad: ""
+        property var filteredSuggestions: {
+            var q = (renameBroadGenreInput.text || "").trim().toLowerCase();
+            var src = localAudioService.allBroadGenreNames || [];
+            if (q.length === 0)
+                return src;
+            var out = [];
+            for (var i = 0; i < src.length; i++) {
+                var item = src[i] || "";
+                if (item.toLowerCase().indexOf(q) !== -1) {
+                    out.push(item);
+                }
+            }
+            return out;
+        }
+        background: Rectangle {
+            color: "#0f172a"
+            border.color: "#475569"
+            border.width: 1
+            radius: 10
+        }
+        onOpened: {
+            renameBroadGenreInput.text = targetBroad;
+            renameBroadGenreInput.selectAll();
+            renameBroadGenreInput.forceActiveFocus();
+        }
+        onAccepted: {
+            var bg = renameBroadGenreInput.text.trim();
+            if (targetBroad.length > 0 && bg.length > 0 && bg !== targetBroad) {
+                localAudioService.renameBroadGenre(targetBroad, bg);
+                root.showToast("Renamed/merged \"" + targetBroad + "\" into \"" + bg + "\"");
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                text: "Type a new broad genre name or pick an existing one to merge into:"
+                color: "#94a3b8"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: renameBroadGenreInput
+                Layout.fillWidth: true
+                placeholderText: "Start typing broad genre name..."
+                color: "#f8fafc"
+                placeholderTextColor: "#64748b"
+                background: Rectangle {
+                    color: "#1e293b"
+                    border.color: renameBroadGenreInput.activeFocus ? "#a78bfa" : "#334155"
+                    border.width: 1
+                    radius: 6
+                }
+                onAccepted: renameBroadGenreDialog.accept()
+            }
+            Rectangle {
+                visible: renameBroadGenreDialog.filteredSuggestions.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(160, renameBroadGenreDialog.filteredSuggestions.length * 30 + 6)
+                radius: 6
+                color: "#0b1220"
+                border.color: "#334155"
+                border.width: 1
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    model: renameBroadGenreDialog.filteredSuggestions
+                    ScrollBar.vertical: ScrollBar {
+                        policy: ScrollBar.AsNeeded
+                        width: 6
+                    }
+                    delegate: Rectangle {
+                        width: Math.max(0, ListView.view.width - 8)
+                        height: 28
+                        radius: 4
+                        color: bgSugMouse.containsMouse ? "#4c1d95" : "transparent"
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: modelData
+                            color: bgSugMouse.containsMouse ? "#f8fafc" : "#cbd5e1"
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                        MouseArea {
+                            id: bgSugMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var val = modelData;
+                                renameBroadGenreInput.forceActiveFocus();
+                                renameBroadGenreInput.text = val;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1989,8 +2216,8 @@ Rectangle {
                                         return;
                                     var a = modelData.name || "";
                                     if (a.length > 0) {
-                                        localAudioService.enqueueArtist(a);
-                                        root.showToast("Added artist \"" + a + "\" to play queue");
+                                        localAudioService.playArtistNow(a);
+                                        root.showToast("Added artist \"" + a + "\" to play queue & playing");
                                     }
                                 }
                             }
@@ -2250,8 +2477,8 @@ Rectangle {
                                         return;
                                     var alb = modelData.name || "";
                                     if (alb.length > 0) {
-                                        localAudioService.enqueueAlbum(localAudioService.selectedArtist, alb);
-                                        root.showToast("Added album \"" + alb + "\" to play queue");
+                                        localAudioService.playAlbumNow(localAudioService.selectedArtist, alb);
+                                        root.showToast("Added album \"" + alb + "\" to play queue & playing");
                                     }
                                 }
                             }

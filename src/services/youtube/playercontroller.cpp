@@ -1,6 +1,7 @@
 #include "playercontroller.h"
 #include "playercontroller_helpers.h"
 #include "../../core/apppaths.h"
+#include "../../core/debuglog.h"
 
 #include "dialserver.h"
 #include "followedchannelsdb.h"
@@ -220,6 +221,22 @@ void PlayerController::loadServiceSettings() {
                                          Qt::CaseInsensitive)
                               == 0
                           || dbgRaw == QStringLiteral("1"));
+    const QString defaultLevelStr = SckdDebug::logLevelToString(
+        SckdDebug::defaultLogLevel());
+    const QString storedLevelRaw = getConfigValue(QStringLiteral("log_level"),
+                                                  defaultLevelStr);
+    const auto parsedLevel = SckdDebug::logLevelFromString(
+        storedLevelRaw, SckdDebug::defaultLogLevel());
+    SckdDebug::setLogLevel(parsedLevel);
+    m_logLevel = SckdDebug::logLevelToString(parsedLevel);
+    bool okDays = false;
+    const int storedDays = getConfigValue(QStringLiteral("yt_latest_videos_"
+                                                         "days"),
+                                          QStringLiteral("3"))
+                               .toInt(&okDays);
+    m_latestVideosDays = okDays ? qBound(1, storedDays, 30) : 3;
+    m_latestWindowMaxAgeSecs = static_cast<qint64>(m_latestVideosDays)
+        * 86400LL;
 }
 
 void PlayerController::setMaxVideoQuality(const QString& quality) {
@@ -245,6 +262,43 @@ void PlayerController::setDebugPageEnabled(bool enabled) {
                        enabled ? QStringLiteral("true")
                                : QStringLiteral("false"));
         emit debugPageEnabledChanged(enabled);
+    }
+}
+
+void PlayerController::setLogLevel(const QString& level) {
+    const auto parsed = SckdDebug::logLevelFromString(
+        level, SckdDebug::defaultLogLevel());
+    const QString norm = SckdDebug::logLevelToString(parsed);
+    SckdDebug::setLogLevel(parsed);
+    if (m_logLevel != norm) {
+        m_logLevel = norm;
+        setConfigValue(QStringLiteral("log_level"), norm);
+        emit logLevelChanged(norm);
+    }
+    SCKD_LOG_INFO() << "[Logging] Log level set to" << norm;
+}
+
+void PlayerController::setLatestVideosDays(int days) {
+    const int clamped = qBound(1, days, 30);
+    if (m_latestVideosDays != clamped) {
+        m_latestVideosDays = clamped;
+        m_latestWindowMaxAgeSecs = static_cast<qint64>(clamped) * 86400LL;
+        setConfigValue(QStringLiteral("yt_latest_videos_days"),
+                       QString::number(clamped));
+        emit latestVideosDaysChanged(clamped);
+        SCKD_LOG_INFO() << "[YouTube] Latest videos default window set to"
+                        << clamped << "day(s)";
+        if (m_selectedChannelId == allLatestChannelId()
+            && !m_cachedLatestVideos.isEmpty()) {
+            const int recent = SckdYouTube::countWithinMaxAge(
+                m_cachedLatestVideos,
+                QDateTime::currentSecsSinceEpoch(),
+                m_latestWindowMaxAgeSecs);
+            m_visibleVideoLimit = (recent > 0)
+                ? recent
+                : qMin(30, static_cast<int>(m_cachedLatestVideos.size()));
+            applyChannelVideos(m_cachedLatestVideos, false);
+        }
     }
 }
 

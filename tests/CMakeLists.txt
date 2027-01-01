@@ -154,6 +154,16 @@ add_executable(tst_thumbnail_and_cast_protocol
     ${CMAKE_SOURCE_DIR}/src/core/chromecastservice.cpp
     ${CMAKE_SOURCE_DIR}/src/services/audioaddict/audioaddictservice.h
     ${CMAKE_SOURCE_DIR}/src/services/audioaddict/audioaddictservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastdb.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastdb.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastparsers.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastservice.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radiodb.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radiodb.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radioparsers.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/internetradioservice.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/internetradioservice.cpp
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller_helpers.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller.cpp
@@ -205,6 +215,16 @@ add_executable(tst_qml_ui
     ${CMAKE_SOURCE_DIR}/src/core/chromecastservice.cpp
     ${CMAKE_SOURCE_DIR}/src/services/audioaddict/audioaddictservice.h
     ${CMAKE_SOURCE_DIR}/src/services/audioaddict/audioaddictservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastdb.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastdb.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastparsers.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastservice.h
+    ${CMAKE_SOURCE_DIR}/src/services/podcasts/podcastservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radiodb.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radiodb.cpp
+    ${CMAKE_SOURCE_DIR}/src/services/radio/radioparsers.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/internetradioservice.h
+    ${CMAKE_SOURCE_DIR}/src/services/radio/internetradioservice.cpp
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller_helpers.h
     ${CMAKE_SOURCE_DIR}/src/services/youtube/playercontroller.cpp
@@ -223,3 +243,10 @@ target_link_libraries(tst_qml_ui PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick 
 target_compile_definitions(tst_qml_ui PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
 add_test(NAME tst_qml_ui COMMAND tst_qml_ui)
 set_tests_properties(tst_qml_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# 10. Podcasts & Internet Radio parser tests
+add_executable(tst_podcasts_and_radio
+    tst_podcasts_and_radio.cpp
+)
+target_link_libraries(tst_podcasts_and_radio PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME tst_podcasts_and_radio COMMAND tst_podcasts_and_radio)

@@ -94,6 +94,7 @@ set(CPP_SOURCES
     src/main.cpp
     src/core/apppaths.h
     src/core/buildinfo.h
+    src/core/debuglog.h
     src/core/casthttpserver.h
     src/core/casthttpserver.cpp
     src/core/chromecastservice.h
@@ -139,6 +140,16 @@ set(CPP_SOURCES
     src/services/localaudio/localaudioservice.cpp
     src/services/localaudio/localaudioservice_metadata.cpp
     src/services/localaudio/localaudioservice_queue.cpp
+    src/services/podcasts/podcastdb.h
+    src/services/podcasts/podcastdb.cpp
+    src/services/podcasts/podcastparsers.h
+    src/services/podcasts/podcastservice.h
+    src/services/podcasts/podcastservice.cpp
+    src/services/radio/radiodb.h
+    src/services/radio/radiodb.cpp
+    src/services/radio/radioparsers.h
+    src/services/radio/internetradioservice.h
+    src/services/radio/internetradioservice.cpp
 )
 
 set(QML_SOURCES
@@ -158,6 +169,8 @@ set(QML_SOURCES
     qml/services/youtube/TVCodeCard.qml
     qml/services/audioaddict/AudioAddictView.qml
     qml/services/localaudio/LocalAudioView.qml
+    qml/services/podcasts/PodcastsView.qml
+    qml/services/radio/InternetRadioView.qml
 )
 
 set(DOC_FILES

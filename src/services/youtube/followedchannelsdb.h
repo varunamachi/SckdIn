@@ -39,6 +39,7 @@ public:
     void updateChannelTimestamp(const QString& channelId,
                                 qint64 lastPublishedSecs,
                                 const QString& lastPublishedLabel);
+    void updateChannelTitle(const QString& channelId, const QString& title);
     void setChannelOrder(const QStringList& orderedChannelIds);
     void setExcludeFromLatest(const QString& channelId, bool excluded);
     void setHighVolume(const QString& channelId, bool highVolume);
@@ -139,6 +140,8 @@ public:
     bool setLocalAudioGenreMapping(const QString& narrowGenre,
                                    const QString& broadGenre);
     int renameLocalAudioGenre(const QString& oldGenre, const QString& newGenre);
+    int renameLocalAudioBroadGenre(const QString& oldBroad,
+                                   const QString& newBroad);
     int removeBrokenLocalAudioTracks(
         const QStringList& missingPaths = QStringList());
     void updateLocalAudioPrimaryArtistsBatch(

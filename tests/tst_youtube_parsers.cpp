@@ -136,12 +136,20 @@ private slots:
             QVariantMap{{"videoId", "v3"},
                         {"publishedSecs", nowSecs - 3LL * 86400LL}},
             QVariantMap{{"videoId", "v4"},
-                        {"publishedSecs", nowSecs - 3LL * 86400LL - 60}},
+                        {"publishedSecs", nowSecs - 4LL * 86400LL}},
             QVariantMap{{"videoId", "v5"}, {"publishedSecs", 0}},
         };
         QCOMPARE(SckdYouTube::countWithinMaxAge(
                      videos, nowSecs, SckdYouTube::kLatestInitialMaxAgeSecs),
                  3);
+
+        // Load more expands the Latest window by 2 days at a time.
+        QCOMPARE(SckdYouTube::kLatestLoadMoreStepSecs, 2LL * 86400LL);
+        const qint64 expandedMaxAge = SckdYouTube::nextLatestMaxAgeSecs(
+            SckdYouTube::kLatestInitialMaxAgeSecs);
+        QCOMPARE(expandedMaxAge, 5LL * 86400LL);
+        QCOMPARE(
+            SckdYouTube::countWithinMaxAge(videos, nowSecs, expandedMaxAge), 4);
 
         // Retry policy: up to 2 retries on transient HTTP errors, 404, 429,
         // 5xx, timeout, or XML parse error
@@ -230,6 +238,15 @@ private slots:
                  QStringLiteral("Updated 2"));
         QCOMPARE(merged[2].toMap().value(QStringLiteral("videoId")).toString(),
                  QStringLiteral("v1"));
+
+        // Incremental cache cutoff: accepts all when lastLoadSecs <= 0,
+        // otherwise only videos published at or after lastLoadSecs.
+        QVERIFY(SckdYouTube::isPublishedSince(100, 0));
+        QVERIFY(SckdYouTube::isPublishedSince(0, 0));
+        QVERIFY(!SckdYouTube::isPublishedSince(199, 200));
+        QVERIFY(SckdYouTube::isPublishedSince(200, 200));
+        QVERIFY(SckdYouTube::isPublishedSince(250, 200));
+        QVERIFY(!SckdYouTube::isPublishedSince(0, 200));
     }
 
     void debugPageDisabledByDefaultAndToggleable() {
@@ -279,6 +296,171 @@ private slots:
         pc.setMaxVideoQuality(QStringLiteral("auto"));
         QCOMPARE(pc.effectiveVideoQuality(QStringLiteral("hd1080")),
                  QStringLiteral("hd1080"));
+    }
+
+    void channelIdHeuristicDetectsRawIds() {
+        QVERIFY(SckdYouTube::looksLikeChannelId(QStringLiteral("UCYldxBSTvUwJiw"
+                                                               "3haNlb123")));
+        QVERIFY(!SckdYouTube::looksLikeChannelId(QStringLiteral("Veritasium")));
+        QVERIFY(!SckdYouTube::looksLikeChannelId(QStringLiteral("UCShort")));
+        QVERIFY(!SckdYouTube::looksLikeChannelId(QString()));
+    }
+
+    void extractDurationFromWatchHtml() {
+        QCOMPARE(SckdYouTube::extractDurationSecondsFromHtml(QByteArray("..."
+                                                                        "\"leng"
+                                                                        "thSeco"
+                                                                        "nds\":"
+                                                                        "\"245"
+                                                                        "\".."
+                                                                        ".")),
+                 245.0);
+        QCOMPARE(SckdYouTube::extractDurationSecondsFromHtml(QByteArray("<meta "
+                                                                        "itempr"
+                                                                        "op="
+                                                                        "\"dura"
+                                                                        "tion\""
+                                                                        " "
+                                                                        "conten"
+                                                                        "t="
+                                                                        "\"PT1H"
+                                                                        "2M3S\""
+                                                                        ">")),
+                 3723.0);
+        QCOMPARE(SckdYouTube::extractDurationSecondsFromHtml(QByteArray("<meta "
+                                                                        "itempr"
+                                                                        "op="
+                                                                        "\"dura"
+                                                                        "tion\""
+                                                                        " "
+                                                                        "conten"
+                                                                        "t="
+                                                                        "\"PT4M"
+                                                                        "15S\""
+                                                                        ">")),
+                 255.0);
+        QCOMPARE(SckdYouTube::extractDurationSecondsFromHtml(QByteArray("no "
+                                                                        "durati"
+                                                                        "on "
+                                                                        "her"
+                                                                        "e")),
+                 0.0);
+    }
+
+    void latestVideosDaysConfigurableAndPersisted() {
+        PlayerController pc(QStringLiteral("Test"),
+                            QStringLiteral("127.0.0.1"),
+                            8080,
+                            QString(),
+                            true);
+        QCOMPARE(pc.latestVideosDays(), 3);
+
+        QSignalSpy spy(&pc, &PlayerController::latestVideosDaysChanged);
+        pc.setLatestVideosDays(7);
+        QCOMPARE(pc.latestVideosDays(), 7);
+        QCOMPARE(spy.count(), 1);
+
+        // Clamp bounds [1, 30]
+        pc.setLatestVideosDays(0);
+        QCOMPARE(pc.latestVideosDays(), 1);
+        pc.setLatestVideosDays(99);
+        QCOMPARE(pc.latestVideosDays(), 30);
+    }
+
+    void membersOnlyVideoDetection() {
+        const QJsonObject byStyle{
+            {"badges",
+             QJsonArray{QJsonObject{
+                 {"metadataBadgeRenderer",
+                  QJsonObject{{"style", "BADGE_STYLE_TYPE_MEMBERS_ONLY"}}}}}}};
+        QVERIFY(SckdYouTube::isMembersOnlyVideoRenderer(byStyle));
+
+        const QJsonObject byLabel{
+            {"badges",
+             QJsonArray{
+                 QJsonObject{{"metadataBadgeRenderer",
+                              QJsonObject{{"label", "Members only"}}}}}}};
+        QVERIFY(SckdYouTube::isMembersOnlyVideoRenderer(byLabel));
+
+        const QJsonObject byIcon{
+            {"badges",
+             QJsonArray{QJsonObject{{"metadataBadgeRenderer",
+                                     QJsonObject{{"icon",
+                                                  QJsonObject{{"iconType",
+                                                               "SPONSORSHIP_"
+                                                               "STAR"}}}}}}}}};
+        QVERIFY(SckdYouTube::isMembersOnlyVideoRenderer(byIcon));
+
+        const QJsonObject byAccessibility{
+            {"badges",
+             QJsonArray{QJsonObject{
+                 {"metadataBadgeRenderer",
+                  QJsonObject{{"accessibilityData",
+                               QJsonObject{{"label", "Members only"}}}}}}}}};
+        QVERIFY(SckdYouTube::isMembersOnlyVideoRenderer(byAccessibility));
+
+        const QJsonObject regularVideo{
+            {"badges",
+             QJsonArray{
+                 QJsonObject{{"metadataBadgeRenderer",
+                              QJsonObject{{"style", "BADGE_STYLE_TYPE_SIMPLE"},
+                                          {"label", "4K"}}}},
+                 QJsonObject{{"metadataBadgeRenderer",
+                              QJsonObject{{"style", "BADGE_STYLE_TYPE_SIMPLE"},
+                                          {"label", "CC"}}}}}}};
+        QVERIFY(!SckdYouTube::isMembersOnlyVideoRenderer(regularVideo));
+        QVERIFY(!SckdYouTube::isMembersOnlyVideoRenderer(QJsonObject{}));
+    }
+
+    void extractChannelTitleFromHtml() {
+        QCOMPARE(SckdYouTube::extractChannelTitleFromHtml(QByteArray("<meta "
+                                                                     "property="
+                                                                     "\"og:"
+                                                                     "title\" "
+                                                                     "content="
+                                                                     "\"Veritas"
+                                                                     "ium &amp;"
+                                                                     " Co\">")),
+                 QStringLiteral("Veritasium & Co"));
+        QCOMPARE(SckdYouTube::extractChannelTitleFromHtml(QByteArray("<meta "
+                                                                     "content="
+                                                                     "\"Real "
+                                                                     "Channel\""
+                                                                     " "
+                                                                     "property="
+                                                                     "\"og:"
+                                                                     "title\""
+                                                                     ">")),
+                 QStringLiteral("Real Channel"));
+        QCOMPARE(SckdYouTube::extractChannelTitleFromHtml(QByteArray("<meta "
+                                                                     "name="
+                                                                     "\"title\""
+                                                                     " content="
+                                                                     "\"Fallbac"
+                                                                     "k"
+                                                                     " Name\""
+                                                                     ">")),
+                 QStringLiteral("Fallback Name"));
+        // Reject generic "YouTube" and raw UC... channel IDs
+        QCOMPARE(SckdYouTube::extractChannelTitleFromHtml(QByteArray("<meta "
+                                                                     "property="
+                                                                     "\"og:"
+                                                                     "title\" "
+                                                                     "content="
+                                                                     "\"YouTube"
+                                                                     "\">")),
+                 QString());
+        QCOMPARE(SckdYouTube::extractChannelTitleFromHtml(QByteArray("<meta "
+                                                                     "property="
+                                                                     "\"og:"
+                                                                     "title\" "
+                                                                     "content="
+                                                                     "\"UC12345"
+                                                                     "6"
+                                                                     "789012345"
+                                                                     "6789012\""
+                                                                     ">")),
+                 QString());
     }
 };
 

@@ -448,6 +448,43 @@ private slots:
                          QStringLiteral("A2 Renamed"));
             }
         }
+
+        // Add to queue & play for broad and narrow genres
+        svc.clearQueue();
+        svc.enqueueNarrowGenre(QStringLiteral("Shoegaze"));
+        QCOMPARE(svc.queueModel()->rowCount(), 1);
+        svc.playNarrowGenreNow(QStringLiteral("Downtempo"));
+        QCOMPARE(svc.queueModel()->rowCount(), 2);
+        svc.playBroadGenreNow(QStringLiteral("Unknown"));
+        QCOMPARE(svc.queueModel()->rowCount(), 3);
+
+        // Rename/merge broad genre updates mappings and custom broad list
+        svc.setGenreMapping(QStringLiteral("Shoegaze"),
+                            QStringLiteral("Synthwave"));
+        QVERIFY(svc.renameBroadGenre(QStringLiteral("Synthwave"),
+                                     QStringLiteral("Electronic"))
+                >= 1);
+        QVERIFY(!svc.allBroadGenreNames().contains(QStringLiteral("Synthwav"
+                                                                  "e")));
+        QVERIFY(svc.allBroadGenreNames().contains(QStringLiteral("Electroni"
+                                                                 "c")));
+
+        // Removing album art clears artPath in DB and in-memory tracks
+        db.updateLocalAudioArt(f1,
+                               QStringLiteral("/tmp/fake_cover.img"),
+                               QStringLiteral("online"));
+        svc.reloadAfterImport();
+        QCOMPARE(svc.removeAlbumArt(QStringLiteral("A2 Renamed"),
+                                    QStringLiteral("L1 Remastered")),
+                 1);
+        const QVariantList afterClearArt = db.loadLocalAudioTracks(dir.path());
+        for (const QVariant& v : afterClearArt) {
+            const QVariantMap tm = v.toMap();
+            if (tm.value(QStringLiteral("filePath")).toString() == f1) {
+                QVERIFY(
+                    tm.value(QStringLiteral("artPath")).toString().isEmpty());
+            }
+        }
     }
 };
 

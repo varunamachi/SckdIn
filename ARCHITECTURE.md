@@ -21,19 +21,22 @@ flowchart TD
     end
 
     subgraph CORE["Core Services Layer (src/core/)"]
-        Registry["ServiceRegistry\n(ServiceGroup & Enable/Disable)"]
+        Registry["ServiceRegistry\n(ServiceGroup, Enable/Disable & Modular Diagnostics)"]
         EQ["EqualizerController\n(10-Band EQ -> mpv/ffmpeg af)"]
         History["GlobalHistoryService\n(30-Day History & Back Stack)"]
         MPRIS["MprisService\n(Linux D-Bus Media Controls)"]
         Thumb["ThumbnailCache\n(Memory + Disk Image Cache)"]
         Cast["ChromecastService\n(mDNS + Cast v2 TLS/Protobuf)"]
         CastHttp["CastHttpServer\n(Async Range, Proxy & FFmpeg EQ)"]
+        Log["SckdDebug Logger\n(Off/Error/Warn/Info/Debug/Trace)"]
     end
 
     subgraph SERVICES["Media Service Providers (src/services/)"]
         YT["PlayerController\n(YouTube + MpvVideoItem + DIAL + Lounge)"]
         AA["AudioAddictService\n(6 Radio Networks via libmpv)"]
         LA["LocalAudioService\n(TagLib + Queue/Playlists + Optimizer + libmpv)"]
+        POD["PodcastService\n(RSS / Apple Podcasts + Progress + libmpv)"]
+        IR["InternetRadioService\n(SomaFM Channels + Favourites + libmpv)"]
     end
 
     subgraph STORAGE["Persistence & External Tools"]

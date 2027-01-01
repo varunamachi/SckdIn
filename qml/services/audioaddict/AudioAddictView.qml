@@ -10,6 +10,25 @@ Rectangle {
     border.width: 1
     clip: true
 
+    signal searchInYouTubeRequested(string query)
+
+    Menu {
+        id: likedTrackContextMenu
+        property string targetTrackKey: ""
+        property string targetQuery: ""
+
+        MenuItem {
+            text: "Search on YouTube"
+            enabled: likedTrackContextMenu.targetQuery.length > 0 && playerController.youtubeEnabled
+            onTriggered: root.searchInYouTubeRequested(likedTrackContextMenu.targetQuery)
+        }
+        MenuItem {
+            text: "Remove from Liked Tracks"
+            enabled: likedTrackContextMenu.targetTrackKey.length > 0
+            onTriggered: audioAddictService.removeLikedTrack(likedTrackContextMenu.targetTrackKey)
+        }
+    }
+
     property color accentColor: {
         var nk = audioAddictService.activeNetworkKey;
         if (nk === "classicalradio")
@@ -809,23 +828,31 @@ Rectangle {
                             }
 
                             Button {
-                                text: "×"
-                                implicitWidth: 26
-                                implicitHeight: 26
+                                id: likedMenuBtn
+                                text: "⋮"
+                                implicitWidth: 28
+                                implicitHeight: 28
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Remove from Liked Tracks"
+                                ToolTip.text: "Track actions"
                                 background: Rectangle {
-                                    color: parent.hovered ? "#7f1d1d" : "#1e293b"
+                                    color: parent.hovered ? "#334155" : "#1e293b"
                                     radius: 6
                                 }
                                 contentItem: Text {
                                     text: parent.text
-                                    color: "#fca5a5"
-                                    font.pixelSize: 14
+                                    color: "#cbd5e1"
+                                    font.pixelSize: 15
+                                    font.bold: true
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                 }
-                                onClicked: audioAddictService.removeLikedTrack(modelData.trackKey)
+                                onClicked: {
+                                    var artist = (modelData.artist || "").trim();
+                                    var title = (modelData.title || "").trim();
+                                    likedTrackContextMenu.targetTrackKey = modelData.trackKey || "";
+                                    likedTrackContextMenu.targetQuery = (artist + " " + title).trim();
+                                    likedTrackContextMenu.popup(likedMenuBtn, 0, likedMenuBtn.height);
+                                }
                             }
                         }
                     }

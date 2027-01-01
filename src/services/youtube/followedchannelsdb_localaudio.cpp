@@ -423,6 +423,24 @@ int FollowedChannelsDb::renameLocalAudioGenre(const QString& oldGenre,
     return updated;
 }
 
+int FollowedChannelsDb::renameLocalAudioBroadGenre(const QString& oldBroad,
+                                                   const QString& newBroad) {
+    const QString oldTrim = oldBroad.trimmed();
+    const QString newTrim = newBroad.trimmed();
+    if (!m_db.isOpen() || oldTrim.isEmpty() || newTrim.isEmpty()) {
+        return 0;
+    }
+    QSqlQuery q(m_db);
+    q.prepare("UPDATE local_audio_genre_map SET broad_genre = ? WHERE "
+              "LOWER(TRIM(broad_genre)) = ?");
+    q.addBindValue(newTrim);
+    q.addBindValue(oldTrim.toLower());
+    if (!q.exec()) {
+        return 0;
+    }
+    return qMax(0, q.numRowsAffected());
+}
+
 int FollowedChannelsDb::removeBrokenLocalAudioTracks(
     const QStringList& missingPaths) {
     if (!m_db.isOpen())
