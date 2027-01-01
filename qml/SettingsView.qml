@@ -592,6 +592,47 @@ RowLayout {
                         }
                     }
 
+                    // Window Frame Card
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: nativeFrameRow.implicitHeight + 32
+                        radius: 10
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        RowLayout {
+                            id: nativeFrameRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: "Use Native Window Frame"
+                                    color: "#f8fafc"
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "Use the system title bar and square window edges instead of SckdIn's custom rounded frame."
+                                    color: "#94a3b8"
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            Switch {
+                                objectName: "useNativeWindowFrameSwitch"
+                                checked: playerController.useNativeWindowFrame
+                                onToggled: playerController.setUseNativeWindowFrame(checked)
+                            }
+                        }
+                    }
+
                     // Log Level Card
                     Rectangle {
                         Layout.fillWidth: true

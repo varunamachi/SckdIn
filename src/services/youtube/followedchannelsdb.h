@@ -137,6 +137,7 @@ public:
     bool updateLocalAudioTrackAlbum(const QString& filePath,
                                     const QString& album);
     QHash<QString, QString> loadLocalAudioGenreMap() const;
+    bool seedDefaultLocalAudioGenreMapIfEmpty();
     bool setLocalAudioGenreMapping(const QString& narrowGenre,
                                    const QString& broadGenre);
     int renameLocalAudioGenre(const QString& oldGenre, const QString& newGenre);

@@ -91,6 +91,10 @@ private slots:
                      QUrl());
         QScopedPointer<QObject> root(comp.create());
         QVERIFY2(root != nullptr, qPrintable(comp.errorString()));
+        auto* win = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(win != nullptr);
+        QVERIFY(QTest::qWaitForWindowExposed(win));
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
         AutomationServer server;
         server.setRootObject(root.data());

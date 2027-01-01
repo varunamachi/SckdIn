@@ -213,6 +213,7 @@ MpvVideoItem::MpvVideoItem(QQuickItem* parent)
     mpv_set_option_string(m_mpv, "ytdl", "yes");
     mpv_set_option_string(m_mpv, "ytdl-raw-options", "no-playlist=");
     mpv_set_option_string(m_mpv, "sub-auto", "all");
+    mpv_set_option_string(m_mpv, "sub-visibility", "yes");
     mpv_set_option_string(m_mpv,
                           "ytdl-format",
                           ytdlFormatForQuality(m_quality).toUtf8().constData());
@@ -415,8 +416,23 @@ void MpvVideoItem::applyTrackList(const QVariant& trackList) {
     }
 
     if (captions != m_availableCaptions) {
-        m_availableCaptions = captions;
-        emit captionInfoChanged(activeCaption, m_availableCaptions);
+        if (!captions.isEmpty()) {
+            m_availableCaptions = captions;
+            emit captionInfoChanged(activeCaption, m_availableCaptions);
+        }
+    }
+    if (m_captionLang != QStringLiteral("off")
+        && activeCaption == QStringLiteral("off") && !captions.isEmpty()) {
+        // Select the loaded subtitle track when a caption language was
+        // requested
+        const QString firstId = captions.first()
+                                    .toMap()
+                                    .value(QStringLiteral("id"))
+                                    .toString();
+        if (!firstId.isEmpty()) {
+            setMpvProperty("sid", firstId);
+            emit captionInfoChanged(firstId, m_availableCaptions);
+        }
     }
 }
 #endif
@@ -550,6 +566,84 @@ void MpvVideoItem::loadVideo(const QString& videoId,
                     m_availableQualities = qList;
                     emit qualityInfoChanged(m_quality, m_availableQualities);
                 }
+
+                // Extract available subtitle/CC tracks from the same yt-dlp -J
+                // JSON
+                QVariantList caps;
+                QSet<QString> seenLangs;
+                auto addCapObj = [&caps, &seenLangs](const QJsonObject& obj,
+                                                     bool isAuto) {
+                    for (auto it = obj.constBegin(); it != obj.constEnd();
+                         ++it) {
+                        const QString code = it.key().trimmed();
+                        if (code.isEmpty() || seenLangs.contains(code)) {
+                            continue;
+                        }
+                        if (isAuto && code != QLatin1String("en")
+                            && code != QLatin1String("en-orig")) {
+                            continue;
+                        }
+                        QString name = code;
+                        QString bestUrl;
+                        int bestRank = 999;
+                        const QJsonArray arr = it.value().toArray();
+                        for (const QJsonValue& fv : arr) {
+                            const QJsonObject fo = fv.toObject();
+                            const QString n = fo.value(QStringLiteral("name"))
+                                                  .toString()
+                                                  .trimmed();
+                            if (!n.isEmpty() && name == code) {
+                                name = n;
+                            }
+                            const QString u = fo.value(QStringLiteral("url"))
+                                                  .toString()
+                                                  .trimmed();
+                            if (u.isEmpty()) {
+                                continue;
+                            }
+                            const QString ext = fo.value(QStringLiteral("ext"))
+                                                    .toString()
+                                                    .toLower();
+                            int rank = 50;
+                            if (ext == QLatin1String("vtt")) {
+                                rank = 1;
+                            } else if (ext == QLatin1String("srt")) {
+                                rank = 2;
+                            } else if (ext == QLatin1String("ttml")) {
+                                rank = 3;
+                            } else if (ext == QLatin1String("ass")) {
+                                rank = 4;
+                            }
+                            if (rank < bestRank) {
+                                bestRank = rank;
+                                bestUrl = u;
+                            }
+                        }
+                        if (isAuto) {
+                            name += QStringLiteral(" (auto)");
+                        }
+                        if (bestUrl.isEmpty()) {
+                            continue;
+                        }
+                        seenLangs.insert(code);
+                        QVariantMap cap;
+                        cap.insert(QStringLiteral("id"), code);
+                        cap.insert(QStringLiteral("label"), name);
+                        cap.insert(QStringLiteral("url"), bestUrl);
+                        caps.append(cap);
+                    }
+                };
+                addCapObj(
+                    doc.object().value(QStringLiteral("subtitles")).toObject(),
+                    false);
+                addCapObj(doc.object()
+                              .value(QStringLiteral("automatic_captions"))
+                              .toObject(),
+                          true);
+                if (!caps.isEmpty() && caps != m_availableCaptions) {
+                    m_availableCaptions = caps;
+                    emit captionInfoChanged(m_captionLang, m_availableCaptions);
+                }
             });
         // Defer the secondary yt-dlp -J format probe so it doesn't compete
         // with libmpv's own ytdl_hook during video startup.
@@ -584,6 +678,7 @@ void MpvVideoItem::loadVideo(const QString& videoId,
     if (m_captionLang != QStringLiteral("off")) {
         rawOpts << QStringLiteral("write-sub=");
         rawOpts << QStringLiteral("write-auto-sub=");
+        rawOpts << QStringLiteral("sub-langs=%1").arg(m_captionLang);
     }
     setMpvProperty("ytdl-raw-options", rawOpts.join(QLatin1Char(',')));
 
@@ -694,10 +789,42 @@ void MpvVideoItem::setQuality(const QString& quality) {
 void MpvVideoItem::setCaption(const QString& captionId) {
     m_captionLang = captionId.isEmpty() ? QStringLiteral("off") : captionId;
 #ifdef HAVE_LIBMPV
+    if (m_mpv == nullptr) {
+        return;
+    }
     if (m_captionLang == QStringLiteral("off")) {
         setMpvProperty("sid", QStringLiteral("no"));
-    } else {
+        setMpvProperty("sub-visibility", QStringLiteral("no"));
+        return;
+    }
+    bool isNumeric = false;
+    m_captionLang.toInt(&isNumeric);
+    if (isNumeric) {
         setMpvProperty("sid", m_captionLang);
+        setMpvProperty("sub-visibility", QStringLiteral("yes"));
+        return;
+    }
+    // Load the subtitle URL directly via mpv's sub-add (instant, no reload)
+    for (const QVariant& v : m_availableCaptions) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("id")).toString() == m_captionLang) {
+            const QString url = m.value(QStringLiteral("url")).toString();
+            const QString label = m.value(QStringLiteral("label")).toString();
+            if (!url.isEmpty()) {
+                setMpvProperty("sub-visibility", QStringLiteral("yes"));
+                const QByteArray urlB = url.toUtf8();
+                const QByteArray lblB = label.toUtf8();
+                const QByteArray langB = m_captionLang.toUtf8();
+                const char* cmd[] = {"sub-add",
+                                     urlB.constData(),
+                                     "select",
+                                     lblB.constData(),
+                                     langB.constData(),
+                                     nullptr};
+                mpv_command_async(m_mpv, 0, cmd);
+                return;
+            }
+        }
     }
 #endif
 }

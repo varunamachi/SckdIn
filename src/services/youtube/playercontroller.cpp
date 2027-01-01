@@ -222,6 +222,12 @@ void PlayerController::loadServiceSettings() {
                                          Qt::CaseInsensitive)
                               == 0
                           || dbgRaw == QStringLiteral("1"));
+    const QString nativeFrameRaw = getConfigValue(
+        QStringLiteral("use_native_window_frame"), QStringLiteral("true"));
+    m_useNativeWindowFrame = (nativeFrameRaw.compare(QStringLiteral("true"),
+                                                     Qt::CaseInsensitive)
+                                  == 0
+                              || nativeFrameRaw == QStringLiteral("1"));
     const QString defaultLevelStr = SckdDebug::logLevelToString(
         SckdDebug::defaultLogLevel());
     const QString storedLevelRaw = getConfigValue(QStringLiteral("log_level"),
@@ -263,6 +269,16 @@ void PlayerController::setDebugPageEnabled(bool enabled) {
                        enabled ? QStringLiteral("true")
                                : QStringLiteral("false"));
         emit debugPageEnabledChanged(enabled);
+    }
+}
+
+void PlayerController::setUseNativeWindowFrame(bool enabled) {
+    if (m_useNativeWindowFrame != enabled) {
+        m_useNativeWindowFrame = enabled;
+        setConfigValue(QStringLiteral("use_native_window_frame"),
+                       enabled ? QStringLiteral("true")
+                               : QStringLiteral("false"));
+        emit useNativeWindowFrameChanged(enabled);
     }
 }
 

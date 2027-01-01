@@ -16,7 +16,21 @@
   <h2>Install</h2>
   <pre>flatpak remote-add --if-not-exists --user sckdin https://varunamachi.github.io/SckdIn/sckdin.flatpakrepo
 flatpak install --user sckdin in.amachi.SckdIn</pre>
+  <h2>Optional: Install KDE Platform Runtime</h2>
+  <p>If Flathub is not already configured or you want to install the required KDE runtime manually:</p>
+  <pre>flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.kde.Platform//6.8</pre>
   <h2>Update</h2>
   <pre>flatpak update --user in.amachi.SckdIn</pre>
+  <h2>Permissions</h2>
+  <p>The SckdIn Flatpak requests the following permissions:</p>
+  <ul>
+    <li><strong>Network (<code>--share=network</code>)</strong>: Streaming (YouTube, AudioAddict, SomaFM, Podcasts), DIAL/SSDP, and Chromecast.</li>
+    <li><strong>Host Filesystem (<code>--filesystem=host</code>)</strong>: Scanning, playing, and editing tags for your local audio library.</li>
+    <li><strong>Audio &amp; Graphics (<code>--socket=pulseaudio</code>, <code>--device=dri</code>)</strong>: Audio output, Linux spectrum visualizer, and hardware-accelerated video playback.</li>
+    <li><strong>Display (<code>--socket=wayland</code>, <code>--socket=fallback-x11</code>, <code>--share=ipc</code>)</strong>: Rendering the UI on Wayland or X11.</li>
+    <li><strong>Desktop Integration (<code>org.mpris.MediaPlayer2.SckdIn</code>, <code>org.freedesktop.Avahi</code>)</strong>: Media key / MPRIS controls and local network discovery.</li>
+  </ul>
+  <p>You can inspect or override permissions anytime with Flatseal or <code>flatpak override --user in.amachi.SckdIn</code>.</p>
 </body>
 </html>

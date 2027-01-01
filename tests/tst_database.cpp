@@ -363,6 +363,36 @@ private slots:
         QCOMPARE(mergedMap.value(QStringLiteral("indie rock")),
                  QStringLiteral("Alternative"));
     }
+
+    void defaultGenreMapSeedsOnlyWhenEmpty() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        FollowedChannelsDb db;
+        QVERIFY(db.open(dir.filePath(QStringLiteral("la_default_genres.db"))));
+
+        QVERIFY(db.loadLocalAudioGenreMap().isEmpty());
+        QVERIFY(db.seedDefaultLocalAudioGenreMapIfEmpty());
+
+        const QHash<QString, QString> seeded = db.loadLocalAudioGenreMap();
+        QVERIFY(seeded.size() >= 100);
+        QCOMPARE(seeded.value(QStringLiteral("psychill")),
+                 QStringLiteral("Electronic"));
+        QCOMPARE(seeded.value(QStringLiteral("bollywood")),
+                 QStringLiteral("Hindi"));
+        QCOMPARE(seeded.value(QStringLiteral("bhavageethe")),
+                 QStringLiteral("Kannada"));
+        QCOMPARE(seeded.value(QStringLiteral("carnatic classical")),
+                 QStringLiteral("Classical"));
+        QCOMPARE(seeded.value(QStringLiteral("progressive rock")),
+                 QStringLiteral("Rock"));
+
+        // Must not overwrite or re-seed when a mapping already exists
+        QVERIFY(db.setLocalAudioGenreMapping(QStringLiteral("psychill"),
+                                             QStringLiteral("Ambient")));
+        QVERIFY(!db.seedDefaultLocalAudioGenreMapIfEmpty());
+        QCOMPARE(db.loadLocalAudioGenreMap().value(QStringLiteral("psychill")),
+                 QStringLiteral("Ambient"));
+    }
 };
 
 QTEST_MAIN(TestDatabase)

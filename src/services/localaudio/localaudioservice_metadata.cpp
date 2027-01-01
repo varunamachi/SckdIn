@@ -984,6 +984,7 @@ QStringList LocalAudioService::allAlbumNames() const {
 
 void LocalAudioService::rebuildGenres() {
     if (m_db != nullptr) {
+        m_db->seedDefaultLocalAudioGenreMapIfEmpty();
         m_genreMap = m_db->loadLocalAudioGenreMap();
     }
     if (m_getConfig) {

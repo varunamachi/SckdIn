@@ -73,6 +73,8 @@ class PlayerController : public ServiceInterface {
                    setMaxVideoQuality NOTIFY maxVideoQualityChanged)
     Q_PROPERTY(bool debugPageEnabled READ debugPageEnabled WRITE
                    setDebugPageEnabled NOTIFY debugPageEnabledChanged)
+    Q_PROPERTY(bool useNativeWindowFrame READ useNativeWindowFrame WRITE
+                   setUseNativeWindowFrame NOTIFY useNativeWindowFrameChanged)
     Q_PROPERTY(
         QString logLevel READ logLevel WRITE setLogLevel NOTIFY logLevelChanged)
     Q_PROPERTY(int latestVideosDays READ latestVideosDays WRITE
@@ -334,6 +336,10 @@ public:
         return m_debugPageEnabled;
     }
     Q_INVOKABLE void setDebugPageEnabled(bool enabled);
+    bool useNativeWindowFrame() const {
+        return m_useNativeWindowFrame;
+    }
+    Q_INVOKABLE void setUseNativeWindowFrame(bool enabled);
     QString logLevel() const {
         return m_logLevel;
     }
@@ -584,6 +590,7 @@ signals:
     void seekStepSecondsChanged(int seconds);
     void maxVideoQualityChanged(const QString& quality);
     void debugPageEnabledChanged(bool enabled);
+    void useNativeWindowFrameChanged(bool enabled);
     void logLevelChanged(const QString& level);
     void latestVideosDaysChanged(int days);
     void favoritesChanged();
@@ -712,6 +719,7 @@ private:
     int m_seekStepSeconds = 10;
     QString m_maxVideoQuality = QStringLiteral("auto");
     bool m_debugPageEnabled = false;
+    bool m_useNativeWindowFrame = true;
     QString m_logLevel;
     int m_latestVideosDays = 3;
     QString m_difmIconPath;

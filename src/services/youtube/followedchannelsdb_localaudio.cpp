@@ -352,6 +352,157 @@ QHash<QString, QString> FollowedChannelsDb::loadLocalAudioGenreMap() const {
     return out;
 }
 
+bool FollowedChannelsDb::seedDefaultLocalAudioGenreMapIfEmpty() {
+    if (!m_db.isOpen()) {
+        return false;
+    }
+    QSqlQuery countQ(m_db);
+    if (!countQ.exec("SELECT COUNT(*) FROM local_audio_genre_map")
+        || !countQ.next()) {
+        return false;
+    }
+    if (countQ.value(0).toInt() > 0) {
+        return false;
+    }
+
+    static const QList<QPair<QLatin1String, QLatin1String>> kDefaults = {
+        {QLatin1String("albums"), QLatin1String("Blues")},
+        {QLatin1String("blues"), QLatin1String("Blues")},
+        {QLatin1String("instrumental"), QLatin1String("Blues")},
+        {QLatin1String("meditative"), QLatin1String("Blues")},
+        {QLatin1String("carnatic classical"), QLatin1String("Classical")},
+        {QLatin1String("classical"), QLatin1String("Classical")},
+        {QLatin1String("concerto"), QLatin1String("Classical")},
+        {QLatin1String("ambient"), QLatin1String("Electronic")},
+        {QLatin1String("big beat"), QLatin1String("Electronic")},
+        {QLatin1String("club"), QLatin1String("Electronic")},
+        {QLatin1String("disco"), QLatin1String("Electronic")},
+        {QLatin1String("downtempo"), QLatin1String("Electronic")},
+        {QLatin1String("electronic"), QLatin1String("Electronic")},
+        {QLatin1String("electronica"), QLatin1String("Electronic")},
+        {QLatin1String("ethno-lounge electronica"),
+         QLatin1String("Electronic")},
+        {QLatin1String("euro house"), QLatin1String("Electronic")},
+        {QLatin1String("fast"), QLatin1String("Electronic")},
+        {QLatin1String("goa"), QLatin1String("Electronic")},
+        {QLatin1String("house"), QLatin1String("Electronic")},
+        {QLatin1String("pop electronica"), QLatin1String("Electronic")},
+        {QLatin1String("psychill"), QLatin1String("Electronic")},
+        {QLatin1String("psytrance"), QLatin1String("Electronic")},
+        {QLatin1String("synth pop"), QLatin1String("Electronic")},
+        {QLatin1String("techno"), QLatin1String("Electronic")},
+        {QLatin1String("techno-industrial"), QLatin1String("Electronic")},
+        {QLatin1String("trance"), QLatin1String("Electronic")},
+        {QLatin1String("trip-hop"), QLatin1String("Electronic")},
+        {QLatin1String("acoustic"), QLatin1String("Folk / Acoustic")},
+        {QLatin1String("country"), QLatin1String("Folk / Acoustic")},
+        {QLatin1String("folk"), QLatin1String("Folk / Acoustic")},
+        {QLatin1String("folk pop"), QLatin1String("Folk / Acoustic")},
+        {QLatin1String("bollywood"), QLatin1String("Hindi")},
+        {QLatin1String("remix hindi"), QLatin1String("Hindi")},
+        {QLatin1String("gangsta"), QLatin1String("Hip-Hop")},
+        {QLatin1String("hip-hop"), QLatin1String("Hip-Hop")},
+        {QLatin1String("lo-fi"), QLatin1String("Hip-Hop")},
+        {QLatin1String("rap"), QLatin1String("Hip-Hop")},
+        {QLatin1String("rap & hip-hop"), QLatin1String("Hip-Hop")},
+        {QLatin1String("acid jazz"), QLatin1String("Jazz")},
+        {QLatin1String("easy listening"), QLatin1String("Jazz")},
+        {QLatin1String("fusion"), QLatin1String("Jazz")},
+        {QLatin1String("jam bands"), QLatin1String("Jazz")},
+        {QLatin1String("jazz"), QLatin1String("Jazz")},
+        {QLatin1String("jazz-funk"), QLatin1String("Jazz")},
+        {QLatin1String("bhavageethe"), QLatin1String("Kannada")},
+        {QLatin1String("album"), QLatin1String("Other")},
+        {QLatin1String("breat"), QLatin1String("Other")},
+        {QLatin1String("genre"), QLatin1String("Other")},
+        {QLatin1String("misc"), QLatin1String("Other")},
+        {QLatin1String("other"), QLatin1String("Other")},
+        {QLatin1String("brit pop"), QLatin1String("Pop")},
+        {QLatin1String("britpop"), QLatin1String("Pop")},
+        {QLatin1String("dance"), QLatin1String("Pop")},
+        {QLatin1String("general pop vocal"), QLatin1String("Pop")},
+        {QLatin1String("instrumental pop"), QLatin1String("Pop")},
+        {QLatin1String("pop"), QLatin1String("Pop")},
+        {QLatin1String("vocal"), QLatin1String("Pop")},
+        {QLatin1String("gospel"), QLatin1String("R&B / Soul")},
+        {QLatin1String("rhythmic soul"), QLatin1String("R&B / Soul")},
+        {QLatin1String("soul & hip pop"), QLatin1String("R&B / Soul")},
+        {QLatin1String("yoga dub"), QLatin1String("Reggae / Dub")},
+        {QLatin1String("adult alternative pop"), QLatin1String("Rock")},
+        {QLatin1String("adult alternative rock"), QLatin1String("Rock")},
+        {QLatin1String("alternative"), QLatin1String("Rock")},
+        {QLatin1String("alternative & punk"), QLatin1String("Rock")},
+        {QLatin1String("alternative country"), QLatin1String("Rock")},
+        {QLatin1String("alternative metal"), QLatin1String("Rock")},
+        {QLatin1String("alternative musik"), QLatin1String("Rock")},
+        {QLatin1String("alternative rock"), QLatin1String("Rock")},
+        {QLatin1String("alternative-metal"), QLatin1String("Rock")},
+        {QLatin1String("alternative-rock"), QLatin1String("Rock")},
+        {QLatin1String("alternative/indie"), QLatin1String("Rock")},
+        {QLatin1String("blues rock"), QLatin1String("Rock")},
+        {QLatin1String("brit rock"), QLatin1String("Rock")},
+        {QLatin1String("classic soft rock"), QLatin1String("Rock")},
+        {QLatin1String("death metal"), QLatin1String("Rock")},
+        {QLatin1String("folk rock"), QLatin1String("Rock")},
+        {QLatin1String("general alternative rock"), QLatin1String("Rock")},
+        {QLatin1String("general indie pop"), QLatin1String("Rock")},
+        {QLatin1String("general mainstream rock"), QLatin1String("Rock")},
+        {QLatin1String("gothic"), QLatin1String("Rock")},
+        {QLatin1String("gothic rock"), QLatin1String("Rock")},
+        {QLatin1String("groove metal"), QLatin1String("Rock")},
+        {QLatin1String("grunge"), QLatin1String("Rock")},
+        {QLatin1String("hard rock"), QLatin1String("Rock")},
+        {QLatin1String("heavy metal"), QLatin1String("Rock")},
+        {QLatin1String("indie rock"), QLatin1String("Rock")},
+        {QLatin1String("industrial"), QLatin1String("Rock")},
+        {QLatin1String("instrumental rock"), QLatin1String("Rock")},
+        {QLatin1String("metal"), QLatin1String("Rock")},
+        {QLatin1String("nu-metal"), QLatin1String("Rock")},
+        {QLatin1String("pop-rock"), QLatin1String("Rock")},
+        {QLatin1String("post rock"), QLatin1String("Rock")},
+        {QLatin1String("post-grunge alternative rock"), QLatin1String("Rock")},
+        {QLatin1String("progre"), QLatin1String("Rock")},
+        {QLatin1String("progressive"), QLatin1String("Rock")},
+        {QLatin1String("progressive  metal"), QLatin1String("Rock")},
+        {QLatin1String("progressive death metal"), QLatin1String("Rock")},
+        {QLatin1String("progressive metal"), QLatin1String("Rock")},
+        {QLatin1String("progressive rock"), QLatin1String("Rock")},
+        {QLatin1String("psychedelic"), QLatin1String("Rock")},
+        {QLatin1String("punk rock"), QLatin1String("Rock")},
+        {QLatin1String("rock"), QLatin1String("Rock")},
+        {QLatin1String("rock & roll"), QLatin1String("Rock")},
+        {QLatin1String("rock/pop"), QLatin1String("Rock")},
+        {QLatin1String("symphonic rock"), QLatin1String("Rock")},
+        {QLatin1String("thrash metal"), QLatin1String("Rock")},
+        {QLatin1String("showtunes"), QLatin1String("Soundtrack")},
+        {QLatin1String("unknown"), QLatin1String("Unknown")},
+        {QLatin1String("carnatic vocal"), QLatin1String("World")},
+        {QLatin1String("ethnic"), QLatin1String("World")},
+        {QLatin1String("general new age"), QLatin1String("World")},
+        {QLatin1String("international"), QLatin1String("World")},
+        {QLatin1String("latin"), QLatin1String("World")},
+        {QLatin1String("native american"), QLatin1String("World")},
+        {QLatin1String("nepali"), QLatin1String("World")},
+        {QLatin1String("new age"), QLatin1String("World")},
+        {QLatin1String("tribal"), QLatin1String("World")},
+        {QLatin1String("world"), QLatin1String("World")},
+    };
+
+    m_db.transaction();
+    QSqlQuery ins(m_db);
+    ins.prepare("INSERT OR IGNORE INTO local_audio_genre_map "
+                "(narrow_genre, broad_genre) VALUES (?, ?)");
+    for (const auto& pair : kDefaults) {
+        ins.addBindValue(QString(pair.first));
+        ins.addBindValue(QString(pair.second));
+        if (!ins.exec()) {
+            m_db.rollback();
+            return false;
+        }
+    }
+    return m_db.commit();
+}
+
 bool FollowedChannelsDb::setLocalAudioGenreMapping(const QString& narrowGenre,
                                                    const QString& broadGenre) {
     const QString key = narrowGenre.trimmed().toLower();

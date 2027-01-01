@@ -28,6 +28,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFont>
+#include <QHostInfo>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -246,11 +247,18 @@ int main(int argc, char* argv[]) {
         app.setWindowIcon(QIcon(appIconPath));
     }
 
+    const QString hostName = QHostInfo::localHostName().trimmed();
+    const QString defaultFriendlyName = hostName.isEmpty()
+        ? QStringLiteral("SckdIn")
+        : QStringLiteral("SckdIn-%1").arg(hostName);
+
     QCommandLineParser parser;
     parser.setApplicationDescription("Qt QML YouTube Cast Receiver");
     parser.addHelpOption();
-    QCommandLineOption nameOpt(
-        {"n", "name"}, "Device name shown in YouTube app", "name", "SckdIn");
+    QCommandLineOption nameOpt({"n", "name"},
+                               "Device name shown in YouTube app",
+                               "name",
+                               defaultFriendlyName);
     QCommandLineOption portOpt(
         {"p", "port"}, "DIAL HTTP server port (default: 8080)", "port", "8080");
     QCommandLineOption ipOpt("ip", "Local IP address override", "ip", "");
