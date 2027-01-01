@@ -284,9 +284,17 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
         }
         const QPointF localCenter(item->width() / 2.0, item->height() / 2.0);
         const QPointF scenePos = item->mapToScene(localCenter);
-        const QPointF globalPos = win->mapToGlobal(scenePos.toPoint());
+        const QPointF globalPos = win->mapToGlobal(scenePos);
 
+        QMouseEvent move(QEvent::MouseMove,
+                         scenePos,
+                         scenePos,
+                         globalPos,
+                         Qt::NoButton,
+                         Qt::NoButton,
+                         Qt::NoModifier);
         QMouseEvent press(QEvent::MouseButtonPress,
+                          scenePos,
                           scenePos,
                           globalPos,
                           Qt::LeftButton,
@@ -294,10 +302,12 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
                           Qt::NoModifier);
         QMouseEvent release(QEvent::MouseButtonRelease,
                             scenePos,
+                            scenePos,
                             globalPos,
                             Qt::LeftButton,
                             Qt::NoButton,
                             Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &move);
         QCoreApplication::sendEvent(win, &press);
         QCoreApplication::sendEvent(win, &release);
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
