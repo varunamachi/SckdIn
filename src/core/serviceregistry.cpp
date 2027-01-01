@@ -768,3 +768,82 @@ QString ServiceRegistry::formatDiagnosticsReport() const {
     }
     return lines.join('\n');
 }
+
+QVariantList ServiceRegistry::runSelfTest() {
+    QVariantList results;
+    auto addResult = [&results](const QString& name,
+                                const QString& status,
+                                const QString& detail) {
+        results.append(QVariantMap{
+            {QStringLiteral("name"), name},
+            {QStringLiteral("status"), status}, // "ok" | "warn" | "error"
+            {QStringLiteral("detail"), detail},
+        });
+    };
+
+    // 1. App data directory exists & is writable
+    const QString dataDir = QStandardPaths::writableLocation(
+        QStandardPaths::AppDataLocation);
+    QDir dir(dataDir);
+    if (dir.exists() || dir.mkpath(QStringLiteral("."))) {
+        addResult(QStringLiteral("App Data Directory"),
+                  QStringLiteral("ok"),
+                  dataDir);
+    } else {
+        addResult(QStringLiteral("App Data Directory"),
+                  QStringLiteral("error"),
+                  QStringLiteral("Cannot create/write %1").arg(dataDir));
+    }
+
+    // 2. Registered service plugins
+    if (!m_services.isEmpty()) {
+        addResult(QStringLiteral("Service Plugins"),
+                  QStringLiteral("ok"),
+                  QStringLiteral("%1 registered").arg(m_services.size()));
+    } else {
+        addResult(QStringLiteral("Service Plugins"),
+                  QStringLiteral("error"),
+                  QStringLiteral("No services registered"));
+    }
+
+    // 3. Modular diagnostic sections
+    const QVariantList sections = diagnosticSections();
+    addResult(QStringLiteral("Diagnostics Registry"),
+              sections.isEmpty() ? QStringLiteral("error")
+                                 : QStringLiteral("ok"),
+              QStringLiteral("%1 section(s) active").arg(sections.size()));
+
+    // 4. Logging & build mode
+    addResult(QStringLiteral("Logging & Build"),
+              QStringLiteral("ok"),
+              QStringLiteral("%1 (logLevel=%2)")
+                  .arg(QString::fromLatin1(SckdBuildInfo::buildTypeName()),
+                       SckdDebug::logLevelToString(SckdDebug::logLevel())));
+
+    // 5. libmpv compile-time status
+#ifdef HAVE_LIBMPV
+    addResult(QStringLiteral("libmpv Engine"),
+              QStringLiteral("ok"),
+              QStringLiteral("Compiled in"));
+#else
+    addResult(QStringLiteral("libmpv Engine"),
+              QStringLiteral("warn"),
+              QStringLiteral("Not compiled in (stub mode)"));
+#endif
+
+    // 6. Optional helper binaries
+    for (const QString& tool : {QStringLiteral("yt-dlp"),
+                                QStringLiteral("ffmpeg"),
+                                QStringLiteral("parec")}) {
+        const QString found = QStandardPaths::findExecutable(tool);
+        addResult(
+            QStringLiteral("Tool: %1").arg(tool),
+            found.isEmpty() ? QStringLiteral("warn") : QStringLiteral("ok"),
+            found.isEmpty() ? QStringLiteral("Not found in PATH") : found);
+    }
+
+    m_selfTestResults = results;
+    SCKD_LOG_INFO() << "[SelfTest] Completed" << results.size() << "check(s)";
+    emit selfTestResultsChanged();
+    return results;
+}

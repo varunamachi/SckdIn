@@ -207,6 +207,16 @@ target_compile_definitions(tst_apppaths PRIVATE $<$<CONFIG:Debug>:SCKDIN_DEBUG_B
 target_link_libraries(tst_apppaths PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME tst_apppaths COMMAND tst_apppaths)
 
+# 10. AutomationServer loopback JSON-RPC tests
+add_executable(tst_automation_server
+    tst_automation_server.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/automationserver.h
+    ${CMAKE_SOURCE_DIR}/src/core/automationserver.cpp
+)
+target_link_libraries(tst_automation_server PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Test)
+add_test(NAME tst_automation_server COMMAND tst_automation_server)
+set_tests_properties(tst_automation_server PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # 8. Automated Headless QML UI Tests (GlobalHistoryView, LocalAudioView, GlobalPlayerBar, DebugView, StandbyView)
 add_executable(tst_qml_ui
     tst_qml_ui.cpp

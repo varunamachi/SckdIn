@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "radioView"
     color: "#0f172a"
     radius: 12
     border.color: "#1e293b"
@@ -208,6 +209,7 @@ Rectangle {
 
                 TextField {
                     id: filterField
+                    objectName: "radioFilterField"
                     Layout.preferredWidth: 260
                     placeholderText: "Filter stations..."
                     selectByMouse: true

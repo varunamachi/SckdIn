@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 RowLayout {
     id: root
+    objectName: "settingsView"
     spacing: 12
 
     property string activeSection: "general" // "general" | "services" | "youtube"
@@ -281,6 +282,7 @@ RowLayout {
                 }
 
                 delegate: Rectangle {
+                    objectName: "settingsNav_" + modelData.id
                     Layout.fillWidth: true
                     height: 38
                     radius: 8

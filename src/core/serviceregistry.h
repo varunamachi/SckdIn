@@ -47,6 +47,8 @@ class ServiceRegistry : public QObject {
     Q_PROPERTY(QString fullLogsText READ fullLogsText NOTIFY logsChanged)
     Q_PROPERTY(QVariantList diagnosticSections READ diagnosticSections NOTIFY
                    diagnosticsChanged)
+    Q_PROPERTY(QVariantList selfTestResults READ selfTestResults NOTIFY
+                   selfTestResultsChanged)
 
 public:
     using ConfigGetter = std::function<QString(const QString& key,
@@ -108,6 +110,10 @@ public:
     Q_INVOKABLE QVariantList diagnosticSections() const;
     Q_INVOKABLE void refreshDiagnostics();
     Q_INVOKABLE QString formatDiagnosticsReport() const;
+    QVariantList selfTestResults() const {
+        return m_selfTestResults;
+    }
+    Q_INVOKABLE QVariantList runSelfTest();
 
     void loadEnabledStates();
     void saveEnabledStates() const;
@@ -127,6 +133,7 @@ signals:
     void exportedServiceEnabledChanged(const QString& serviceId, bool enabled);
     void logsChanged();
     void diagnosticsChanged();
+    void selfTestResultsChanged();
 
 private:
     static QString configPath();
@@ -149,6 +156,7 @@ private:
         QVariantList staticEntries;
     };
     QList<DiagnosticSection> m_diagnosticSections;
+    QVariantList m_selfTestResults;
     ConfigGetter m_getConfig;
     ConfigSetter m_setConfig;
 };

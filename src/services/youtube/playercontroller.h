@@ -733,6 +733,7 @@ private:
     qint64 m_cachedHighVolumeLastLoadSecs = 0;
     bool m_subscriptionsLoading = false;
     bool m_channelVideosLoading = false;
+    bool m_timestampsFetchRunning = false;
     QHash<QByteArray, QByteArray> m_ytCookies;
     QStringList m_logs;
 

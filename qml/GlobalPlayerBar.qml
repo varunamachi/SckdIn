@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "globalPlayerBar"
 
     property bool youtubeActive: playerController.isCasting && playerController.videoId.length > 0
     property bool audioAddictActive: audioAddictService.currentChannelKey.length > 0

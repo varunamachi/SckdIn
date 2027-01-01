@@ -224,3 +224,11 @@ sckdin/
         ├── audioaddict/             # AudioAddictView
         └── localaudio/              # LocalAudioView
 ```
+
+---
+
+## Automated Testing & Local Automation RPC
+
+- **Headless QML Tests (`tests/qml/` & `tst_qml_ui`)**: Uses `QtQuickTest` with `QT_QPA_PLATFORM=offscreen` to verify views (`GlobalHistoryView`, `LocalAudioView`, `GlobalPlayerBar`, `DebugView`, `StandbyView`, `PodcastsView`, `InternetRadioView`, `SettingsView`) without launching the full desktop window.
+- **In-App Self-Test (`ServiceRegistry::runSelfTest()`)**: Runs runtime checks (app data writability, registered plugins, diagnostics, build/logging mode, `HAVE_LIBMPV`, optional external tools) from **Settings → Debug & Diagnostics**.
+- **Automation RPC Server (`src/core/automationserver.{h,cpp}`)**: Zero-dependency loopback-only (`127.0.0.1`) JSON-lines TCP server activated strictly when launched with `--enable-automation` (optional `--automation-port <port>`, default `9876`). Supports `ping`, `listObjects`, `exists`, `getProperty`, `setProperty`, `click`, `inputText`, `invokeMethod`, `screenshot`, and `quit` targeting QML items by `objectName`. Driven by the Python client and smoke test under `tests/e2e/` (`sckdin_driver.py`, `test_smoke.py`).

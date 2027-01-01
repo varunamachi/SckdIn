@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "podcastsView"
     color: "#0f172a"
     radius: 12
     border.color: "#1e293b"
@@ -115,6 +116,7 @@ Rectangle {
                     }
 
                     MouseArea {
+                        objectName: "podcastsDiscoverBtn"
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
@@ -344,6 +346,7 @@ Rectangle {
 
                 TextField {
                     id: itunesSearchField
+                    objectName: "podcastsSearchField"
                     Layout.fillWidth: true
                     placeholderText: "Search podcasts..."
                     selectByMouse: true

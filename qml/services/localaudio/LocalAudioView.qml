@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "localAudioView"
     color: "#020617"
 
     signal openSettingsRequested

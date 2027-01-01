@@ -1042,31 +1042,73 @@ void PlayerController::fetchChannelLatestTimestamps() {
         finalizeSubscribedChannels();
         return;
     }
+    if (m_timestampsFetchRunning) {
+        SCKD_LOG() << "[YouTube:Timestamps] sweep already running, skipping "
+                      "duplicate call";
+        return;
+    }
+    m_timestampsFetchRunning = true;
 
-    auto pending = std::make_shared<int>(m_allFollowedChannels.size());
+    auto queue = std::make_shared<QStringList>();
     for (int i = 0; i < m_allFollowedChannels.size(); ++i) {
         const QString
             cid = m_allFollowedChannels[i].toMap().value("id").toString();
-        if (cid.isEmpty()) {
-            if (--(*pending) == 0) {
-                finalizeSubscribedChannels();
-            }
-            continue;
+        if (!cid.isEmpty()) {
+            queue->append(cid);
         }
+    }
+    if (queue->isEmpty()) {
+        m_timestampsFetchRunning = false;
+        finalizeSubscribedChannels();
+        return;
+    }
+
+    SCKD_LOG_INFO() << "[YouTube:Timestamps] Starting throttled sweep for"
+                    << queue->size() << "channel(s)";
+
+    auto startNext = std::make_shared<std::function<void()>>();
+    *startNext = [this, queue, startNext]() {
+        if (queue->isEmpty()) {
+            m_timestampsFetchRunning = false;
+            finalizeSubscribedChannels();
+            return;
+        }
+        const QString cid = queue->takeFirst();
         QNetworkRequest req(QUrl(QString("https://www.youtube.com/feeds/"
                                          "videos.xml?channel_id=%1")
                                      .arg(cid)));
+        // Respect YouTube's 15-min CDN cache (cache-control: max-age=900)
+        // to avoid triggering HTTP 503 rate limits.
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
-                         QNetworkRequest::AlwaysNetwork);
-        req.setTransferTimeout(5000);
+                         QNetworkRequest::PreferCache);
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setHeader(QNetworkRequest::UserAgentHeader,
+                      QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) "
+                                     "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                     "Chrome/131.0.0.0 Safari/537.36"));
+        req.setRawHeader("Accept",
+                         "application/atom+xml,application/xml;q=0.9,*/"
+                         "*;q=0.8");
+        req.setTransferTimeout(8000);
         QNetworkReply* reply = m_nam->get(req);
         connect(
             reply,
             &QNetworkReply::finished,
             this,
-            [this, reply, cid, pending]() {
+            [this, reply, cid, startNext]() {
                 reply->deleteLater();
-                if (reply->error() == QNetworkReply::NoError) {
+                const int
+                    status = reply
+                                 ->attribute(
+                                     QNetworkRequest::HttpStatusCodeAttribute)
+                                 .toInt();
+                int nextDelayMs = 600;
+                if (status == 429 || status == 503) {
+                    SCKD_LOG_WARN() << "[YouTube:Timestamps] HTTP" << status
+                                    << "for" << cid << "— backing off 3s";
+                    nextDelayMs = 3000;
+                } else if (reply->error() == QNetworkReply::NoError) {
                     const QString xml = QString::fromUtf8(reply->readAll());
                     static const QRegularExpression entryPubRe(
                         "<entry>.*?<published>([^<]+)</published>",
@@ -1100,11 +1142,12 @@ void PlayerController::fetchChannelLatestTimestamps() {
                         }
                     }
                 }
-                if (--(*pending) == 0) {
-                    finalizeSubscribedChannels();
-                }
+                QTimer::singleShot(nextDelayMs, this, [startNext]() {
+                    (*startNext)();
+                });
             });
-    }
+    };
+    (*startNext)();
 }
 
 void PlayerController::finalizeSubscribedChannels() {
@@ -1458,7 +1501,13 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
     const QString targetPseudoId = highVolumeOnly ? highVolumeChannelId()
                                                   : allLatestChannelId();
     // Filter by the active tag selection and split normal vs high-volume
-    // channels
+    // channels. For Latest, skip channels whose known lastPublishedSecs is
+    // older than the configured recent days window (unknown <= 0 is always
+    // fetched).
+    const qint64 nowEpochSecs = QDateTime::currentSecsSinceEpoch();
+    const qint64 recentMaxAgeSecs = static_cast<qint64>(m_latestVideosDays)
+        * 86400LL;
+    int skippedStaleCount = 0;
     QVariantList targetChannels;
     for (const QVariant& v : m_followedChannels) {
         const QVariantMap ch = v.toMap();
@@ -1468,8 +1517,27 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
         }
         const bool isHv = ch.value("highVolume").toBool();
         if (highVolumeOnly ? isHv : !isHv) {
+            if (!highVolumeOnly) {
+                const qint64 lastPub = ch.value(QStringLiteral("lastPublishedSe"
+                                                               "cs"))
+                                           .toLongLong();
+                if (!SckdYouTube::shouldFetchChannelForLatest(
+                        lastPub, nowEpochSecs, recentMaxAgeSecs)) {
+                    ++skippedStaleCount;
+                    SCKD_LOG_TRACE() << "[YouTube:Latest:Trace] skipping stale "
+                                        "channel"
+                                     << ch.value("title").toString()
+                                     << "lastPub=" << lastPub;
+                    continue;
+                }
+            }
             targetChannels.append(ch);
         }
+    }
+    if (skippedStaleCount > 0) {
+        SCKD_LOG_INFO() << "[YouTube:Latest] Skipped" << skippedStaleCount
+                        << "channel(s) with no uploads in the last"
+                        << m_latestVideosDays << "day(s)";
     }
 
     if (targetChannels.isEmpty()) {
@@ -1915,6 +1983,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                  pending,
                  failedCount,
                  retryQueue,
+                 aggregated,
+                 seenIds,
+                 highVolumeOnly,
+                 sinceSecs,
                  parseFeed,
                  publishAggregated,
                  finishPass,
@@ -1943,7 +2015,7 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
                                          "videos.xml?channel_id=%1")
                                      .arg(cid)));
         req.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
-                         QNetworkRequest::AlwaysNetwork);
+                         QNetworkRequest::PreferCache);
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
         req.setHeader(QNetworkRequest::UserAgentHeader,
@@ -1969,6 +2041,10 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
              pending,
              failedCount,
              retryQueue,
+             aggregated,
+             seenIds,
+             highVolumeOnly,
+             sinceSecs,
              parseFeed,
              publishAggregated,
              finishPass,
@@ -2035,6 +2111,177 @@ void PlayerController::fetchAllLatestVideos(bool highVolumeOnly) {
 
                 if (status == 429 || status == 503) {
                     *throttled = true;
+                    // Fallback directly to Innertube channel videos tab
+                    // (YouTube's RSS server often returns 503 for uncached
+                    // feeds while /youtubei/v1/browse returns HTTP 200).
+                    SCKD_LOG_INFO()
+                        << "[YouTube:RSS] HTTP" << status << "for" << chTitle
+                        << "— falling back to Innertube browse";
+                    QNetworkRequest browseReq(QUrl(QStringLiteral("https://"
+                                                                  "www.youtube."
+                                                                  "com/"
+                                                                  "youtubei/"
+                                                                  "v1/"
+                                                                  "browse")));
+                    browseReq.setHeader(QNetworkRequest::ContentTypeHeader,
+                                        QStringLiteral("application/json"));
+                    browseReq.setHeader(QNetworkRequest::UserAgentHeader,
+                                        QStringLiteral("Mozilla/5.0 (X11; "
+                                                       "Linux x86_64) "
+                                                       "AppleWebKit/537.36 "
+                                                       "(KHTML, like Gecko) "
+                                                       "Chrome/131.0.0.0 "
+                                                       "Safari/537.36"));
+                    browseReq.setTransferTimeout(15000);
+                    const QJsonObject payload{
+                        {QStringLiteral("context"),
+                         QJsonObject{{QStringLiteral("client"),
+                                      QJsonObject{{QStringLiteral("clientName"),
+                                                   QStringLiteral("WEB")},
+                                                  {QStringLiteral("clientVersio"
+                                                                  "n"),
+                                                   QStringLiteral("2.20250101."
+                                                                  "00.00")},
+                                                  {QStringLiteral("hl"),
+                                                   QStringLiteral("en")},
+                                                  {QStringLiteral("gl"),
+                                                   QStringLiteral("US")}}}}},
+                        {QStringLiteral("browseId"), cid},
+                        {QStringLiteral("params"),
+                         QStringLiteral("EgZ2aWRlb3PyBgQKAjoA")},
+                    };
+                    QNetworkReply* bReply = m_nam->post(
+                        browseReq,
+                        QJsonDocument(payload).toJson(QJsonDocument::Compact));
+                    connect(
+                        bReply,
+                        &QNetworkReply::finished,
+                        this,
+                        [this,
+                         bReply,
+                         cid,
+                         chTitle,
+                         gen,
+                         pending,
+                         failedCount,
+                         aggregated,
+                         seenIds,
+                         highVolumeOnly,
+                         sinceSecs,
+                         publishAggregated,
+                         finishPass,
+                         inFlight,
+                         startNext]() {
+                            const auto bErr = bReply->error();
+                            const QByteArray bBody = (bErr
+                                                      == QNetworkReply::NoError)
+                                ? bReply->readAll()
+                                : QByteArray();
+                            const int
+                                bStatus = bReply
+                                              ->attribute(
+                                                  QNetworkRequest::
+                                                      HttpStatusCodeAttribute)
+                                              .toInt();
+                            bReply->deleteLater();
+                            if (gen != m_latestFetchGeneration) {
+                                return;
+                            }
+                            if (bErr == QNetworkReply::NoError
+                                && !bBody.isEmpty()) {
+                                const QJsonDocument
+                                    doc = QJsonDocument::fromJson(bBody);
+                                const QVariantList
+                                    extracted = extractChannelVideos(
+                                        doc.object());
+                                const qint64 nowSecs = QDateTime::
+                                    currentSecsSinceEpoch();
+                                int added = 0;
+                                qint64 newestPub = 0;
+                                QString newestLabel;
+                                for (const QVariant& item : extracted) {
+                                    QVariantMap vm = item.toMap();
+                                    const QString vid = vm.value(QStringLiteral(
+                                                                     "videoId"))
+                                                            .toString();
+                                    if (vid.isEmpty()
+                                        || seenIds->contains(vid)) {
+                                        continue;
+                                    }
+                                    const qint64 ageSecs = vm.value(
+                                                                 QStringLiteral(
+                                                                     "ageSecond"
+                                                                     "s"))
+                                                               .toLongLong();
+                                    const qint64 pubSecs = (ageSecs >= 0
+                                                            && ageSecs < 365LL
+                                                                    * 10LL
+                                                                    * 86400LL)
+                                        ? (nowSecs - ageSecs)
+                                        : 0;
+                                    if (pubSecs > newestPub) {
+                                        newestPub = pubSecs;
+                                        newestLabel = vm.value(QStringLiteral(
+                                                                   "published"))
+                                                          .toString();
+                                    }
+                                    if (highVolumeOnly
+                                        && (pubSecs <= 0
+                                            || (nowSecs - pubSecs)
+                                                > SckdYouTube::
+                                                    kHighVolumeMaxAgeSecs)) {
+                                        continue;
+                                    }
+                                    if (!SckdYouTube::isPublishedSince(
+                                            pubSecs, sinceSecs)) {
+                                        continue;
+                                    }
+                                    seenIds->insert(vid);
+                                    vm[QStringLiteral("channelId")] = cid;
+                                    vm[QStringLiteral(
+                                        "channelTitle")] = chTitle;
+                                    vm[QStringLiteral(
+                                        "publishedSecs")] = pubSecs;
+                                    aggregated->append(vm);
+                                    ++added;
+                                }
+                                if (newestPub > 0 && m_followedDb) {
+                                    m_followedDb->updateChannelTimestamp(
+                                        cid, newestPub, newestLabel);
+                                }
+                                SCKD_LOG_INFO()
+                                    << "[YouTube:BrowseFallback] OK HTTP="
+                                    << bStatus
+                                    << "extracted=" << extracted.size()
+                                    << "added=" << added << "cid=" << cid
+                                    << "title=" << chTitle;
+                                if (added > 0) {
+                                    publishAggregated(false);
+                                }
+                            } else {
+                                ++(*failedCount);
+                                SCKD_LOG_WARN() << "[YouTube:BrowseFallback] "
+                                                   "FAIL HTTP="
+                                                << bStatus << "cid=" << cid
+                                                << "title=" << chTitle;
+                                addLog(QString("Latest videos failed for %1 "
+                                               "(RSS 503, Innertube HTTP %2)")
+                                           .arg(chTitle)
+                                           .arg(bStatus));
+                            }
+                            --(*inFlight);
+                            if (--(*pending) == 0) {
+                                finishPass();
+                            } else {
+                                QTimer::singleShot(
+                                    250, this, [gen, startNext, this]() {
+                                        if (gen == m_latestFetchGeneration) {
+                                            (*startNext)();
+                                        }
+                                    });
+                            }
+                        });
+                    return;
                 }
                 const int effectivePacingMs = *throttled ? qMax(pacingMs, 600)
                                                          : pacingMs;

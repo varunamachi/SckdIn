@@ -463,6 +463,22 @@ private slots:
                                                                      ">")),
                  QString());
     }
+
+    void shouldFetchChannelForLatestFilter() {
+        const qint64 nowSecs = 1700000000LL;
+        const qint64 threeDays = 3LL * 86400LL;
+        // Unknown lastPublishedSecs (0) -> always fetch
+        QVERIFY(
+            SckdYouTube::shouldFetchChannelForLatest(0, nowSecs, threeDays));
+        // Published within window -> fetch
+        QVERIFY(SckdYouTube::shouldFetchChannelForLatest(
+            nowSecs - 3600, nowSecs, threeDays));
+        QVERIFY(SckdYouTube::shouldFetchChannelForLatest(
+            nowSecs - threeDays, nowSecs, threeDays));
+        // Older than window -> skip
+        QVERIFY(!SckdYouTube::shouldFetchChannelForLatest(
+            nowSecs - threeDays - 60, nowSecs, threeDays));
+    }
 };
 
 QTEST_MAIN(TestYoutubeParsers)

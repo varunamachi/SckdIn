@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    objectName: "debugView"
     color: "#0f172a"
     radius: 12
     border.color: "#1e293b"
@@ -68,7 +69,32 @@ Rectangle {
             }
 
             Button {
+                id: selfTestBtn
+                objectName: "debugRunSelfTestBtn"
+                text: "✓ Run Self-Test"
+                implicitHeight: 30
+                leftPadding: 12
+                rightPadding: 12
+                background: Rectangle {
+                    color: selfTestBtn.hovered ? "#047857" : "#065f46"
+                    radius: 6
+                    border.color: "#10b981"
+                    border.width: 1
+                }
+                contentItem: Text {
+                    text: selfTestBtn.text
+                    color: "#ecfdf5"
+                    font.pixelSize: 12
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: serviceRegistry.runSelfTest()
+            }
+
+            Button {
                 id: refreshDiagBtn
+                objectName: "debugRefreshBtn"
                 text: "↻ Refresh"
                 implicitHeight: 30
                 leftPadding: 12
@@ -92,6 +118,7 @@ Rectangle {
 
             Button {
                 id: copyReportBtn
+                objectName: "debugCopyReportBtn"
                 text: "📋 Copy Report"
                 implicitHeight: 30
                 leftPadding: 12
@@ -123,6 +150,64 @@ Rectangle {
                     id: reportResetTimer
                     interval: 2000
                     onTriggered: copyReportBtn.text = "📋 Copy Report"
+                }
+            }
+        }
+
+        // In-App Self-Test Results Card
+        Rectangle {
+            visible: serviceRegistry.selfTestResults.length > 0
+            Layout.fillWidth: true
+            implicitHeight: selfTestCol.implicitHeight + 24
+            radius: 10
+            color: "#111827"
+            border.color: "#10b981"
+            border.width: 1
+
+            ColumnLayout {
+                id: selfTestCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 6
+
+                Text {
+                    text: "Self-Test Results"
+                    color: "#34d399"
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+
+                Repeater {
+                    model: serviceRegistry.selfTestResults
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            text: modelData.status === "ok" ? "✓" : (modelData.status === "warn" ? "!" : "✕")
+                            color: root.statusColor(modelData.status)
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.preferredWidth: 16
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            text: modelData.name + ":"
+                            color: "#e2e8f0"
+                            font.pixelSize: 11
+                            font.bold: true
+                            Layout.preferredWidth: 170
+                        }
+                        Text {
+                            text: modelData.detail
+                            color: "#94a3b8"
+                            font.pixelSize: 11
+                            font.family: "Monospace"
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                        }
+                    }
                 }
             }
         }

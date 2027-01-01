@@ -10,6 +10,7 @@ import "services/radio"
 
 ApplicationWindow {
     id: window
+    objectName: "mainWindow"
     width: 1440
     height: 820
     minimumWidth: 960
@@ -197,6 +198,7 @@ ApplicationWindow {
 
                         MouseArea {
                             id: brandMouse
+                            objectName: "navAboutBtn"
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
@@ -245,6 +247,7 @@ ApplicationWindow {
                             }
 
                             Button {
+                                objectName: "navServiceBtn_" + (railSvcItem.isAa ? railSvcItem.stKey : railSvcItem.gid)
                                 anchors.fill: parent
                                 ToolTip.visible: hovered
                                 ToolTip.text: railSvcItem.modelData.name || railSvcItem.gid
@@ -366,6 +369,7 @@ ApplicationWindow {
                         }
 
                         Button {
+                            objectName: "navHistoryBtn"
                             anchors.fill: parent
                             ToolTip.visible: hovered
                             ToolTip.text: "Recently Played"
@@ -405,6 +409,7 @@ ApplicationWindow {
                         }
 
                         Button {
+                            objectName: "navSettingsBtn"
                             anchors.fill: parent
                             ToolTip.visible: hovered
                             ToolTip.text: "Settings"
@@ -523,6 +528,7 @@ ApplicationWindow {
 
             // About Screen
             AboutView {
+                objectName: "aboutView"
                 visible: window.activeService === "about"
                 Layout.fillWidth: true
                 Layout.fillHeight: true

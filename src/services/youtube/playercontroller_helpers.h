@@ -118,6 +118,15 @@ inline bool isWithinMaxAge(const QDateTime& pubDt,
     return pubDt.secsTo(nowUtc) <= maxAgeSecs;
 }
 
+inline bool shouldFetchChannelForLatest(qint64 lastPublishedSecs,
+                                        qint64 nowEpochSecs,
+                                        qint64 maxAgeSecs) {
+    if (lastPublishedSecs <= 0 || maxAgeSecs <= 0) {
+        return true;
+    }
+    return (nowEpochSecs - lastPublishedSecs) <= maxAgeSecs;
+}
+
 inline int countWithinMaxAge(const QVariantList& videos,
                              qint64 nowEpochSecs,
                              qint64 maxAgeSecs) {

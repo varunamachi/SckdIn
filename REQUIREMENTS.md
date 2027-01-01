@@ -109,4 +109,5 @@ This document consolidates the functional and non-functional requirements for **
 
 - **Responsiveness**: Disk scanning, SHA-256 hashing, database optimization, HTTP file streaming, and network fetches must never block the Qt UI thread.
 - **SQLite Reliability**: Use WAL mode (`PRAGMA journal_mode = WAL`, `synchronous = NORMAL`), indexed lookups, and single-transaction batch writes.
+- **Automated Testing & UI Automation**: Provide headless `QtQuickTest` QML view tests, an in-app **Self-Test** (`Settings → Debug & Diagnostics`), and an opt-in loopback JSON-lines automation RPC server (`--enable-automation`, `--automation-port`) with a Python E2E client and smoke test under `tests/e2e/`.
 - **Portability & Packaging**: Build cleanly with C++17 (`-Wall -Wextra`) on Linux (Fedora, Debian/Ubuntu, Arch) and support both **Flatpak** (`in.amachi.SckdIn`, reading `$HOME/.config/SckdIn/device.json` and pinning the default font to the current system font `Noto Sans` with read-only host fontconfig/fonts access) and **AppImage** distribution under `packaging/`.

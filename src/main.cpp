@@ -1,4 +1,5 @@
 #include "core/apppaths.h"
+#include "core/automationserver.h"
 #include "core/buildinfo.h"
 #include "core/chromecastservice.h"
 #include "core/debuglog.h"
@@ -235,6 +236,15 @@ int main(int argc, char* argv[]) {
     QCommandLineOption debugOpt("debug",
                                 "Enable verbose diagnostic logging (also "
                                 "enabled in Debug builds)");
+    QCommandLineOption automationOpt("enable-automation",
+                                     "Start local JSON-lines automation RPC "
+                                     "server on 127.0.0.1 for "
+                                     "automated UI testing");
+    QCommandLineOption automationPortOpt("automation-port",
+                                         "Port for the local automation RPC "
+                                         "server (default: 9876)",
+                                         "port",
+                                         "9876");
     parser.addOption(nameOpt);
     parser.addOption(portOpt);
     parser.addOption(ipOpt);
@@ -242,6 +252,8 @@ int main(int argc, char* argv[]) {
     parser.addOption(testOpt);
     parser.addOption(fsOpt);
     parser.addOption(debugOpt);
+    parser.addOption(automationOpt);
+    parser.addOption(automationPortOpt);
     parser.process(app);
 
     if (parser.isSet(debugOpt)) {
@@ -753,6 +765,17 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    AutomationServer automationServer;
+    if (parser.isSet(automationOpt)) {
+        bool okPort = false;
+        const uint rawPort = parser.value(automationPortOpt).toUInt(&okPort);
+        const quint16 autoPort = (okPort && rawPort <= 65535)
+            ? static_cast<quint16>(rawPort)
+            : 9876;
+        automationServer.setRootObject(engine.rootObjects().first());
+        automationServer.start(autoPort);
+    }
+
     std::signal(SIGINT, [](int) {
         QCoreApplication::quit();
     });
@@ -761,6 +784,7 @@ int main(int argc, char* argv[]) {
     });
 
     const int ret = app.exec();
+    automationServer.stop();
     dialServer.stop();
     loungeService.stop();
     return ret;

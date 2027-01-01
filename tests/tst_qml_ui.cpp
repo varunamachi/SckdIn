@@ -9,9 +9,12 @@
 #include "../src/core/globalhistoryservice.h"
 #include "../src/core/resourcemonitor.h"
 #include "../src/core/serviceregistry.h"
+#include "../src/core/spectrummonitor.h"
 #include "../src/core/thumbnailcache.h"
 #include "../src/services/audioaddict/audioaddictservice.h"
 #include "../src/services/localaudio/localaudioservice.h"
+#include "../src/services/podcasts/podcastservice.h"
+#include "../src/services/radio/internetradioservice.h"
 #include "../src/services/youtube/followedchannelsdb.h"
 #include "../src/services/youtube/playercontroller.h"
 
@@ -35,6 +38,70 @@ public slots:
         m_registry.registerService(m_playerController.get(), true);
         m_registry.registerService(&m_audioAddict, false);
         m_registry.registerService(&m_localAudio, true);
+        m_podcastService.openDatabase(dbPath);
+        m_radioService.openDatabase(dbPath);
+        m_registry.registerService(&m_radioService, true);
+        m_registry.registerService(&m_podcastService, true);
+        m_registry.registerServiceGroup(
+            ServiceGroupInfo{QStringLiteral("localaudio"),
+                             QStringLiteral("Local Audio"),
+                             QStringLiteral("Local files"),
+                             QStringLiteral("♫"),
+                             QStringLiteral("#a78bfa"),
+                             {}},
+            {ExportedServiceInfo{QStringLiteral("localaudio"),
+                                 QStringLiteral("localaudio"),
+                                 QStringLiteral("localaudio"),
+                                 QStringLiteral("Local Audio"),
+                                 QStringLiteral("Local files"),
+                                 QString(),
+                                 true,
+                                 true}});
+        m_registry.registerServiceGroup(
+            ServiceGroupInfo{QStringLiteral("youtube"),
+                             QStringLiteral("YouTube"),
+                             QStringLiteral("YouTube videos"),
+                             QStringLiteral("▶"),
+                             QStringLiteral("#ef4444"),
+                             {}},
+            {ExportedServiceInfo{QStringLiteral("youtube"),
+                                 QStringLiteral("youtube"),
+                                 QStringLiteral("youtube"),
+                                 QStringLiteral("YouTube"),
+                                 QStringLiteral("YouTube videos"),
+                                 QString(),
+                                 true,
+                                 true}});
+        m_registry.registerServiceGroup(
+            ServiceGroupInfo{QStringLiteral("radio"),
+                             QStringLiteral("SomaFM"),
+                             QStringLiteral("SomaFM radio"),
+                             QStringLiteral("◎"),
+                             QStringLiteral("#f59e0b"),
+                             {}},
+            {ExportedServiceInfo{QStringLiteral("radio:somafm"),
+                                 QStringLiteral("radio"),
+                                 QStringLiteral("somafm"),
+                                 QStringLiteral("SomaFM"),
+                                 QStringLiteral("SomaFM radio"),
+                                 QString(),
+                                 true,
+                                 true}});
+        m_registry.registerServiceGroup(
+            ServiceGroupInfo{QStringLiteral("podcasts"),
+                             QStringLiteral("Podcasts"),
+                             QStringLiteral("Podcasts"),
+                             QStringLiteral("🎙"),
+                             QStringLiteral("#10b981"),
+                             {}},
+            {ExportedServiceInfo{QStringLiteral("podcasts"),
+                                 QStringLiteral("podcasts"),
+                                 QStringLiteral("podcasts"),
+                                 QStringLiteral("Podcasts"),
+                                 QStringLiteral("Podcasts"),
+                                 QString(),
+                                 true,
+                                 true}});
         m_registry.appendLog(QStringLiteral("Test"),
                              QStringLiteral("UI test boot"));
 
@@ -121,6 +188,15 @@ public slots:
         engine->rootContext()->setContextProperty(QStringLiteral("resourceMonit"
                                                                  "or"),
                                                   &m_resourceMonitor);
+        engine->rootContext()->setContextProperty(QStringLiteral("spectrumMonit"
+                                                                 "or"),
+                                                  &m_spectrumMonitor);
+        engine->rootContext()->setContextProperty(QStringLiteral("podcastServic"
+                                                                 "e"),
+                                                  &m_podcastService);
+        engine->rootContext()->setContextProperty(QStringLiteral("radioServic"
+                                                                 "e"),
+                                                  &m_radioService);
         engine->rootContext()->setContextProperty(QStringLiteral("isDebugBuil"
                                                                  "d"),
                                                   false);
@@ -140,6 +216,9 @@ private:
     ThumbnailCache m_thumbCache;
     GlobalHistoryService m_history;
     ResourceMonitor m_resourceMonitor;
+    SpectrumMonitor m_spectrumMonitor;
+    PodcastService m_podcastService;
+    InternetRadioService m_radioService;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(SckdInQmlUiTests, QmlUiTestSetup)

@@ -99,6 +99,8 @@ endif()
 set(CPP_SOURCES
     src/main.cpp
     src/core/apppaths.h
+    src/core/automationserver.h
+    src/core/automationserver.cpp
     src/core/buildinfo.h
     src/core/debuglog.h
     src/core/casthttpserver.h
