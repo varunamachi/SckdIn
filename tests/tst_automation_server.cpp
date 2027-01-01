@@ -93,6 +93,7 @@ private slots:
         QVERIFY2(root != nullptr, qPrintable(comp.errorString()));
         auto* win = qobject_cast<QQuickWindow*>(root.data());
         QVERIFY(win != nullptr);
+        win->show();
         QVERIFY(QTest::qWaitForWindowExposed(win));
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
@@ -159,11 +160,18 @@ private slots:
              {QStringLiteral("target"), QStringLiteral("testButton")},
              {QStringLiteral("property"), QStringLiteral("clickCount")}});
         QVERIFY(countResp.value(QStringLiteral("ok")).toBool());
-        QCOMPARE(countResp.value(QStringLiteral("result"))
-                     .toObject()
-                     .value(QStringLiteral("value"))
-                     .toInt(),
-                 1);
+        const int actualClicks = countResp.value(QStringLiteral("result"))
+                                     .toObject()
+                                     .value(QStringLiteral("value"))
+                                     .toInt();
+        QVERIFY2(actualClicks == 1,
+                 qPrintable(
+                     QStringLiteral("clickCount=%1 clickResp=%2 exposed=%3")
+                         .arg(actualClicks)
+                         .arg(QString::fromUtf8(QJsonDocument(clickResp).toJson(
+                                  QJsonDocument::Compact)),
+                              win->isExposed() ? QStringLiteral("true")
+                                               : QStringLiteral("false"))));
 
         // inputText
         const QJsonObject inputResp = sendCmd(

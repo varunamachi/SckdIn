@@ -11,6 +11,7 @@
 #include <QMetaMethod>
 #include <QMetaObject>
 #include <QMouseEvent>
+#include <QPointingDevice>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTcpSocket>
@@ -285,6 +286,8 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
         const QPointF localCenter(item->width() / 2.0, item->height() / 2.0);
         const QPointF scenePos = item->mapToScene(localCenter);
         const QPointF globalPos = win->mapToGlobal(scenePos);
+        const QPointingDevice* dev = QPointingDevice::primaryPointingDevice();
+        static quint64 s_eventTs = 1000;
 
         QMouseEvent move(QEvent::MouseMove,
                          scenePos,
@@ -292,25 +295,31 @@ QJsonObject AutomationServer::handleCommand(const QJsonObject& request) {
                          globalPos,
                          Qt::NoButton,
                          Qt::NoButton,
-                         Qt::NoModifier);
+                         Qt::NoModifier,
+                         dev);
+        move.setTimestamp(s_eventTs++);
         QMouseEvent press(QEvent::MouseButtonPress,
                           scenePos,
                           scenePos,
                           globalPos,
                           Qt::LeftButton,
                           Qt::LeftButton,
-                          Qt::NoModifier);
+                          Qt::NoModifier,
+                          dev);
+        press.setTimestamp(s_eventTs++);
         QMouseEvent release(QEvent::MouseButtonRelease,
                             scenePos,
                             scenePos,
                             globalPos,
                             Qt::LeftButton,
                             Qt::NoButton,
-                            Qt::NoModifier);
+                            Qt::NoModifier,
+                            dev);
+        release.setTimestamp(s_eventTs++);
         QCoreApplication::sendEvent(win, &move);
         QCoreApplication::sendEvent(win, &press);
         QCoreApplication::sendEvent(win, &release);
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
         return okResponse({
             {QStringLiteral("clicked"), target},
             {QStringLiteral("x"), scenePos.x()},
