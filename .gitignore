@@ -42,4 +42,8 @@ FLATPAK_GITHUB_PAGES.md
 *~
 *.swp
 
+# Python
+__pycache__/
+*.py[cod]
+
 _local/
